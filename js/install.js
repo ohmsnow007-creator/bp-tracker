@@ -14,6 +14,8 @@
   gate.hidden = false;
   document.body.classList.add('gated');
   show(isIOS ? 'igIOS' : 'igOther');
+  // เปิดจากเบราว์เซอร์ใน LINE / Facebook / Instagram (ติดตั้งไม่ได้) → บอกให้เปิดในเบราว์เซอร์ก่อน
+  if (/\bLine\/|FBAN|FBAV|Instagram/i.test(ua)) show('igInApp');
 
   let deferred = null;
   window.addEventListener('beforeinstallprompt', e => {
