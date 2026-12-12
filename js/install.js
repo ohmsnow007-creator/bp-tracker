@@ -1,8 +1,9 @@
-/* หน้าแนะนำการติดตั้ง: เปิดผ่านลิงก์ในเบราว์เซอร์ → แสดงหน้าติดตั้ง / เปิดจากไอคอนแอป → เข้าแอปเลย
+/* ใช้งานได้เฉพาะแอปที่ติดตั้งแล้ว: เปิดผ่านลิงก์ในเบราว์เซอร์ → แสดงหน้าติดตั้งอย่างเดียว
    (service worker + การอัปเดต อยู่ใน update.js) */
 (() => {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  if (standalone || sessionStorage.getItem('bplog.browse')) return;
+  // localhost: ให้ผู้พัฒนาทดสอบในเบราว์เซอร์ได้
+  if (standalone || (location.hostname === 'localhost' && sessionStorage.getItem('bplog.browse'))) return;
 
   const $ = id => document.getElementById(id);
   const gate = $('installGate');
@@ -29,9 +30,4 @@
   });
   window.addEventListener('appinstalled', () => { show('igReady', false); show('igOther', false); show('igDone'); });
 
-  $('igSkip').addEventListener('click', () => {
-    sessionStorage.setItem('bplog.browse', '1');
-    gate.hidden = true;
-    document.body.classList.remove('gated');
-  });
 })();
