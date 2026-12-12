@@ -2,7 +2,7 @@
    - มีเวอร์ชันใหม่บนเว็บ → โหลดใหม่ให้อัตโนมัติ
    - หลังอัปเดต → ป๊อปอัปแจ้งเลขเวอร์ชัน + รายละเอียด (ครั้งเดียว) */
 (() => {
-  const APP_VERSION = '1.4.4';
+  const APP_VERSION = '1.4.5';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 

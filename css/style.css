@@ -707,3 +707,15 @@ input::-webkit-date-and-time-value { text-align: left; }
 .rb-actions { display: flex; gap: 8px; flex: 1 1 100%; }
 .rb-actions .btn { flex: 1; }
 @media (min-width: 600px) { .rb-actions { flex: none; } .rb-actions .btn { flex: none; } }
+
+/* ---------- สถานะการวัดวันนี้ ---------- */
+.tchip { cursor: pointer; font-family: inherit; line-height: 1.4; min-height: 34px; }
+.tchip.wait { background: #fff; color: var(--ink-3); border-color: var(--line); }
+.tchip.done { background: var(--normal-soft); color: var(--normal); border-color: #7cc9a4; }
+.tchip.late { background: #fff3cd; color: #8a5a00; border-color: #e9b949; animation: late-pulse 2s ease-in-out infinite; }
+@keyframes late-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(233, 185, 73, .55); } 50% { box-shadow: 0 0 0 5px rgba(233, 185, 73, 0); } }
+@media (prefers-reduced-motion: reduce) { .tchip.late { animation: none; } }
+.late-note {
+  margin: -4px 0 12px; padding: 10px 14px; border-radius: 12px; background: #fff3cd; color: #6b4600;
+  border-left: 5px solid #e0a800; font-weight: 600; font-size: .92rem;
+}

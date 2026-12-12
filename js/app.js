@@ -175,17 +175,22 @@
     if (bpEditing && !rec) bpEditing = null;
     const todays = S.list('bp', today(), today());
 
+    const todayStatus = periodStatus(todays);
+    const lateList = PERIOD_KEYS.filter(p => todayStatus[p] === 'late');
     el.innerHTML = `
       <section class="card">
         <div class="card-head">
           <h1>${rec ? 'แก้ไขค่าความดัน' : 'บันทึกความดันโลหิต'}</h1>
           <div class="today-chips" aria-label="สถานะการวัดวันนี้">
             ${PERIOD_KEYS.map(p => {
-              const done = todays.some(r => r.period === p);
-              return `<span class="tchip ${done ? 'done' : ''}" title="${done ? 'วัดแล้ว' : 'ยังไม่ได้วัด'}">${done ? '✓' : '○'} ${PERIODS[p].th}</span>`;
+              const st = todayStatus[p];
+              const icon = { done: '✓', late: '!', wait: '○' }[st];
+              const tip = { done: 'วัดแล้ว', late: 'ยังไม่ได้วัด', wait: `เวลา ${S.settings().reminders[p]} น.` }[st];
+              return `<button type="button" class="tchip ${st}" data-pick="${p}" title="${tip}">${icon} ${PERIODS[p].th}</button>`;
             }).join('')}
           </div>
         </div>
+        ${!rec && lateList.length ? `<p class="late-note" role="status">ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(', ')} · แตะเพื่อวัดเลย</p>` : ''}
         <form id="bpForm" novalidate autocomplete="off">
           <div class="bp-display">
             ${npField('sys', 'ค่าบน', 'SYS · mmHg', '12', 'big')}
@@ -239,6 +244,11 @@
       box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
     };
     attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
+    $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => {
+      const r = f.querySelector(`input[name=period][value="${b.dataset.pick}"]`);
+      if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+      f.sys.focus();
+    }));
     f.ts.addEventListener('change', () => { if (!periodTouched && f.ts.value) setPeriod(suggestPeriod(f.ts.value)); });
     $$('input[name=period]', f).forEach(i => i.addEventListener('change', () => { periodTouched = true; }));
 
@@ -892,6 +902,14 @@
 
   /* ---------------- แจ้งเตือน (ทำงานขณะเปิดแอป) ---------------- */
   const NOTI_KEY = 'bplog.notified';
+  /** สถานะแต่ละช่วงของวันนี้: done = วัดแล้ว, late = ถึง/เลยเวลาแล้วแต่ยังไม่วัด, wait = ยังไม่ถึงเวลา */
+  function periodStatus(todays) {
+    const rm = S.settings().reminders;
+    const now = new Date(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    return Object.fromEntries(PERIOD_KEYS.map(p => [p,
+      todays.some(r => r.period === p) ? 'done' : hm >= rm[p] ? 'late' : 'wait']));
+  }
+
   function dueReminders() {
     const rm = S.settings().reminders;
     if (!rm.enabled) return [];

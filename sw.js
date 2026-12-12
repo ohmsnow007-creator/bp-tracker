@@ -3,7 +3,7 @@
    - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
    - เวอร์ชันใหม่ติดตั้งแล้วเริ่มใช้ทันที และโหลดหน้าที่เปิดค้างไว้ใหม่
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.4.4';
+const VERSION = '1.4.5';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
