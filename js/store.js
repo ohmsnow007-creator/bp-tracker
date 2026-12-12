@@ -1,0 +1,110 @@
+/* =========================================================
+   Data model + local storage (local-first, ไม่ต้องมี server)
+   ---------------------------------------------------------
+   เก็บทุกอย่างใน localStorage key "bplog.v1" เป็น JSON ก้อนเดียว:
+
+   {
+     version: 1,
+     bp: [                         // บันทึกความดันโลหิต
+       { id, ts: "YYYY-MM-DDTHH:mm",  // เวลาท้องถิ่น (ไม่มี timezone)
+         period: "morning"|"noon"|"evening",
+         sys: 128, dia: 82, pulse: 72|null, note: "" }
+     ],
+     metrics: [                    // น้ำหนัก / น้ำตาลในเลือด (ไม่บังคับ)
+       { id, ts, kind: "weight", value: 68.5, note: "" },          // kg
+       { id, ts, kind: "glucose", value: 105, context: "fasting"|"before"|"after"|"random", note: "" } // mg/dL
+     ],
+     meals: [                      // บันทึกการกิน
+       { id, ts, meal: "breakfast"|"lunch"|"dinner"|"snack",
+         text: "ข้าวมันไก่", tags: ["salty","sweet","oily"] }
+     ],
+     settings: {
+       name: "",                   // ชื่อผู้ป่วย (ใช้ในรายงาน)
+       thresholds: { sysHigh:140, diaHigh:90, sysLow:90, diaLow:60 },
+       reminders: { enabled:false, morning:"07:00", noon:"12:00", evening:"19:00" }
+     }
+   }
+
+   ทุก collection เรียงตาม ts จากเก่าไปใหม่เสมอ
+   ใช้ ts.slice(0,10) เป็น "day key" (YYYY-MM-DD) สำหรับกรองช่วงวัน
+   ========================================================= */
+const Store = (() => {
+  const KEY = 'bplog.v1';
+  const COLLECTIONS = ['bp', 'metrics', 'meals'];
+
+  const DEFAULT_SETTINGS = {
+    name: '',
+    thresholds: { sysHigh: 140, diaHigh: 90, sysLow: 90, diaLow: 60 },
+    reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
+  };
+
+  const fresh = () => ({
+    version: 1, bp: [], metrics: [], meals: [],
+    settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
+  });
+
+  function normalize(d) {
+    const base = fresh();
+    if (!d || typeof d !== 'object') return base;
+    const s = d.settings || {};
+    return {
+      version: 1,
+      bp: Array.isArray(d.bp) ? d.bp : [],
+      metrics: Array.isArray(d.metrics) ? d.metrics : [],
+      meals: Array.isArray(d.meals) ? d.meals : [],
+      settings: {
+        ...base.settings, ...s,
+        thresholds: { ...base.settings.thresholds, ...(s.thresholds || {}) },
+        reminders: { ...base.settings.reminders, ...(s.reminders || {}) },
+      },
+    };
+  }
+
+  function load() {
+    try { return normalize(JSON.parse(localStorage.getItem(KEY))); }
+    catch { return fresh(); }
+  }
+
+  let data = load();
+  COLLECTIONS.forEach(sortColl);
+
+  function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
+  function sortColl(c) { data[c].sort((a, b) => a.ts.localeCompare(b.ts)); }
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  return {
+    DEFAULT_SETTINGS,
+
+    /** รายการใน collection ช่วงวัน from..to (YYYY-MM-DD, รวมปลายทั้งสอง) */
+    list(coll, from, to) {
+      return data[coll].filter(r => {
+        const d = r.ts.slice(0, 10);
+        return (!from || d >= from) && (!to || d <= to);
+      });
+    },
+    get(coll, id) { return data[coll].find(r => r.id === id); },
+    add(coll, rec) {
+      const r = { ...rec, id: uid() };
+      data[coll].push(r); sortColl(coll); save();
+      return r;
+    },
+    update(coll, id, patch) {
+      const r = data[coll].find(x => x.id === id);
+      if (!r) return;
+      Object.assign(r, patch); sortColl(coll); save();
+    },
+    remove(coll, id) { data[coll] = data[coll].filter(r => r.id !== id); save(); },
+
+    settings() { return data.settings; },
+    setSettings(patch) { data.settings = normalize({ ...data, settings: { ...data.settings, ...patch } }).settings; save(); },
+
+    exportJSON() { return JSON.stringify(data, null, 2); },
+    importJSON(text) {
+      const d = JSON.parse(text);
+      if (!d || !Array.isArray(d.bp)) throw new Error('ไฟล์ไม่ใช่ข้อมูลสำรองของแอปนี้');
+      data = normalize(d); COLLECTIONS.forEach(sortColl); save();
+    },
+    clearAll() { data = fresh(); save(); },
+    isEmpty() { return COLLECTIONS.every(c => data[c].length === 0); },
+  };
+})();
