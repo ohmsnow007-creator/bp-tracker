@@ -1,13 +1,13 @@
-/* ระบบอัปเดต: บังคับใช้เวอร์ชันล่าสุดเสมอ
-   - มีเวอร์ชันใหม่บนเว็บ → โหลดใหม่ให้อัตโนมัติ
-   - หลังอัปเดต → ป๊อปอัปแจ้งเลขเวอร์ชัน + รายละเอียด (ครั้งเดียว) */
+/* ระบบอัปเดต (ไม่ต้องปิดแอป)
+   1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "อัปเดตตอนนี้"
+   2) โหลดเวอร์ชันใหม่ในหน้าเดิม → ป๊อปอัป "อัปเดตเสร็จแล้ว" → กด "เริ่มใช้งาน" */
 (() => {
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.5.1';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
   const supported = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost');
-  let reg = null, busy = false;
+  let reg = null, open = false;
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   async function fetchInfo() {
@@ -16,27 +16,7 @@
       return r.ok ? await r.json() : null;
     } catch { return null; }
   }
-
-  /** บนเว็บมีเวอร์ชันใหม่กว่าที่เปิดอยู่ → อัปเดตทันที */
-  async function check() {
-    if (busy || !navigator.onLine) return;
-    const info = await fetchInfo();
-    if (!info || !info.version || info.version === APP_VERSION) return;
-    // กันโหลดซ้ำวนไม่จบ (เช่น เว็บยังอัปไม่ครบ)
-    const key = 'bplog.tried.' + info.version;
-    const tries = Number(sessionStorage.getItem(key) || 0);
-    if (tries >= 2) return;
-    sessionStorage.setItem(key, tries + 1);
-    busy = true;
-    showUpdating(info);
-    try {
-      if (reg) await reg.update();
-      if (reg && reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
-    } catch { /* ignore */ }
-    // ล้างไฟล์เก่าในเครื่อง แล้วโหลดใหม่ (ข้อมูลที่บันทึกไว้ไม่ได้อยู่ในนี้ จึงไม่หาย)
-    try { for (const k of await caches.keys()) if (k.startsWith('bplog-') && k !== 'bplog-fonts') await caches.delete(k); } catch { /* ignore */ }
-    setTimeout(() => location.reload(), 600);
-  }
+  const notesHTML = info => (info?.notes?.length ? `<ul class="up-notes">${info.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '');
 
   function modal(html) {
     const box = document.createElement('div');
@@ -45,42 +25,70 @@
     document.body.appendChild(box);
     return box;
   }
-  const notesHTML = info => info?.notes?.length ? `<ul class="up-notes">${info.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
 
-  function showUpdating(info) {
-    modal(`<div class="modal-icon">⬆︎</div>
-      <h2>กำลังอัปเดต</h2>
-      <p class="up-ver">เป็นเวอร์ชัน <b>${esc(info.version)}</b></p>
-      <p class="up-safe">ข้อมูลที่บันทึกไว้จะไม่หาย</p>`);
+  /** ตรวจว่าบนเว็บมีเวอร์ชันใหม่กว่าที่เปิดอยู่หรือไม่ */
+  async function check() {
+    if (open || !navigator.onLine) return false;
+    const info = await fetchInfo();
+    if (open || !info || !info.version || info.version === APP_VERSION) return false;
+    if (reg) reg.update().catch(() => {}); // เริ่มโหลดไฟล์ใหม่รอไว้เลย
+    showUpdate(info);
+    return true;
   }
 
-  /** เปิดครั้งแรกหลังอัปเดต → แจ้งว่ามีอะไรใหม่ */
+  function showUpdate(info) {
+    open = true;
+    const tries = Number(sessionStorage.getItem('bplog.upTry.' + info.version) || 0);
+    const box = modal(`<div class="modal-icon">⬆︎</div>
+      <h2>มีเวอร์ชันใหม่</h2>
+      <p class="up-ver">เวอร์ชัน <b>${esc(info.version)}</b> <span>(ตอนนี้ ${APP_VERSION})</span></p>
+      ${notesHTML(info)}
+      <button class="btn primary big" data-go>อัปเดตตอนนี้</button>
+      ${tries >= 2 ? '<button class="btn ghost big up-later" data-later>ใช้ต่อก่อน แล้วลองใหม่ภายหลัง</button>' : ''}
+      <p class="up-safe">ข้อมูลที่บันทึกไว้จะไม่หาย</p>`);
+    box.querySelector('[data-later]')?.addEventListener('click', () => { box.remove(); });
+    box.querySelector('[data-go]').addEventListener('click', async e => {
+      const b = e.currentTarget;
+      b.disabled = true; b.textContent = 'กำลังอัปเดต…';
+      sessionStorage.setItem('bplog.upTry.' + info.version, tries + 1);
+      try {
+        if (reg) {
+          await Promise.race([reg.update(), new Promise(r => setTimeout(r, 4000))]);
+          if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
+        }
+        for (const k of await caches.keys()) if (k.startsWith('bplog-') && k !== 'bplog-fonts') await caches.delete(k);
+      } catch { /* ignore */ }
+      // เปิดหน้าใหม่ด้วยที่อยู่ใหม่ → ได้ไฟล์ล่าสุดจากเว็บแน่นอน (ไม่ติดของเก่าที่เก็บไว้)
+      location.replace(`./?u=${encodeURIComponent(info.version)}-${Date.now()}${location.hash}`);
+    });
+  }
+
+  /** เปิดครั้งแรกหลังอัปเดต → แจ้งว่าเสร็จแล้ว + มีอะไรใหม่ */
   async function announce() {
     const seen = localStorage.getItem(SEEN);
     localStorage.setItem(SEEN, APP_VERSION);
     if (!seen || seen === APP_VERSION) return;
     const info = await fetchInfo();
-    if (info && info.version !== APP_VERSION) return; // กำลังจะอัปเดตต่ออีก
+    const same = info && info.version === APP_VERSION;
+    open = true;
     const box = modal(`<div class="modal-icon">✓</div>
-      <h2>อัปเดตแล้ว</h2>
-      <p class="up-ver">เวอร์ชัน <b>${APP_VERSION}</b></p>
-      ${notesHTML(info)}
-      <button class="btn primary big" data-ok>ตกลง</button>`);
-    const b = box.querySelector('[data-ok]');
-    b.addEventListener('click', () => box.remove());
+      <h2>อัปเดตเสร็จแล้ว</h2>
+      <p class="up-ver">ตอนนี้เป็นเวอร์ชัน <b>${APP_VERSION}</b></p>
+      ${same ? notesHTML(info) : ''}
+      <button class="btn primary big" data-ok>เริ่มใช้งาน</button>`);
+    box.querySelector('[data-ok]').addEventListener('click', () => { box.remove(); open = false; check(); });
   }
 
   window.BPUpdate = { version: APP_VERSION, check };
 
   window.addEventListener('load', async () => {
+    // ลบ ?u=… ออกจากที่อยู่หลังอัปเดต
+    if (/[?&]u=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
     if (supported) {
-      try {
-        reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-        reg.update().catch(() => {});
-      } catch { /* ignore */ }
+      try { reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); } catch { /* ignore */ }
     }
-    await check();
-    if (!busy) announce();
+    await announce();
+    if (!open) check();
   });
   // กลับมาเปิดแอป / ทุก 15 นาที → ตรวจอีกครั้ง
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });

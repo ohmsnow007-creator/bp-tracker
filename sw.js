@@ -1,9 +1,9 @@
 /* Service worker: บังคับใช้เวอร์ชันล่าสุดเสมอ
    - เปิดตอนมีเน็ต: ดึงไฟล์ใหม่จากเว็บก่อน (ได้ของล่าสุดทุกครั้ง)
    - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
-   - เวอร์ชันใหม่ติดตั้งแล้วเริ่มใช้ทันที และโหลดหน้าที่เปิดค้างไว้ใหม่
+   - เปลี่ยนเวอร์ชัน: ผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
@@ -27,14 +27,8 @@ self.addEventListener('message', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    const hadOld = keys.some(k => k.startsWith('bplog-') && k !== CACHE && k !== FONT_CACHE);
     await Promise.all(keys.filter(k => k.startsWith('bplog-') && k !== CACHE && k !== FONT_CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
-    // มีเวอร์ชันเก่าเปิดค้างอยู่ → โหลดใหม่ให้เป็นเวอร์ชันนี้ทันที
-    if (hadOld) {
-      const wins = await self.clients.matchAll({ type: 'window' });
-      for (const w of wins) { try { await w.navigate(w.url); } catch { /* ignore */ } }
-    }
   })());
 });
 
