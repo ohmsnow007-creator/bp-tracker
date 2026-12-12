@@ -124,6 +124,13 @@
         data-three="${three}" placeholder="–" aria-label="${label} (${unit})">
       <span class="np-unit">${unit}</span></label>`;
 
+  /** ช่องแบบหน้าจอเครื่องวัด: SYS | DIA | PULSE */
+  const lcdField = (name, code, th, unit, three) => `<label class="np-field lcd-cell">
+      <span class="lcd-top"><b>${code}</b><small>${unit}</small></span>
+      <input name="${name}" class="np-input num" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
+        enterkeyhint="next" data-three="${three}" placeholder="–" aria-label="${th} (${code})">
+      <span class="lcd-th">${th}</span></label>`;
+
   /** กรองให้เหลือแต่ตัวเลข + กรอกครบแล้วเลื่อนไปช่องถัดไปเอง */
   function attachNumberInputs(inputs, { decimal = false, onChange = () => {} } = {}) {
     inputs.forEach((i, idx) => {
@@ -219,12 +226,12 @@
         </div>
         ${!rec && lateList.length ? `<p class="late-note" role="status">ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(', ')} · แตะเพื่อวัดเลย</p>` : ''}
         <form id="bpForm" novalidate autocomplete="off">
-          <div class="bp-display">
-            ${npField('sys', 'ค่าบน', 'SYS · mmHg', '12', 'big')}
-            <span class="bp-slash" aria-hidden="true">/</span>
-            ${npField('dia', 'ค่าล่าง', 'DIA · mmHg', '1', 'big')}
-            ${npField('pulse', 'ชีพจร', 'ครั้ง/นาที', '1', 'pulse')}
+          <div class="lcd" role="group" aria-label="ค่าจากเครื่องวัด">
+            ${lcdField('sys', 'SYS', 'ค่าบน', 'mmHg', '12')}
+            ${lcdField('dia', 'DIA', 'ค่าล่าง', 'mmHg', '1')}
+            ${lcdField('pulse', 'PULSE', 'ชีพจร', '/min', '1')}
           </div>
+          <p class="lcd-hint">กรอกตามหน้าจอเครื่องวัด เรียงจากซ้ายไปขวา</p>
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
 
           <div class="row2">

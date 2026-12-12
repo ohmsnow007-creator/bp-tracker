@@ -2,7 +2,7 @@
    1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "อัปเดตตอนนี้"
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → ป๊อปอัป "อัปเดตเสร็จแล้ว" → กด "เริ่มใช้งาน" */
 (() => {
-  const APP_VERSION = '1.5.1';
+  const APP_VERSION = '1.5.2';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
