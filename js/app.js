@@ -78,7 +78,7 @@
     t.className = `toast show ${kind}`;
     t.innerHTML = msg;
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => (t.className = 'toast'), 2600);
+    toast._t = setTimeout(() => (t.className = 'toast'), 4000);
   }
 
   function download(name, text, type) {
@@ -88,6 +88,66 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+
+  /* ---------- แป้นตัวเลขขนาดใหญ่ (แทนคีย์บอร์ดมือถือ) ---------- */
+  const npField = (name, label, unit, three = '1', cls = '') => `<label class="np-field ${cls}">
+      <span class="np-label">${label}</span>
+      <input name="${name}" class="np-input num" type="text" inputmode="none" readonly autocomplete="off"
+        data-three="${three}" placeholder="–" aria-label="${label} (${unit})">
+      <span class="np-unit">${unit}</span></label>`;
+  const numpadHTML = (decimal = false) => `<div class="numpad" role="group" aria-label="แป้นตัวเลข">${
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimal ? '.' : 'clear', '0', 'back'].map(k =>
+      `<button type="button" class="np-key${k.length > 1 || k === '.' ? ' np-fn' : ''}" data-k="${k}">${{ clear: 'ล้าง', back: '⌫ ลบ', '.': 'จุด ( . )' }[k] || k}</button>`).join('')}</div>`;
+
+  /** ผูกแป้นตัวเลขกับช่องกรอก: แตะช่องเพื่อเลือก, กรอกครบแล้วเลื่อนไปช่องถัดไปเอง */
+  function attachNumpad(root, inputs, { decimal = false, onChange = () => {} } = {}) {
+    let cur = inputs[0], fresh = true;
+    const select = inp => {
+      cur = inp; fresh = true;
+      inputs.forEach(i => i.closest('.np-field').classList.toggle('active', i === inp));
+    };
+    const press = k => {
+      let v = cur.value;
+      if (k === 'back') { v = v.slice(0, -1); fresh = false; }
+      else if (k === 'clear') { v = ''; fresh = false; }
+      else if (k === '.') { if (fresh) v = ''; if (!v.includes('.')) v = (v || '0') + '.'; fresh = false; }
+      else {
+        if (fresh) v = '';
+        fresh = false;
+        const [ip, dp] = v.split('.');
+        if (dp !== undefined) { if (dp.length >= 1) return; }
+        else if (ip.length >= 3) return;
+        v = v === '0' ? k : v + k;
+      }
+      cur.value = v; onChange();
+      if (!decimal && /^\d$/.test(k)) {
+        const need = (cur.dataset.three || '').includes(v[0]) ? 3 : 2;
+        const idx = inputs.indexOf(cur);
+        if (v.length >= need && idx < inputs.length - 1) select(inputs[idx + 1]);
+      }
+    };
+    inputs.forEach(i => {
+      i.addEventListener('focus', () => select(i));
+      i.closest('.np-field').addEventListener('click', () => select(i));
+      i.addEventListener('keydown', e => {
+        if (/^\d$/.test(e.key)) press(e.key);
+        else if (e.key === 'Backspace') press('back');
+        else if (e.key === 'Delete') press('clear');
+        else if (e.key === '.' && decimal) press('.');
+        else return;
+        e.preventDefault();
+      });
+    });
+    $('.numpad', root).addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
+    select(inputs[0]);
+  }
+
+  const stepper = (name, value, step = 5) => `<span class="stepper">
+      <button type="button" class="btn ghost step" data-step="-${step}" data-for="${name}">− ${step}</button>
+      <input name="${name}" type="number" inputmode="numeric" value="${value}">
+      <button type="button" class="btn ghost step" data-step="${step}" data-for="${name}">+ ${step}</button></span>`;
+
+  const chartW = () => Math.round(Math.min(760, Math.max(300, main.clientWidth - 64)));
 
   const periodChip = p => `<span class="pchip" style="--c:${PERIODS[p].color}">${PERIODS[p].th}</span>`;
   const statusBadge = st => `<span class="badge ${st}">${STATUS[st].mark} ${STATUS[st].th}</span>`;
@@ -105,6 +165,14 @@
     updateReminderBar();
   }
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  let lastWinW = window.innerWidth;
+  window.addEventListener('resize', () => {
+    clearTimeout(render._r);
+    render._r = setTimeout(() => {
+      if (Math.abs(window.innerWidth - lastWinW) > 40 && /summary|report/.test(location.hash)) render();
+      lastWinW = window.innerWidth;
+    }, 250);
+  });
 
   /* =========================================================
      1. บันทึกความดัน
@@ -128,15 +196,15 @@
           </div>
         </div>
         <form id="bpForm" novalidate autocomplete="off">
-          <div class="bp-inputs">
-            <label class="big-field"><span class="lbl">ค่าบน <small>SYS · mmHg</small></span>
-              <input name="sys" type="number" inputmode="numeric" placeholder="120" required></label>
-            <label class="big-field"><span class="lbl">ค่าล่าง <small>DIA · mmHg</small></span>
-              <input name="dia" type="number" inputmode="numeric" placeholder="80" required></label>
-            <label class="big-field"><span class="lbl">ชีพจร <small>ครั้ง/นาที</small></span>
-              <input name="pulse" type="number" inputmode="numeric" placeholder="72"></label>
+          <p class="np-help">แตะช่องที่ต้องการ แล้วกดตัวเลขด้านล่าง</p>
+          <div class="bp-display">
+            ${npField('sys', 'ค่าบน', 'SYS · mmHg', '12', 'big')}
+            <span class="bp-slash" aria-hidden="true">/</span>
+            ${npField('dia', 'ค่าล่าง', 'DIA · mmHg', '1', 'big')}
+            ${npField('pulse', 'ชีพจร', 'ครั้ง/นาที', '1', 'pulse')}
           </div>
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
+          ${numpadHTML()}
 
           <fieldset class="seg">
             <legend>ช่วงเวลาที่วัด <small id="periodHint"></small></legend>
@@ -150,14 +218,14 @@
           </div>
           <p class="form-error" id="bpErr" role="alert"></p>
           <div class="actions">
-            <button class="btn primary big" type="submit">${rec ? 'บันทึกการแก้ไข' : 'บันทึก'}</button>
+            <button class="btn primary big" type="submit">${rec ? 'บันทึกการแก้ไข' : 'บันทึกค่าความดัน'}</button>
             ${rec ? '<button class="btn ghost" type="button" data-act="cancel">ยกเลิก</button>' : ''}
           </div>
         </form>
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>รายการล่าสุด</h2><a class="link" href="#/summary/week">ดูสรุปรายสัปดาห์ →</a></div>
+        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost" href="#/summary/week">ดูสรุปรายสัปดาห์</a></div>
         <div id="bpList" class="list"></div>
       </section>`;
 
@@ -182,7 +250,7 @@
       box.className = `live-status ${st}`;
       box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
     };
-    f.sys.addEventListener('input', live); f.dia.addEventListener('input', live); live();
+    attachNumpad(f, [f.sys, f.dia, f.pulse], { onChange: live }); live();
     f.ts.addEventListener('change', () => { if (!periodTouched && f.ts.value) setPeriod(suggestPeriod(f.ts.value)); });
     $$('input[name=period]', f).forEach(i => i.addEventListener('change', () => { periodTouched = true; }));
 
@@ -227,8 +295,8 @@
       </div>
       ${statusBadge(st)}
       <div class="item-act">
-        <button class="icon-btn" data-edit="${r.id}" aria-label="แก้ไข" title="แก้ไข">✎</button>
-        <button class="icon-btn" data-del="${r.id}" aria-label="ลบ" title="ลบ">✕</button>
+        <button class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>
+        <button class="btn danger sm" data-del="${r.id}">ลบ</button>
       </div>
     </article>`;
   }
@@ -236,57 +304,52 @@
   /* =========================================================
      2. น้ำหนัก / น้ำตาลในเลือด
      ========================================================= */
+  let metricKind = 'weight';
   function viewMetrics(el) {
+    const isW = metricKind === 'weight';
     const lastW = S.list('metrics').filter(m => m.kind === 'weight').pop();
     el.innerHTML = `
-      <div class="grid2">
-        <section class="card">
-          <h2>น้ำหนัก</h2>
-          <form id="wForm" novalidate>
-            <label class="big-field single"><span class="lbl">น้ำหนัก <small>กิโลกรัม</small></span>
-              <input name="value" type="number" step="0.1" inputmode="decimal" placeholder="${lastW ? lastW.value : '65.0'}"></label>
-            <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
-            <p class="form-error" role="alert"></p>
-            <button class="btn primary" type="submit">บันทึกน้ำหนัก</button>
-          </form>
-        </section>
-        <section class="card">
-          <h2>น้ำตาลในเลือด</h2>
-          <form id="gForm" novalidate>
-            <label class="big-field single"><span class="lbl">ระดับน้ำตาล <small>mg/dL</small></span>
-              <input name="value" type="number" inputmode="numeric" placeholder="100"></label>
-            <label class="field"><span>วัดเมื่อ</span>
-              <select name="context">${Object.entries(GLU_CTX).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
-            <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
-            <p class="form-error" role="alert"></p>
-            <button class="btn primary" type="submit">บันทึกน้ำตาล</button>
-          </form>
-        </section>
-      </div>
-      <p class="hint">ไม่จำเป็นต้องกรอกทุกวัน กรอกเฉพาะวันที่วัด</p>
+      <section class="card">
+        <h1>น้ำหนัก และ น้ำตาลในเลือด</h1>
+        <p class="hint top">ไม่จำเป็นต้องกรอกทุกวัน กรอกเฉพาะวันที่วัด</p>
+        <div class="seg-tabs" role="tablist">
+          <button type="button" role="tab" class="${isW ? 'on' : ''}" aria-selected="${isW}" data-kind="weight">น้ำหนัก</button>
+          <button type="button" role="tab" class="${!isW ? 'on' : ''}" aria-selected="${!isW}" data-kind="glucose">น้ำตาลในเลือด</button>
+        </div>
+        <form id="mForm" novalidate autocomplete="off">
+          <div class="bp-display single">
+            ${npField('value', isW ? 'น้ำหนัก' : 'ระดับน้ำตาล', isW ? 'กิโลกรัม' : 'mg/dL', '', 'big')}
+          </div>
+          ${isW && lastW ? `<p class="hint center">ครั้งล่าสุด ${r1(lastW.value)} กก. (${fmtDay(lastW.ts.slice(0, 10))})</p>` : ''}
+          ${numpadHTML(isW)}
+          ${isW ? '' : `<fieldset class="seg two"><legend>วัดเมื่อ</legend>
+            ${Object.entries(GLU_CTX).map(([k, v]) => `<label><input type="radio" name="context" value="${k}"><span>${v}</span></label>`).join('')}
+          </fieldset>`}
+          <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
+          <p class="form-error" role="alert"></p>
+          <div class="actions"><button class="btn primary big" type="submit">${isW ? 'บันทึกน้ำหนัก' : 'บันทึกค่าน้ำตาล'}</button></div>
+        </form>
+      </section>
       <section class="card">
         <h2>รายการล่าสุด</h2>
         <div id="mList" class="list"></div>
       </section>`;
 
-    const hookup = (form, kind, min, max, label) => {
-      form.ts.value = nowLocal();
-      if (kind === 'glucose') {
-        const h = new Date().getHours();
-        form.context.value = h >= 5 && h < 9 ? 'fasting' : 'random';
-      }
-      form.addEventListener('submit', e => {
-        e.preventDefault();
-        const v = num(form.value.value);
-        const err = $('.form-error', form);
-        if (v == null || v < min || v > max) { err.textContent = `${label}ควรอยู่ระหว่าง ${min}–${max}`; return; }
-        if (!form.ts.value) { err.textContent = 'กรุณาระบุวันและเวลา'; return; }
-        S.add('metrics', { ts: form.ts.value, kind, value: v, ...(kind === 'glucose' ? { context: form.context.value } : {}), note: '' });
-        toast('บันทึกแล้ว', 'ok'); render();
-      });
-    };
-    hookup($('#wForm', el), 'weight', 20, 300, 'น้ำหนัก');
-    hookup($('#gForm', el), 'glucose', 20, 600, 'ค่าน้ำตาล');
+    $$('[data-kind]', el).forEach(b => b.addEventListener('click', () => { metricKind = b.dataset.kind; render(); }));
+    const form = $('#mForm', el);
+    form.ts.value = nowLocal();
+    if (!isW) { const h = new Date().getHours(); form.context.value = h >= 5 && h < 9 ? 'fasting' : 'random'; }
+    attachNumpad(form, [form.value], { decimal: isW });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = num(form.value.value);
+      const err = $('.form-error', form);
+      const [min, max, label] = isW ? [20, 300, 'น้ำหนัก'] : [20, 600, 'ค่าน้ำตาล'];
+      if (v == null || isNaN(v) || v < min || v > max) { err.textContent = `${label}ควรอยู่ระหว่าง ${min}–${max}`; return; }
+      if (!form.ts.value) { err.textContent = 'กรุณาระบุวันและเวลา'; return; }
+      S.add('metrics', { ts: form.ts.value, kind: metricKind, value: v, ...(isW ? {} : { context: form.context.value }), note: '' });
+      toast('บันทึกแล้ว', 'ok'); render();
+    });
 
     const list = S.list('metrics').slice(-20).reverse();
     $('#mList', el).innerHTML = list.length ? list.map(m => `
@@ -296,7 +359,7 @@
           <span class="pchip" style="--c:${m.kind === 'weight' ? '#0e7490' : '#be185d'}">${m.kind === 'weight' ? 'น้ำหนัก' : 'น้ำตาล'}</span>
           ${fmtDay(m.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(m.ts)}${m.context ? ` · ${GLU_CTX[m.context]}` : ''}
         </div></div>
-        <div class="item-act"><button class="icon-btn" data-del="${m.id}" aria-label="ลบ">✕</button></div>
+        <div class="item-act"><button class="btn danger sm" data-del="${m.id}">ลบ</button></div>
       </article>`).join('') : empty('ยังไม่มีข้อมูล');
     $('#mList', el).addEventListener('click', e => {
       const b = e.target.closest('[data-del]');
@@ -351,7 +414,7 @@
             <div class="item-meta"><b>${MEALS[m.meal]}</b> · ${timeOf(m.ts)} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join('')}</div>
             ${m.text ? `<div class="item-note">${esc(m.text)}</div>` : ''}
           </div>
-          <div class="item-act"><button class="icon-btn" data-del="${m.id}" aria-label="ลบ">✕</button></div>
+          <div class="item-act"><button class="btn danger sm" data-del="${m.id}">ลบ</button></div>
         </article>`).join('')}
       </div>`).join('') : empty('ยังไม่มีบันทึกการกินใน 7 วันนี้');
     $('#mealList', el).addEventListener('click', e => {
@@ -432,7 +495,7 @@
           </div>
         </div>
         ${Charts.legend(series, '<span><i class="ring"></i>ผิดปกติ</span>')}
-        ${Charts.line({ xLabels: days.map(fmtDayShort), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
+        ${Charts.line({ width: chartW(), xLabels: days.map(d => (chartW() < 480 ? String(toDate(d).getDate()) : fmtDayShort(d))), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
         <p class="hint">จุดแต่ละจุด = ค่าเฉลี่ยของช่วงเวลานั้นในวันนั้น</p>` : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${list.length ? `
@@ -530,8 +593,8 @@
           ${pst.n ? `<p class="hint">เดือนก่อน: เฉลี่ย ${r0(pst.sysAvg)}/${r0(pst.diaAvg)} mmHg จาก ${pst.n} ครั้ง</p>` : ''}
           <h2>แนวโน้มทั้งเดือน</h2>
           ${Charts.legend(series, `<span><i class="ref" style="--c:${C_HIGH}"></i>เกณฑ์สูง ${t.sysHigh}/${t.diaHigh}</span>`)}
-          ${Charts.line({
-            xLabels: days.map(d => String(toDate(d).getDate())), series, labelEvery: 3,
+          ${Charts.line({ width: chartW(),
+            xLabels: days.map(d => String(toDate(d).getDate())), series,
             refLines: [{ y: t.sysHigh, label: `SYS ${t.sysHigh}`, color: C_HIGH }, { y: t.diaHigh, label: `DIA ${t.diaHigh}`, color: C_HIGH }],
             ariaLabel: 'กราฟแนวโน้มความดันรายเดือน',
           })}` : empty('ไม่มีข้อมูลความดันในเดือนนี้')}
@@ -647,9 +710,9 @@
       ${statsTable(list)}
       <h2>กราฟค่าเฉลี่ยรายวัน</h2>
       ${Charts.legend([{ label: 'ค่าบน (SYS)', color: C_SYS }, { label: 'ค่าล่าง (DIA)', color: C_DIA, dash: true }], '<span><i class="ring"></i>วันที่มีค่าเกินเกณฑ์</span>')}
-      ${Charts.line({
+      ${Charts.line({ width: chartW(),
         xLabels: days.map(d => fmtDay(d, { year: undefined })),
-        labelEvery: Math.max(1, Math.ceil(days.length / 8)), height: 250,
+        height: 250,
         series: [
           { label: 'SYS', color: C_SYS, values: days.map(d => dayAvg(d, 'sys')), flags: days.map(d => list.some(r => r.ts.startsWith(d) && isAbn(r))) },
           { label: 'DIA', color: C_DIA, dash: true, values: days.map(d => dayAvg(d, 'dia')) },
@@ -705,12 +768,12 @@
       <section class="card">
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
         <form id="tForm" class="thresholds">
-          <div class="th-row high"><span>สูง เมื่อ</span>
-            <label>ค่าบน ≥ <input name="sysHigh" type="number" inputmode="numeric" value="${t.sysHigh}"></label>
-            <label>หรือ ค่าล่าง ≥ <input name="diaHigh" type="number" inputmode="numeric" value="${t.diaHigh}"></label></div>
-          <div class="th-row low"><span>ต่ำ เมื่อ</span>
-            <label>ค่าบน &lt; <input name="sysLow" type="number" inputmode="numeric" value="${t.sysLow}"></label>
-            <label>หรือ ค่าล่าง &lt; <input name="diaLow" type="number" inputmode="numeric" value="${t.diaLow}"></label></div>
+          <div class="th-row high"><h3>ถือว่า “สูง” เมื่อ</h3>
+            <div class="th-item"><span>ค่าบน ตั้งแต่</span>${stepper('sysHigh', t.sysHigh)}</div>
+            <div class="th-item"><span>หรือ ค่าล่าง ตั้งแต่</span>${stepper('diaHigh', t.diaHigh)}</div></div>
+          <div class="th-row low"><h3>ถือว่า “ต่ำ” เมื่อ</h3>
+            <div class="th-item"><span>ค่าบน ต่ำกว่า</span>${stepper('sysLow', t.sysLow)}</div>
+            <div class="th-item"><span>หรือ ค่าล่าง ต่ำกว่า</span>${stepper('diaLow', t.diaLow)}</div></div>
           <p class="hint">ค่าเริ่มต้น: สูง ≥ 140/90, ต่ำ &lt; 90/60 (เกณฑ์ทั่วไป) · แนวทางการวัดที่บ้านบางแหล่งใช้ ≥ 135/85 เป็นเกณฑ์สูง — ปรับตามที่แพทย์แนะนำได้</p>
           <p class="form-error" role="alert"></p>
           <div class="actions"><button class="btn primary" type="submit">บันทึกเกณฑ์</button>
@@ -744,6 +807,10 @@
     $('#sName', el).addEventListener('change', e => { S.setSettings({ name: e.target.value.trim() }); toast('บันทึกชื่อแล้ว', 'ok'); });
 
     const tf = $('#tForm', el);
+    tf.addEventListener('click', e => {
+      const b = e.target.closest('[data-step]'); if (!b) return;
+      const i = tf[b.dataset.for]; i.value = (num(i.value) || 0) + Number(b.dataset.step);
+    });
     tf.addEventListener('submit', e => {
       e.preventDefault();
       const v = Object.fromEntries(['sysHigh', 'diaHigh', 'sysLow', 'diaLow'].map(k => [k, num(tf[k].value)]));
