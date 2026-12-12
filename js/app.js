@@ -89,57 +89,35 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  /* ---------- แป้นตัวเลขขนาดใหญ่ (แทนคีย์บอร์ดมือถือ) ---------- */
-  const npField = (name, label, unit, three = '1', cls = '') => `<label class="np-field ${cls}">
+  /* ---------- ช่องกรอกตัวเลขขนาดใหญ่ (ใช้คีย์บอร์ดตัวเลขของมือถือ) ---------- */
+  const npField = (name, label, unit, three = '1', cls = '', decimal = false) => `<label class="np-field ${cls}">
       <span class="np-label">${label}</span>
-      <input name="${name}" class="np-input num" type="text" inputmode="none" readonly autocomplete="off"
+      <input name="${name}" class="np-input num" type="text" inputmode="${decimal ? 'decimal' : 'numeric'}"
+        ${decimal ? '' : 'pattern="[0-9]*"'} autocomplete="off" enterkeyhint="next"
         data-three="${three}" placeholder="–" aria-label="${label} (${unit})">
       <span class="np-unit">${unit}</span></label>`;
-  const numpadHTML = (decimal = false) => `<div class="numpad" role="group" aria-label="แป้นตัวเลข">${
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimal ? '.' : 'clear', '0', 'back'].map(k =>
-      `<button type="button" class="np-key${k.length > 1 || k === '.' ? ' np-fn' : ''}" data-k="${k}">${{ clear: 'ล้าง', back: '⌫ ลบ', '.': 'จุด ( . )' }[k] || k}</button>`).join('')}</div>`;
 
-  /** ผูกแป้นตัวเลขกับช่องกรอก: แตะช่องเพื่อเลือก, กรอกครบแล้วเลื่อนไปช่องถัดไปเอง */
-  function attachNumpad(root, inputs, { decimal = false, onChange = () => {} } = {}) {
-    let cur = inputs[0], fresh = true;
-    const select = inp => {
-      cur = inp; fresh = true;
-      inputs.forEach(i => i.closest('.np-field').classList.toggle('active', i === inp));
-    };
-    const press = k => {
-      let v = cur.value;
-      if (k === 'back') { v = v.slice(0, -1); fresh = false; }
-      else if (k === 'clear') { v = ''; fresh = false; }
-      else if (k === '.') { if (fresh) v = ''; if (!v.includes('.')) v = (v || '0') + '.'; fresh = false; }
-      else {
-        if (fresh) v = '';
-        fresh = false;
-        const [ip, dp] = v.split('.');
-        if (dp !== undefined) { if (dp.length >= 1) return; }
-        else if (ip.length >= 3) return;
-        v = v === '0' ? k : v + k;
-      }
-      cur.value = v; onChange();
-      if (!decimal && /^\d$/.test(k)) {
-        const need = (cur.dataset.three || '').includes(v[0]) ? 3 : 2;
-        const idx = inputs.indexOf(cur);
-        if (v.length >= need && idx < inputs.length - 1) select(inputs[idx + 1]);
-      }
-    };
-    inputs.forEach(i => {
-      i.addEventListener('focus', () => select(i));
-      i.closest('.np-field').addEventListener('click', () => select(i));
+  /** กรองให้เหลือแต่ตัวเลข + กรอกครบแล้วเลื่อนไปช่องถัดไปเอง */
+  function attachNumberInputs(inputs, { decimal = false, onChange = () => {} } = {}) {
+    inputs.forEach((i, idx) => {
+      const field = i.closest('.np-field');
+      i.addEventListener('focus', () => { field.classList.add('active'); i.select(); });
+      i.addEventListener('blur', () => field.classList.remove('active'));
+      i.addEventListener('input', () => {
+        let v = i.value.replace(',', '.').replace(decimal ? /[^\d.]/g : /\D/g, '');
+        if (decimal) { const [ip, dp] = v.split('.'); v = ip.slice(0, 3) + (dp !== undefined ? '.' + dp.slice(0, 1) : ''); }
+        else v = v.slice(0, 3);
+        if (v !== i.value) i.value = v;
+        onChange();
+        if (!decimal && idx < inputs.length - 1) {
+          const need = (i.dataset.three || '').includes(v[0]) ? 3 : 2;
+          if (v.length >= need) inputs[idx + 1].focus();
+        }
+      });
       i.addEventListener('keydown', e => {
-        if (/^\d$/.test(e.key)) press(e.key);
-        else if (e.key === 'Backspace') press('back');
-        else if (e.key === 'Delete') press('clear');
-        else if (e.key === '.' && decimal) press('.');
-        else return;
-        e.preventDefault();
+        if (e.key === 'Enter' && idx < inputs.length - 1) { e.preventDefault(); inputs[idx + 1].focus(); }
       });
     });
-    $('.numpad', root).addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); });
-    select(inputs[0]);
   }
 
   const stepper = (name, value, step = 5) => `<span class="stepper">
@@ -209,7 +187,6 @@
           </div>
         </div>
         <form id="bpForm" novalidate autocomplete="off">
-          <p class="np-help">แตะช่องที่ต้องการ แล้วกดตัวเลขด้านล่าง</p>
           <div class="bp-display">
             ${npField('sys', 'ค่าบน', 'SYS · mmHg', '12', 'big')}
             <span class="bp-slash" aria-hidden="true">/</span>
@@ -217,7 +194,6 @@
             ${npField('pulse', 'ชีพจร', 'ครั้ง/นาที', '1', 'pulse')}
           </div>
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
-          ${numpadHTML()}
 
           <fieldset class="seg">
             <legend>ช่วงเวลาที่วัด <small id="periodHint"></small></legend>
@@ -262,7 +238,7 @@
       box.className = `live-status ${st}`;
       box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
     };
-    attachNumpad(f, [f.sys, f.dia, f.pulse], { onChange: live }); live();
+    attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
     f.ts.addEventListener('change', () => { if (!periodTouched && f.ts.value) setPeriod(suggestPeriod(f.ts.value)); });
     $$('input[name=period]', f).forEach(i => i.addEventListener('change', () => { periodTouched = true; }));
 
@@ -365,10 +341,9 @@
         </div>
         <form id="mForm" novalidate autocomplete="off">
           <div class="bp-display single">
-            ${npField('value', isW ? 'น้ำหนัก' : 'ระดับน้ำตาล', isW ? 'กิโลกรัม' : 'mg/dL', '', 'big')}
+            ${npField('value', isW ? 'น้ำหนัก' : 'ระดับน้ำตาล', isW ? 'กิโลกรัม' : 'mg/dL', '', 'big', isW)}
           </div>
           ${isW && lastW ? `<p class="hint center">ครั้งล่าสุด ${r1(lastW.value)} กก. (${fmtDay(lastW.ts.slice(0, 10))})</p>` : ''}
-          ${numpadHTML(isW)}
           ${isW ? '' : `<fieldset class="seg two"><legend>วัดเมื่อ</legend>
             ${Object.entries(GLU_CTX).map(([k, v]) => `<label><input type="radio" name="context" value="${k}"><span>${v}</span></label>`).join('')}
           </fieldset>`}
@@ -386,7 +361,7 @@
     const form = $('#mForm', el);
     form.ts.value = nowLocal();
     if (!isW) { const h = new Date().getHours(); form.context.value = h >= 5 && h < 9 ? 'fasting' : 'random'; }
-    attachNumpad(form, [form.value], { decimal: isW });
+    attachNumberInputs([form.value], { decimal: isW });
     form.addEventListener('submit', e => {
       e.preventDefault();
       const v = num(form.value.value);

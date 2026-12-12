@@ -649,3 +649,9 @@ html[data-btn="l"] .app-nav a, html[data-btn="xl"] .app-nav a { font-size: min(1
   .card { padding: 16px 14px; }
 }
 .live-status:empty { min-height: 0; margin-top: 0; }
+
+/* ช่องตัวเลข: พิมพ์เองได้ (แสดงเคอร์เซอร์) */
+.np-field input.np-input { caret-color: var(--primary); cursor: text; }
+.np-field input.np-input:focus { outline: none; }
+.np-field.active .np-label::after { content: ""; }
+.bp-display { margin-top: 4px; }

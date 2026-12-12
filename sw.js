@@ -1,7 +1,7 @@
 /* Service worker: เก็บไฟล์แอปไว้ในเครื่อง (ใช้ออฟไลน์ได้)
    เวอร์ชันใหม่จะดาวน์โหลดรอไว้ และ "ยังไม่ใช้" จนกว่าผู้ใช้กดปุ่มอัปเดตในป๊อปอัป
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
