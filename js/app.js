@@ -134,7 +134,7 @@
   /** กรองให้เหลือแต่ตัวเลข + กรอกครบแล้วเลื่อนไปช่องถัดไปเอง */
   function attachNumberInputs(inputs, { decimal = false, onChange = () => {} } = {}) {
     inputs.forEach((i, idx) => {
-      const field = i.closest('.np-field');
+      const field = i.closest('.np-field, .ex-cell');
       i.addEventListener('focus', () => { field.classList.add('active'); i.select(); });
       i.addEventListener('blur', () => field.classList.remove('active'));
       i.addEventListener('input', () => {
@@ -180,11 +180,12 @@
 
   /* ---------------- router ---------------- */
   const main = $('#app');
-  const routes = { bp: viewBP, metrics: viewMetrics, meals: viewMeals, summary: viewSummary, report: viewReport, settings: viewSettings };
+  const routes = { bp: viewBP, meals: viewMeals, summary: viewSummary, report: viewReport, settings: viewSettings };
 
   function render() {
     const [name, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
     const view = routes[name] ? name : 'bp';
+    if (name === 'metrics') history.replaceState(null, '', '#/bp');
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === view));
     routes[view](main, sub);
     updateReminderBar();
@@ -234,6 +235,20 @@
           <p class="lcd-hint">กรอกตามหน้าจอเครื่องวัด เรียงจากซ้ายไปขวา</p>
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
 
+          ${rec ? '' : `<fieldset class="extra">
+            <legend>น้ำหนัก และ น้ำตาล <small>(ถ้ามี)</small></legend>
+            <div class="extra-grid">
+              <label class="ex-cell"><span class="ex-top"><b>น้ำหนัก</b><small>กก.</small></span>
+                <input name="weight" class="ex-input num" type="text" inputmode="decimal" autocomplete="off" placeholder="–" aria-label="น้ำหนัก (กิโลกรัม)"></label>
+              <label class="ex-cell"><span class="ex-top"><b>น้ำตาล</b><small>mg/dL</small></span>
+                <input name="glucose" class="ex-input num" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="–" aria-label="น้ำตาลในเลือด (mg/dL)"></label>
+            </div>
+            <div class="glu-ctx" hidden>
+              <span class="glu-ctx-label">วัดน้ำตาลตอน</span>
+              <div class="seg two">${Object.entries(GLU_CTX).map(([k, v]) => `<label><input type="radio" name="context" value="${k}"><span>${v}</span></label>`).join('')}</div>
+            </div>
+          </fieldset>`}
+
           <div class="row2">
             <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local" required></label>
             <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span>
@@ -248,7 +263,7 @@
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost" href="#/summary/week">ดูสรุปรายสัปดาห์</a></div>
+        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost" href="#/summary/week">ดูสรุป</a></div>
         <div id="bpList" class="list"></div>
       </section>`;
 
@@ -272,6 +287,14 @@
       box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
     };
     attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
+    if (!rec) {
+      attachNumberInputs([f.weight], { decimal: true });
+      attachNumberInputs([f.glucose], {
+        onChange: () => { $('.glu-ctx', f).hidden = !f.glucose.value; },
+      });
+      const h = new Date().getHours();
+      f.context.value = h >= 5 && h < 9 ? 'fasting' : 'random';
+    }
     $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => {
       picked = b.dataset.pick;
       $$('[data-pick]', el).forEach(x => x.classList.toggle('picked', x === b));
@@ -282,6 +305,21 @@
       e.preventDefault();
       const sys = num(f.sys.value), dia = num(f.dia.value), pulse = num(f.pulse.value);
       const err = msg => { $('#bpErr', el).textContent = msg; };
+      const w = rec ? null : num(f.weight.value), g = rec ? null : num(f.glucose.value);
+      const hasBP = sys != null || dia != null || pulse != null;
+      if (!hasBP && w == null && g == null) return err('กรอกค่าความดัน หรือน้ำหนัก/น้ำตาล');
+      if (w != null && (isNaN(w) || w < 20 || w > 300)) return err('น้ำหนักควรอยู่ระหว่าง 20–300 กก.');
+      if (g != null && (g < 20 || g > 600)) return err('น้ำตาลควรอยู่ระหว่าง 20–600 mg/dL');
+      if (!f.ts.value) return err('กรุณาระบุวันและเวลา');
+      const saveMetrics = () => {
+        if (w != null) S.add('metrics', { ts: f.ts.value, kind: 'weight', value: w, note: '' });
+        if (g != null) S.add('metrics', { ts: f.ts.value, kind: 'glucose', value: g, context: f.context.value, note: '' });
+      };
+      if (!hasBP) {
+        err(''); saveMetrics();
+        toast(`บันทึกแล้ว${w != null ? ` · น้ำหนัก ${r1(w)} กก.` : ''}${g != null ? ` · น้ำตาล ${g}` : ''}`, 'ok');
+        render(); return;
+      }
       if (sys == null || dia == null) return err('กรุณากรอกค่าบนและค่าล่าง');
       if (sys < 50 || sys > 280) return err('ค่าบนควรอยู่ระหว่าง 50–280');
       if (dia < 30 || dia > 180) return err('ค่าล่างควรอยู่ระหว่าง 30–180');
@@ -300,6 +338,7 @@
       if (bpEditing) { S.update('bp', bpEditing, data); bpEditing = null; toast('แก้ไขเรียบร้อย', 'ok'); }
       else {
         S.add('bp', data);
+        saveMetrics();
         const st = bpStatus(sys, dia);
         if (st === 'normal') toast(`บันทึกแล้ว · ${sys}/${dia} ${statusBadge(st)}`, 'ok');
         else setTimeout(() => bpAlert(sys, dia, st), 50);
@@ -308,11 +347,13 @@
     });
     f.addEventListener('click', e => { if (e.target.dataset.act === 'cancel') { bpEditing = null; render(); } });
 
-    const recent = S.list('bp').slice(-15).reverse();
-    $('#bpList', el).innerHTML = recent.length ? recent.map(bpItem).join('') :
+    const recent = [...S.list('bp').map(r => ['bp', r]), ...S.list('metrics').map(m => ['m', m])]
+      .sort((a, b) => (a[1].ts < b[1].ts ? 1 : -1)).slice(0, 20);
+    $('#bpList', el).innerHTML = recent.length ? recent.map(([k, r]) => (k === 'bp' ? bpItem(r) : metricItem(r))).join('') :
       empty('ยังไม่มีข้อมูล — ลองบันทึกค่าแรกด้านบน');
     $('#bpList', el).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.delm && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.delm); render(); return; }
       if (b.dataset.edit) { bpEditing = b.dataset.edit; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
     });
@@ -350,6 +391,18 @@
       box.remove();
       if (b.dataset.close === 'again') { window.scrollTo({ top: 0, behavior: 'smooth' }); const f = $('#bpForm'); if (f) f.sys.focus(); }
     });
+  }
+
+  function metricItem(m) {
+    const isW = m.kind === 'weight';
+    return `<article class="item metric">
+      <div class="item-val num sm">${isW ? r1(m.value) : m.value}<small>${isW ? ' กก.' : ' mg/dL'}</small></div>
+      <div class="item-body"><div class="item-meta">
+        <span class="pchip" style="--c:${isW ? '#0e7490' : '#be185d'}">${isW ? 'น้ำหนัก' : 'น้ำตาล'}</span>
+        ${fmtDay(m.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(m.ts)}${m.context ? ` · ${GLU_CTX[m.context]}` : ''}
+      </div></div>
+      <div class="item-act"><button class="btn danger sm" data-delm="${m.id}">ลบ</button></div>
+    </article>`;
   }
 
   function bpItem(r) {

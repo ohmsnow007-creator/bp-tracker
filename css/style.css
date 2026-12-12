@@ -629,7 +629,7 @@ input[type=text], input[type=number], input[type=date], input[type=time], input[
 /* เมนูล่างมาตรฐาน: แถวเดียว ไอคอน + ข้อความ */
 @media (max-width: 1099px) {
   html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav {
-    grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   }
   html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav a {
     flex-direction: column; gap: 2px; min-height: var(--navh); padding: 4px 2px; border: 0; border-radius: 10px;
@@ -833,3 +833,25 @@ input::-webkit-date-and-time-value { text-align: left; }
 .lcd-th { text-align: center; font-size: .8rem; font-weight: 700; color: #4b5a56; }
 .lcd-hint { text-align: center; font-size: .82rem; color: var(--ink-3); margin: 8px 0 0; }
 html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .lcd .np-field.lcd-cell input.np-input { font-size: clamp(2.2rem, 12vw, 3.6rem); }
+
+/* ---------- น้ำหนัก / น้ำตาล ในหน้าความดัน ---------- */
+.extra { margin-top: 18px; padding: 14px; border: 1.5px dashed var(--line); border-radius: 16px; }
+.extra legend { padding: 0 6px; }
+.extra-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ex-cell {
+  display: flex; flex-direction: column; background: var(--bg); border: 2px solid transparent;
+  border-radius: 14px; padding: 8px 10px; cursor: text; min-width: 0;
+}
+.ex-cell.active { background: #fff; border-color: var(--primary); }
+.ex-top { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+.ex-top b { font-size: .9rem; }
+.ex-top small { font-size: .72rem; color: var(--ink-3); font-weight: 600; }
+.ex-cell input.ex-input {
+  width: 100%; min-width: 0; border: 0; background: transparent; box-shadow: none; padding: 2px 0;
+  font-size: 1.8rem; font-weight: 800; text-align: center; color: var(--ink); min-height: 0;
+}
+.ex-cell input.ex-input:focus { box-shadow: none; outline: none; }
+.ex-cell input.ex-input::placeholder { color: #9fb0ab; }
+.glu-ctx { margin-top: 12px; }
+.glu-ctx[hidden] { display: none; }
+.glu-ctx-label { display: block; font-size: .88rem; font-weight: 700; margin-bottom: 6px; }
