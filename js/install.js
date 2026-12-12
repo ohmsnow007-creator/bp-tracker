@@ -3,6 +3,15 @@
 (() => {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    // มีเวอร์ชันใหม่มาแทนที่ → โหลดหน้าใหม่ 1 ครั้งให้ได้หน้าตาล่าสุดทันที
+    if (navigator.serviceWorker.controller) {
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloaded) return;
+        reloaded = true;
+        location.reload();
+      });
+    }
   }
 
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

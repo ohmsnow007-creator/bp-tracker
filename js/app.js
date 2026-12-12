@@ -465,6 +465,28 @@
       }).join('')}</tbody></table></div>`;
   }
 
+  /** สถิติแยกช่วงเวลาแบบการ์ด (ไม่ต้องเลื่อนซ้ายขวาบนมือถือ) */
+  function statsCards(list) {
+    const t = S.settings().thresholds;
+    const c = (v, hi, lo) => (v == null ? '' : v >= hi ? 'c-high' : v < lo ? 'c-low' : '');
+    const pair = (a, b) => `<span class="${c(a, t.sysHigh, t.sysLow)}">${r0(a)}</span>/<span class="${c(b, t.diaHigh, t.diaLow)}">${r0(b)}</span>`;
+    const rows = PERIOD_KEYS.map(p => [p, list.filter(r => r.period === p)]).concat([[null, list]]);
+    return `<div class="stat-cards">${rows.map(([p, rs]) => {
+      const s = bpStats(rs);
+      return `<div class="stat-card ${p ? '' : 'total'}">
+        <div class="sc-head">${p ? periodChip(p) : '<b>รวมทั้งหมด</b>'}<span class="sc-n">วัด ${s.n} ครั้ง</span></div>
+        ${s.n ? `<dl class="sc-grid">
+          <div><dt>ค่าเฉลี่ย</dt><dd class="num">${pair(s.sysAvg, s.diaAvg)}</dd></div>
+          <div><dt>ชีพจรเฉลี่ย</dt><dd class="num">${r0(s.pulseAvg)}</dd></div>
+          <div><dt>สูงสุด</dt><dd class="num">${pair(s.sysMax, s.diaMax)}</dd></div>
+          <div><dt>ต่ำสุด</dt><dd class="num">${pair(s.sysMin, s.diaMin)}</dd></div>
+        </dl>
+        <p class="sc-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `▲ เกินเกณฑ์ ${s.abn} ครั้ง` : '✓ ไม่มีค่าเกินเกณฑ์'}</p>`
+        : '<p class="sc-empty">ไม่มีการวัดช่วงนี้</p>'}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
   function viewWeek(el) {
     const end = addDays(today(), -7 * weekOffset), start = addDays(end, -6);
     const days = daysBetween(start, end);
@@ -499,25 +521,24 @@
         <p class="hint">จุดแต่ละจุด = ค่าเฉลี่ยของช่วงเวลานั้นในวันนั้น</p>` : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${list.length ? `
-      <section class="card"><h2>ค่าสถิติแยกตามช่วงเวลา</h2>${statsTable(list)}</section>
+      <section class="card"><h2>ค่าสถิติแยกตามช่วงเวลา</h2>${statsCards(list)}</section>
       <section class="card">
         <div class="card-head"><h2>รายวัน</h2>${abnDays.length ? `<span class="badge high">ผิดปกติ ${abnDays.length} วัน</span>` : '<span class="badge normal">ปกติทุกวัน</span>'}</div>
-        <div class="table-wrap"><table class="daily">
-          <thead><tr><th>วัน</th>${PERIOD_KEYS.map(p => `<th>${periodChip(p)}</th>`).join('')}<th>อาหาร</th></tr></thead>
-          <tbody>${days.slice().reverse().map(d => {
+        <div class="day-list">${days.slice().reverse().map(d => {
             const bad = abnDays.includes(d);
             const ms = meals.filter(m => m.ts.startsWith(d));
             const tagCount = Object.keys(TAGS).map(t => [t, ms.filter(m => m.tags.includes(t)).length]).filter(([, c]) => c);
-            return `<tr class="${bad ? 'abn-row' : ''}">
-              <th>${bad ? '<span class="warn-dot" title="มีค่าผิดปกติ">!</span>' : ''}${fmtDay(d, { weekday: 'short', year: undefined })}</th>
-              ${PERIOD_KEYS.map(p => {
+            const any = PERIOD_KEYS.some(p => at(d, p).length);
+            return `<div class="day-row ${bad ? 'abn-row' : ''}">
+              <div class="dr-date">${bad ? '<span class="warn-dot" aria-label="มีค่าผิดปกติ">!</span>' : ''}${fmtDay(d, { weekday: 'long', year: undefined })}</div>
+              ${any ? `<div class="dr-cells">${PERIOD_KEYS.map(p => {
                 const rs = at(d, p);
-                return `<td class="num ${rs.some(isAbn) ? 'abn' : ''}">${rs.length ? rs.map(r => `<span class="${bpStatus(r.sys, r.dia)}">${r.sys}/${r.dia}</span>`).join('<br>') : '<span class="muted">–</span>'}</td>`;
-              }).join('')}
-              <td>${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ') || (ms.length ? `<span class="muted">${ms.length} มื้อ</span>` : '<span class="muted">–</span>')}</td>
-            </tr>`;
-          }).join('')}</tbody>
-        </table></div>
+                return `<div class="dr-cell ${rs.some(isAbn) ? 'abn' : ''}"><span class="dr-p">${PERIODS[p].th}</span>${
+                  rs.length ? rs.map(r => `<b class="num ${bpStatus(r.sys, r.dia)}">${r.sys}/${r.dia}</b>`).join('') : '<span class="dr-dash">–</span>'}</div>`;
+              }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
+              ${ms.length ? `<div class="dr-food">อาหาร ${ms.length} มื้อ ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
+            </div>`;
+          }).join('')}</div>
       </section>` : ''}`;
 
     el.onclick = e => {
@@ -600,7 +621,7 @@
           })}` : empty('ไม่มีข้อมูลความดันในเดือนนี้')}
       </section>
 
-      ${list.length ? `<section class="card"><h2>แยกตามช่วงเวลา</h2>${statsTable(list)}</section>` : ''}
+      ${list.length ? `<section class="card"><h2>แยกตามช่วงเวลา</h2>${statsCards(list)}</section>` : ''}
 
       ${mt.length ? `<section class="card"><h2>น้ำหนักและน้ำตาล</h2><div class="kpis">
         ${wAvg(mt) != null ? `<div class="kpi"><span>น้ำหนักเฉลี่ย</span><b class="num">${r1(wAvg(mt))}</b><small>กก.</small>${delta(wAvg(mt), wAvg(pmt), ' กก.')}</div>` : ''}
@@ -707,7 +728,7 @@
         <div><span>ค่าเกินเกณฑ์</span><b>${s.abn}</b><small>${r0((s.abn / s.n) * 100)}% ของการวัด</small></div>
       </div>
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
-      ${statsTable(list)}
+      <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${statsCards(list)}</div>
       <h2>กราฟค่าเฉลี่ยรายวัน</h2>
       ${Charts.legend([{ label: 'ค่าบน (SYS)', color: C_SYS }, { label: 'ค่าล่าง (DIA)', color: C_DIA, dash: true }], '<span><i class="ring"></i>วันที่มีค่าเกินเกณฑ์</span>')}
       ${Charts.line({ width: chartW(),

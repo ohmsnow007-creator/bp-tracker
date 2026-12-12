@@ -1,6 +1,6 @@
 /* Service worker: เก็บไฟล์แอปไว้ในเครื่อง เปิดได้แม้ไม่มีอินเทอร์เน็ต
    แก้ไฟล์แอปแล้วให้เปลี่ยน VERSION เพื่อให้เครื่องผู้ใช้อัปเดต */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
@@ -37,10 +37,14 @@ self.addEventListener('fetch', e => {
   }
   if (url.origin !== location.origin) return;
 
-  // หน้าแอป: เปิดหน้าเดิมจากเครื่องเสมอ (ใช้ออฟไลน์ได้)
-  if (req.mode === 'navigate') {
-    e.respondWith(caches.match('index.html').then(hit => hit || fetch(req)));
-    return;
-  }
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req)));
+  // ไฟล์แอป: ลองโหลดของใหม่จากเน็ตก่อน (อัปเดตทันที) ถ้าไม่มีเน็ต/ช้าเกิน 4 วิ ใช้ของในเครื่อง
+  const key = req.mode === 'navigate' ? 'index.html' : req;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(key, { ignoreSearch: true });
+    const net = fetch(req).then(r => { if (r.ok) cache.put(key, r.clone()); return r; });
+    if (!cached) return net;
+    const timeout = new Promise(res => setTimeout(() => res(cached), 4000));
+    return Promise.race([net.catch(() => cached), timeout]);
+  })());
 });

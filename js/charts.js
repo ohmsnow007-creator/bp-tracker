@@ -37,7 +37,7 @@ const Charts = (() => {
     const fit = Math.max(1, Math.floor((W - L - R) / (maxLen * 9 + 14)));
     const every = opts.labelEvery || Math.max(1, Math.ceil(n / fit));
     opts.xLabels.forEach((lab, i) => {
-      if (i === n - 1 || (i % every === 0 && n - 1 - i >= Math.max(1, every * 0.6))) g += `<text x="${f(x(i))}" y="${H - 10}" class="c-xlab">${lab}</text>`;
+      if (i === n - 1 || (i % every === 0 && n - 1 - i >= Math.max(1, every * 0.6))) g += `<text x="${f(x(i))}" y="${H - 10}" class="c-xlab"${n > 1 && i === 0 ? ' text-anchor="start"' : n > 1 && i === n - 1 ? ' text-anchor="end"' : ''}>${lab}</text>`;
     });
     refs.forEach(r => {
       g += `<line x1="${L}" x2="${W - R}" y1="${f(y(r.y))}" y2="${f(y(r.y))}" stroke="${r.color}" class="c-ref"/>` +
