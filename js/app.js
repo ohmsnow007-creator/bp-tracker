@@ -311,7 +311,6 @@
       </div>`;
     document.body.appendChild(box);
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-    box.querySelector('[data-close]').focus();
     box.addEventListener('click', e => {
       const b = e.target.closest('[data-close]'); if (!b) return;
       box.remove();

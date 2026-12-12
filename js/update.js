@@ -2,7 +2,7 @@
    - มีเวอร์ชันใหม่บนเว็บ → โหลดใหม่ให้อัตโนมัติ
    - หลังอัปเดต → ป๊อปอัปแจ้งเลขเวอร์ชัน + รายละเอียด (ครั้งเดียว) */
 (() => {
-  const APP_VERSION = '1.4.5';
+  const APP_VERSION = '1.4.6';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -67,7 +67,6 @@
       ${notesHTML(info)}
       <button class="btn primary big" data-ok>ตกลง</button>`);
     const b = box.querySelector('[data-ok]');
-    b.focus();
     b.addEventListener('click', () => box.remove());
   }
 

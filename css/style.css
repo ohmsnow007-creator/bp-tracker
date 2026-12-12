@@ -47,7 +47,7 @@ a { color: var(--primary); }
 .muted { color: var(--ink-3); }
 small { font-size: .85em; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 4px solid #f59e0b; outline-offset: 2px; }
+:focus-visible { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
 
 /* ---------- header / nav (เมนูมีข้อความทุกปุ่ม ไม่ซ่อน) ---------- */
 .app-header {
@@ -172,7 +172,7 @@ legend small { color: var(--ink-3); font-weight: 500; }
 }
 .seg input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; }
 .seg input:checked + span::before { content: "✓ "; white-space: pre; }
-.seg input:focus-visible + span, .tags input:focus-visible + span { outline: 4px solid #f59e0b; outline-offset: 2px; }
+.seg input:focus-visible + span, .tags input:focus-visible + span { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
 
 .seg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
 .seg-tabs button {
@@ -337,7 +337,7 @@ tr.total td, tr.total th { font-weight: 700; background: #f4f9fa; border-top: 2p
 .switch span::after { content: ""; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: .15s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .switch input:checked + span { background: var(--primary); }
 .switch input:checked + span::after { left: 32px; }
-.switch input:focus-visible + span { outline: 4px solid #f59e0b; outline-offset: 2px; }
+.switch input:focus-visible + span { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
 .presets { display: flex; gap: 12px; flex-wrap: wrap; }
 
 /* ---------- toast ---------- */
@@ -719,3 +719,6 @@ input::-webkit-date-and-time-value { text-align: left; }
   margin: -4px 0 12px; padding: 10px 14px; border-radius: 12px; background: #fff3cd; color: #6b4600;
   border-left: 5px solid #e0a800; font-weight: 600; font-size: .92rem;
 }
+
+/* ปุ่มในป๊อปอัป: ไม่ต้องมีกรอบโฟกัสเวลาแตะ */
+.modal .btn:focus:not(:focus-visible) { outline: none; }
