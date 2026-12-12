@@ -1,6 +1,6 @@
 /* ระบบอัปเดต: มีเวอร์ชันใหม่ → ป๊อปอัปแจ้งเลขเวอร์ชัน + รายละเอียด → ผู้ใช้กด "อัปเดตตอนนี้" */
 (() => {
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.4.1';
   window.APP_VERSION = APP_VERSION;
 
   const supported = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost');
