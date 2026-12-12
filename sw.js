@@ -1,6 +1,6 @@
 /* Service worker: เก็บไฟล์แอปไว้ในเครื่อง เปิดได้แม้ไม่มีอินเทอร์เน็ต
    แก้ไฟล์แอปแล้วให้เปลี่ยน VERSION เพื่อให้เครื่องผู้ใช้อัปเดต */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [

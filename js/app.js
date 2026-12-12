@@ -147,6 +147,19 @@
       <input name="${name}" type="number" inputmode="numeric" value="${value}">
       <button type="button" class="btn ghost step" data-step="${step}" data-for="${name}">+ ${step}</button></span>`;
 
+  /* ขนาดตัวอักษร/ปุ่ม: เก็บใน localStorage แยกจากข้อมูลสุขภาพ (ไม่ติดไปกับไฟล์สำรอง) */
+  const UI_KEY = 'bplog.ui';
+  function uiPrefs() {
+    try { const u = JSON.parse(localStorage.getItem(UI_KEY)) || {}; return { fs: u.fs || 'm', btn: u.btn || 'm' }; }
+    catch { return { fs: 'm', btn: 'm' }; }
+  }
+  function setUiPrefs(u) {
+    localStorage.setItem(UI_KEY, JSON.stringify(u));
+    document.documentElement.dataset.fs = u.fs;
+    document.documentElement.dataset.btn = u.btn;
+  }
+  const chartFont = () => parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.78;
+
   const chartW = () => Math.round(Math.min(760, Math.max(300, main.clientWidth - 64)));
 
   const periodChip = p => `<span class="pchip" style="--c:${PERIODS[p].color}">${PERIODS[p].th}</span>`;
@@ -517,7 +530,7 @@
           </div>
         </div>
         ${Charts.legend(series, '<span><i class="ring"></i>ผิดปกติ</span>')}
-        ${Charts.line({ width: chartW(), xLabels: days.map(d => (chartW() < 480 ? String(toDate(d).getDate()) : fmtDayShort(d))), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
+        ${Charts.line({ width: chartW(), fontPx: chartFont(), xLabels: days.map(d => (chartW() < chartFont() * 32 ? String(toDate(d).getDate()) : fmtDayShort(d))), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
         <p class="hint">จุดแต่ละจุด = ค่าเฉลี่ยของช่วงเวลานั้นในวันนั้น</p>` : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${list.length ? `
@@ -614,7 +627,7 @@
           ${pst.n ? `<p class="hint">เดือนก่อน: เฉลี่ย ${r0(pst.sysAvg)}/${r0(pst.diaAvg)} mmHg จาก ${pst.n} ครั้ง</p>` : ''}
           <h2>แนวโน้มทั้งเดือน</h2>
           ${Charts.legend(series, `<span><i class="ref" style="--c:${C_HIGH}"></i>เกณฑ์สูง ${t.sysHigh}/${t.diaHigh}</span>`)}
-          ${Charts.line({ width: chartW(),
+          ${Charts.line({ width: chartW(), fontPx: chartFont(),
             xLabels: days.map(d => String(toDate(d).getDate())), series,
             refLines: [{ y: t.sysHigh, label: `SYS ${t.sysHigh}`, color: C_HIGH }, { y: t.diaHigh, label: `DIA ${t.diaHigh}`, color: C_HIGH }],
             ariaLabel: 'กราฟแนวโน้มความดันรายเดือน',
@@ -731,7 +744,7 @@
       <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${statsCards(list)}</div>
       <h2>กราฟค่าเฉลี่ยรายวัน</h2>
       ${Charts.legend([{ label: 'ค่าบน (SYS)', color: C_SYS }, { label: 'ค่าล่าง (DIA)', color: C_DIA, dash: true }], '<span><i class="ring"></i>วันที่มีค่าเกินเกณฑ์</span>')}
-      ${Charts.line({ width: chartW(),
+      ${Charts.line({ width: chartW(), fontPx: chartFont(),
         xLabels: days.map(d => fmtDay(d, { year: undefined })),
         height: 250,
         series: [
@@ -779,9 +792,29 @@
   function viewSettings(el) {
     const st = S.settings(), t = st.thresholds, rm = st.reminders;
     const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    const ui = uiPrefs();
     el.innerHTML = `
+      <h1>ตั้งค่า</h1>
       <section class="card">
-        <h1>ตั้งค่า</h1>
+        <h2>ขนาดตัวอักษรและปุ่ม</h2>
+        <p class="hint top">ตั้งค่าเฉพาะเครื่องนี้ · กดแล้วเห็นผลทันที</p>
+        <fieldset class="seg four size-opts"><legend>ขนาดตัวอักษร</legend>
+          ${[['s', 'เล็ก'], ['m', 'มาตรฐาน'], ['l', 'ใหญ่'], ['xl', 'ใหญ่มาก']].map(([k, v]) =>
+            `<label class="fs-${k}"><input type="radio" name="uiFs" value="${k}" ${ui.fs === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+        </fieldset>
+        <fieldset class="seg"><legend>ขนาดปุ่ม</legend>
+          ${[['m', 'มาตรฐาน'], ['l', 'ใหญ่'], ['xl', 'ใหญ่มาก']].map(([k, v]) =>
+            `<label><input type="radio" name="uiBtn" value="${k}" ${ui.btn === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+        </fieldset>
+        <div class="ui-preview" aria-hidden="true">
+          <span class="pv-label">ตัวอย่าง</span>
+          <span class="pv-num num">128/82</span>
+          <span class="btn primary">ปุ่มตัวอย่าง</span>
+        </div>
+        <div class="actions"><button class="btn ghost" type="button" id="uiReset">คืนค่ามาตรฐาน</button></div>
+      </section>
+
+      <section class="card">
         <label class="field"><span>ชื่อผู้ป่วย <small>(แสดงในรายงาน)</small></span>
           <input id="sName" type="text" maxlength="80" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
       </section>
@@ -824,6 +857,12 @@
           <button class="btn danger" id="clrBtn">ลบข้อมูลทั้งหมด</button>
         </div>
       </section>`;
+
+    $$('input[name=uiFs], input[name=uiBtn]', el).forEach(i => i.addEventListener('change', () => {
+      setUiPrefs({ fs: $('input[name=uiFs]:checked', el).value, btn: $('input[name=uiBtn]:checked', el).value });
+      toast('ปรับขนาดแล้ว', 'ok');
+    }));
+    $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
 
     $('#sName', el).addEventListener('change', e => { S.setSettings({ name: e.target.value.trim() }); toast('บันทึกชื่อแล้ว', 'ok'); });
 

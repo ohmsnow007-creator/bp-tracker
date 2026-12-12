@@ -19,7 +19,9 @@ const Charts = (() => {
    * flags[i] = true → จุดนั้นผิดปกติ (วงแหวนแดง)
    */
   function line(opts) {
-    const W = opts.width || 680, H = opts.height || Math.round(Math.max(240, Math.min(300, W * 0.62))), L = 42, R = 16, T = 16, B = 34;
+    const fp = opts.fontPx || 15;
+    const W = opts.width || 680, H = opts.height || Math.round(Math.max(240, Math.min(320, W * 0.62)) + fp),
+      L = Math.round(fp * 2.6), R = 16, T = Math.round(fp + 4), B = Math.round(fp * 2.2);
     const n = opts.xLabels.length;
     const refs = opts.refLines || [];
     const [y0, y1] = niceRange([...opts.series.flatMap(s => s.values), ...refs.map(r => r.y)]);
@@ -31,13 +33,13 @@ const Charts = (() => {
 
     for (let v = y0; v <= y1; v += step) {
       g += `<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" class="c-grid"/>` +
-           `<text x="${L - 7}" y="${f(y(v) + 4)}" class="c-ylab">${v}</text>`;
+           `<text x="${L - 7}" y="${f(y(v) + fp * 0.3)}" class="c-ylab">${v}</text>`;
     }
     const maxLen = Math.max(1, ...opts.xLabels.map(s => String(s).length));
-    const fit = Math.max(1, Math.floor((W - L - R) / (maxLen * 9 + 14)));
+    const fit = Math.max(1, Math.floor((W - L - R) / (maxLen * fp * 0.6 + fp)));
     const every = opts.labelEvery || Math.max(1, Math.ceil(n / fit));
     opts.xLabels.forEach((lab, i) => {
-      if (i === n - 1 || (i % every === 0 && n - 1 - i >= Math.max(1, every * 0.6))) g += `<text x="${f(x(i))}" y="${H - 10}" class="c-xlab"${n > 1 && i === 0 ? ' text-anchor="start"' : n > 1 && i === n - 1 ? ' text-anchor="end"' : ''}>${lab}</text>`;
+      if (i === n - 1 || (i % every === 0 && n - 1 - i >= Math.max(1, every * 0.6))) g += `<text x="${f(x(i))}" y="${H - Math.round(fp * 0.6)}" class="c-xlab"${n > 1 && i === 0 ? ' text-anchor="start"' : n > 1 && i === n - 1 ? ' text-anchor="end"' : ''}>${lab}</text>`;
     });
     refs.forEach(r => {
       g += `<line x1="${L}" x2="${W - R}" y1="${f(y(r.y))}" y2="${f(y(r.y))}" stroke="${r.color}" class="c-ref"/>` +
