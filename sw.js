@@ -1,7 +1,9 @@
-/* Service worker: เก็บไฟล์แอปไว้ในเครื่อง (ใช้ออฟไลน์ได้)
-   เวอร์ชันใหม่จะดาวน์โหลดรอไว้ และ "ยังไม่ใช้" จนกว่าผู้ใช้กดปุ่มอัปเดตในป๊อปอัป
+/* Service worker: บังคับใช้เวอร์ชันล่าสุดเสมอ
+   - เปิดตอนมีเน็ต: ดึงไฟล์ใหม่จากเว็บก่อน (ได้ของล่าสุดทุกครั้ง)
+   - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
+   - เวอร์ชันใหม่ติดตั้งแล้วเริ่มใช้ทันที และโหลดหน้าที่เปิดค้างไว้ใหม่
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
@@ -11,8 +13,11 @@ const SHELL = [
 ];
 
 self.addEventListener('install', e => {
-  // โหลดไฟล์ใหม่จากเซิร์ฟเวอร์จริง (ไม่ใช้ HTTP cache) แล้วรอผู้ใช้กดอัปเดต
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('message', e => {
@@ -20,12 +25,24 @@ self.addEventListener('message', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('bplog-') && k !== CACHE && k !== FONT_CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    const hadOld = keys.some(k => k.startsWith('bplog-') && k !== CACHE && k !== FONT_CACHE);
+    await Promise.all(keys.filter(k => k.startsWith('bplog-') && k !== CACHE && k !== FONT_CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+    // มีเวอร์ชันเก่าเปิดค้างอยู่ → โหลดใหม่ให้เป็นเวอร์ชันนี้ทันที
+    if (hadOld) {
+      const wins = await self.clients.matchAll({ type: 'window' });
+      for (const w of wins) { try { await w.navigate(w.url); } catch { /* ignore */ } }
+    }
+  })());
 });
+
+const fromNet = async (req, key) => {
+  const res = await fetch(req, { cache: 'no-store' });
+  if (res.ok) { const c = await caches.open(CACHE); c.put(key, res.clone()); }
+  return res;
+};
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -41,13 +58,21 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
-  if (url.pathname.endsWith('/version.json')) return; // ข้อมูลอัปเดต: ดึงจากเน็ตเสมอ
+  if (url.pathname.endsWith('/version.json')) return; // ดึงจากเน็ตเสมอ
 
-  // ไฟล์แอป: ใช้ชุดของเวอร์ชันนี้จากในเครื่อง (เร็ว + ออฟไลน์ได้)
-  const key = req.mode === 'navigate' ? 'index.html' : req;
-  e.respondWith(
-    caches.open(CACHE)
-      .then(c => c.match(key, { ignoreSearch: true }))
-      .then(hit => hit || fetch(req))
-  );
+  // ไฟล์แอป: เน็ตก่อน (ของใหม่เสมอ) → ไม่มีเน็ต/ช้าเกิน 5 วิ ใช้ของในเครื่อง
+  const key = req.mode === 'navigate' ? 'index.html' : url.pathname.replace(/^.*\/bp-tracker\//, '').replace(/^\//, '') || 'index.html';
+  e.respondWith((async () => {
+    const cached = () => caches.match(key, { ignoreSearch: true }).then(h => h || caches.match(req, { ignoreSearch: true }));
+    try {
+      const res = await Promise.race([
+        fromNet(req, key),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)),
+      ]);
+      return res;
+    } catch {
+      const hit = await cached();
+      return hit || fetch(req);
+    }
+  })());
 });

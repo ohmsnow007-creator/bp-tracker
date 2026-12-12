@@ -1,81 +1,89 @@
-/* ระบบอัปเดต: มีเวอร์ชันใหม่ → ป๊อปอัปแจ้งเลขเวอร์ชัน + รายละเอียด → ผู้ใช้กด "อัปเดตตอนนี้" */
+/* ระบบอัปเดต: บังคับใช้เวอร์ชันล่าสุดเสมอ
+   - มีเวอร์ชันใหม่บนเว็บ → โหลดใหม่ให้อัตโนมัติ
+   - หลังอัปเดต → ป๊อปอัปแจ้งเลขเวอร์ชัน + รายละเอียด (ครั้งเดียว) */
 (() => {
-  const APP_VERSION = '1.4.2';
+  const APP_VERSION = '1.4.3';
   window.APP_VERSION = APP_VERSION;
+  const SEEN = 'bplog.seenVersion';
 
   const supported = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost');
-  let reg = null;
-  let shown = false;
+  let reg = null, busy = false;
 
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   async function fetchInfo() {
     try {
       const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
       return r.ok ? await r.json() : null;
     } catch { return null; }
   }
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  async function showPopup(worker) {
-    if (shown) return;
-    shown = true;
+  /** บนเว็บมีเวอร์ชันใหม่กว่าที่เปิดอยู่ → อัปเดตทันที */
+  async function check() {
+    if (busy || !navigator.onLine) return;
     const info = await fetchInfo();
-    // หน้าที่เปิดอยู่เป็นเวอร์ชันนี้แล้ว (เช่น ย้ายจากระบบอัปเดตเดิม) → สลับเงียบๆ ไม่ต้องถาม
-    if (info && info.version === APP_VERSION) { worker.postMessage('SKIP_WAITING'); return; }
+    if (!info || !info.version || info.version === APP_VERSION) return;
+    // กันโหลดซ้ำวนไม่จบ (เช่น เว็บยังอัปไม่ครบ)
+    const key = 'bplog.tried.' + info.version;
+    const tries = Number(sessionStorage.getItem(key) || 0);
+    if (tries >= 2) return;
+    sessionStorage.setItem(key, tries + 1);
+    busy = true;
+    showUpdating(info);
+    try {
+      if (reg) await reg.update();
+      if (reg && reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
+    } catch { /* ignore */ }
+    // ล้างไฟล์เก่าในเครื่อง แล้วโหลดใหม่ (ข้อมูลที่บันทึกไว้ไม่ได้อยู่ในนี้ จึงไม่หาย)
+    try { for (const k of await caches.keys()) if (k.startsWith('bplog-') && k !== 'bplog-fonts') await caches.delete(k); } catch { /* ignore */ }
+    setTimeout(() => location.reload(), 600);
+  }
+
+  function modal(html) {
     const box = document.createElement('div');
     box.className = 'modal-back';
-    box.innerHTML = `
-      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="upTitle">
-        <div class="modal-icon">⬆︎</div>
-        <h2 id="upTitle">มีเวอร์ชันใหม่</h2>
-        <p class="up-ver">เวอร์ชัน <b>${esc(info?.version || 'ใหม่')}</b> <span>(ตอนนี้ ${APP_VERSION})</span></p>
-        ${info?.notes?.length ? `<ul class="up-notes">${info.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-        <button class="btn primary big" id="upGo">อัปเดตตอนนี้</button>
-        <p class="up-safe">ข้อมูลที่บันทึกไว้จะไม่หาย</p>
-      </div>`;
+    box.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true">${html}</div>`;
     document.body.appendChild(box);
-    const btn = box.querySelector('#upGo');
-    btn.focus();
-    btn.addEventListener('click', () => {
-      btn.disabled = true;
-      btn.textContent = 'กำลังอัปเดต…';
-      let done = false;
-      const reload = () => { if (!done) { done = true; location.reload(); } };
-      navigator.serviceWorker.addEventListener('controllerchange', reload);
-      worker.postMessage('SKIP_WAITING');
-      setTimeout(reload, 4000);
-    });
+    return box;
+  }
+  const notesHTML = info => info?.notes?.length ? `<ul class="up-notes">${info.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
+
+  function showUpdating(info) {
+    modal(`<div class="modal-icon">⬆︎</div>
+      <h2>กำลังอัปเดต</h2>
+      <p class="up-ver">เป็นเวอร์ชัน <b>${esc(info.version)}</b></p>
+      <p class="up-safe">ข้อมูลที่บันทึกไว้จะไม่หาย</p>`);
   }
 
-  function watch(r) {
-    if (r.waiting && navigator.serviceWorker.controller) showPopup(r.waiting);
-    r.addEventListener('updatefound', () => {
-      const w = r.installing;
-      if (!w) return;
-      w.addEventListener('statechange', () => {
-        if (w.state === 'installed' && navigator.serviceWorker.controller) showPopup(w);
-      });
-    });
+  /** เปิดครั้งแรกหลังอัปเดต → แจ้งว่ามีอะไรใหม่ */
+  async function announce() {
+    const seen = localStorage.getItem(SEEN);
+    localStorage.setItem(SEEN, APP_VERSION);
+    if (!seen || seen === APP_VERSION) return;
+    const info = await fetchInfo();
+    if (info && info.version !== APP_VERSION) return; // กำลังจะอัปเดตต่ออีก
+    const box = modal(`<div class="modal-icon">✓</div>
+      <h2>อัปเดตแล้ว</h2>
+      <p class="up-ver">เวอร์ชัน <b>${APP_VERSION}</b></p>
+      ${notesHTML(info)}
+      <button class="btn primary big" data-ok>ตกลง</button>`);
+    const b = box.querySelector('[data-ok]');
+    b.focus();
+    b.addEventListener('click', () => box.remove());
   }
 
-  /** ใช้ในหน้าตั้งค่า: ตรวจหาอัปเดตเอง คืน true ถ้ามีเวอร์ชันใหม่ */
-  async function check() {
-    if (!reg) return false;
-    try { await reg.update(); } catch { return false; }
-    if (reg.waiting) { showPopup(reg.waiting); return true; }
-    if (reg.installing) return true; // กำลังดาวน์โหลด เดี๋ยวป๊อปอัปขึ้นเอง
-    return false;
-  }
   window.BPUpdate = { version: APP_VERSION, check };
 
-  if (!supported) return;
   window.addEventListener('load', async () => {
-    try {
-      reg = await navigator.serviceWorker.register('sw.js');
-      watch(reg);
-      reg.update().catch(() => {});
-    } catch { /* ignore */ }
+    if (supported) {
+      try {
+        reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+        reg.update().catch(() => {});
+      } catch { /* ignore */ }
+    }
+    await check();
+    if (!busy) announce();
   });
-  // กลับมาเปิดแอป / ทุก 30 นาที → ตรวจหาเวอร์ชันใหม่
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && reg) reg.update().catch(() => {}); });
-  setInterval(() => { if (reg) reg.update().catch(() => {}); }, 30 * 60 * 1000);
+  // กลับมาเปิดแอป / ทุก 15 นาที → ตรวจอีกครั้ง
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  setInterval(check, 15 * 60 * 1000);
 })();

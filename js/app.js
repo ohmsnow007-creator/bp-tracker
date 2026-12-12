@@ -851,22 +851,6 @@
         </div>
         <p class="hint">ให้เตือนแม้ปิดแอป: กด “เพิ่มเข้าปฏิทิน”</p>
         <div class="actions"><button class="btn ghost" id="icsBtn">เพิ่มเข้าปฏิทิน</button></div>
-      </section>
-
-      <section class="card">
-        <h2>ข้อมูล</h2>
-        <p class="hint top">ข้อมูลอยู่ในเครื่องนี้เท่านั้น ควรสำรองไว้เป็นระยะ</p>
-        <div class="actions wrap">
-          <button class="btn ghost" id="expBtn">สำรองข้อมูล</button>
-          <label class="btn ghost">กู้คืนข้อมูล<input type="file" id="impFile" accept="application/json,.json" hidden></label>
-          <button class="btn danger" id="clrBtn">ลบข้อมูลทั้งหมด</button>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>เกี่ยวกับแอป</h2>
-        <p class="app-ver">เวอร์ชัน <b>${window.APP_VERSION || '–'}</b></p>
-        <div class="actions"><button class="btn ghost" id="updBtn">ตรวจหาอัปเดต</button></div>
       </section>`;
 
     $$('input[name=uiFs], input[name=uiBtn]', el).forEach(i => i.addEventListener('change', () => {
@@ -908,24 +892,6 @@
     }));
     $('#icsBtn', el).addEventListener('click', () => download('bp-reminders.ics', buildICS(), 'text/calendar'));
 
-    $('#expBtn', el).addEventListener('click', () => download(`bp-backup-${today()}.json`, S.exportJSON(), 'application/json'));
-    $('#impFile', el).addEventListener('change', async e => {
-      const file = e.target.files[0]; if (!file) return;
-      if (!confirm('กู้คืนจะแทนที่ข้อมูลปัจจุบันทั้งหมด ดำเนินการต่อ?')) { e.target.value = ''; return; }
-      try { S.importJSON(await file.text()); toast('กู้คืนข้อมูลแล้ว', 'ok'); render(); }
-      catch (err) { toast('ไฟล์ไม่ถูกต้อง กู้คืนไม่สำเร็จ', 'warn'); }
-    });
-    $('#updBtn', el).addEventListener('click', async e => {
-      const b = e.currentTarget;
-      b.disabled = true; b.textContent = 'กำลังตรวจ…';
-      const has = window.BPUpdate ? await window.BPUpdate.check() : false;
-      b.disabled = false; b.textContent = 'ตรวจหาอัปเดต';
-      if (!has) toast('ใช้เวอร์ชันล่าสุดแล้ว', 'ok');
-    });
-    $('#clrBtn', el).addEventListener('click', () => {
-      if (confirm('ลบข้อมูลทั้งหมด? ถ้าไม่ได้สำรองไว้จะกู้คืนไม่ได้') &&
-          confirm('ยืนยันอีกครั้ง: ลบทั้งหมด')) { S.clearAll(); toast('ลบข้อมูลแล้ว'); render(); }
-    });
   }
 
   function buildICS() {
