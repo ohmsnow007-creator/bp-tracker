@@ -655,3 +655,55 @@ html[data-btn="l"] .app-nav a, html[data-btn="xl"] .app-nav a { font-size: min(1
 .np-field input.np-input:focus { outline: none; }
 .np-field.active .np-label::after { content: ""; }
 .bp-display { margin-top: 4px; }
+
+/* ---------- กันจอล้นด้านข้าง (iOS ช่องวันที่/เวลา) ---------- */
+html, body { max-width: 100%; overflow-x: hidden; }
+input[type=time], input[type=date], input[type=datetime-local] {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%;
+  min-height: var(--tap); text-align: left; background: #fff;
+}
+input::-webkit-date-and-time-value { text-align: left; }
+.actions { flex-wrap: wrap; }
+.actions .btn { max-width: 100%; }
+
+/* ---------- เวลาเตือน: แถวละช่วง ---------- */
+.times { display: grid; grid-template-columns: minmax(0, 1fr) !important; gap: 10px !important; margin-top: 14px; }
+.time-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 8px 8px 16px; background: var(--bg); border-radius: 14px;
+}
+.time-row > span { font-weight: 700; }
+.time-row input[type=time] { width: 150px; flex: none; text-align: center; font-weight: 700; font-size: 1.05rem; }
+.time-row input::-webkit-date-and-time-value { text-align: center; }
+
+/* ---------- ตารางเกณฑ์ (อ่านอย่างเดียว) ---------- */
+.bp-ref { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.bp-ref li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-radius: 14px; border-left: 6px solid; background: var(--bg);
+}
+.bp-ref b { font-size: 1rem; }
+.bp-ref .num { font-weight: 700; }
+.bp-ref .low { border-color: var(--low); background: var(--low-soft); }
+.bp-ref .low b { color: var(--low); }
+.bp-ref .normal { border-color: var(--normal); background: var(--normal-soft); }
+.bp-ref .normal b { color: var(--normal); }
+.bp-ref .high { border-color: var(--high); background: var(--high-soft); }
+.bp-ref .high b { color: var(--high); }
+.bp-ref .crisis { border-color: var(--high); background: var(--high); color: #fff; }
+
+/* ---------- แถบเตือนเวลาวัด (การ์ด) ---------- */
+.reminder-bar { display: block; padding: 12px 14px 0; background: none; border: 0; color: var(--ink); font-weight: 400; }
+.reminder-bar[hidden] { display: none; }
+.rb-card {
+  max-width: 880px; margin: 0 auto; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 14px 16px; background: #fff; border-radius: 16px; border: 1.5px solid #f0d48a;
+  box-shadow: 0 6px 20px rgba(180, 130, 20, .12); border-left: 6px solid #e0a800;
+}
+.rb-icon { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #fff3cd; color: #a06b00; flex: none; }
+.rb-text { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
+.rb-text b { font-size: 1.05rem; }
+.rb-text span { font-size: .88rem; color: var(--ink-3); }
+.rb-actions { display: flex; gap: 8px; flex: 1 1 100%; }
+.rb-actions .btn { flex: 1; }
+@media (min-width: 600px) { .rb-actions { flex: none; } .rb-actions .btn { flex: none; } }

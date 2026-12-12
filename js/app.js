@@ -829,25 +829,21 @@
 
       <section class="card">
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
-        <form id="tForm" class="thresholds">
-          <div class="th-row high"><h3>ถือว่า “สูง” เมื่อ</h3>
-            <div class="th-item"><span>ค่าบน ตั้งแต่</span>${stepper('sysHigh', t.sysHigh)}</div>
-            <div class="th-item"><span>หรือ ค่าล่าง ตั้งแต่</span>${stepper('diaHigh', t.diaHigh)}</div></div>
-          <div class="th-row low"><h3>ถือว่า “ต่ำ” เมื่อ</h3>
-            <div class="th-item"><span>ค่าบน ต่ำกว่า</span>${stepper('sysLow', t.sysLow)}</div>
-            <div class="th-item"><span>หรือ ค่าล่าง ต่ำกว่า</span>${stepper('diaLow', t.diaLow)}</div></div>
-          <p class="hint">ค่าเริ่มต้น: สูง ≥ 140/90 · ต่ำ &lt; 90/60 · ปรับตามคำแนะนำแพทย์</p>
-          <p class="form-error" role="alert"></p>
-          <div class="actions"><button class="btn primary" type="submit">บันทึกเกณฑ์</button>
-            <button class="btn ghost" type="button" id="tReset">คืนค่าเริ่มต้น</button></div>
-        </form>
+        <p class="hint top">ตามมาตรฐานทางการแพทย์ สำหรับผู้ใหญ่</p>
+        <ul class="bp-ref">
+          <li class="low"><b>ต่ำ</b><span class="num">ต่ำกว่า ${t.sysLow}/${t.diaLow}</span></li>
+          <li class="normal"><b>ปกติ</b><span class="num">${t.sysLow}–${t.sysHigh - 1} / ${t.diaLow}–${t.diaHigh - 1}</span></li>
+          <li class="high"><b>สูง</b><span class="num">${t.sysHigh}/${t.diaHigh} ขึ้นไป</span></li>
+          <li class="crisis"><b>สูงอันตราย</b><span class="num">${CRISIS.sys}/${CRISIS.dia} ขึ้นไป</span></li>
+        </ul>
+        <p class="hint">ถ้าค่าบนหรือค่าล่างตัวใดตัวหนึ่งเข้าเกณฑ์ ถือว่าอยู่ในกลุ่มนั้น</p>
       </section>
 
       <section class="card">
         <h2>เตือนเวลาวัดความดัน</h2>
         <label class="switch"><input type="checkbox" id="rmOn" ${rm.enabled ? 'checked' : ''}><span></span> เปิดการแจ้งเตือน</label>
         <div class="times">
-          ${PERIOD_KEYS.map(p => `<label class="field"><span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
+          ${PERIOD_KEYS.map(p => `<label class="time-row"><span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
         </div>
         <p class="hint">ให้เตือนแม้ปิดแอป: กด “เพิ่มเข้าปฏิทิน”</p>
         <div class="actions"><button class="btn ghost" id="icsBtn">เพิ่มเข้าปฏิทิน</button></div>
@@ -861,20 +857,6 @@
 
     $('#sName', el).addEventListener('change', e => { S.setSettings({ name: e.target.value.trim() }); toast('บันทึกชื่อแล้ว', 'ok'); });
 
-    const tf = $('#tForm', el);
-    tf.addEventListener('click', e => {
-      const b = e.target.closest('[data-step]'); if (!b) return;
-      const i = tf[b.dataset.for]; i.value = (num(i.value) || 0) + Number(b.dataset.step);
-    });
-    tf.addEventListener('submit', e => {
-      e.preventDefault();
-      const v = Object.fromEntries(['sysHigh', 'diaHigh', 'sysLow', 'diaLow'].map(k => [k, num(tf[k].value)]));
-      const err = $('.form-error', tf);
-      if (Object.values(v).some(x => x == null || x < 30 || x > 250)) { err.textContent = 'กรุณากรอกตัวเลข 30–250 ให้ครบ'; return; }
-      if (v.sysLow >= v.sysHigh || v.diaLow >= v.diaHigh) { err.textContent = 'เกณฑ์ต่ำต้องน้อยกว่าเกณฑ์สูง'; return; }
-      S.setSettings({ thresholds: v }); toast('บันทึกเกณฑ์แล้ว', 'ok'); err.textContent = '';
-    });
-    $('#tReset', el).addEventListener('click', () => { S.setSettings({ thresholds: { ...S.DEFAULT_SETTINGS.thresholds } }); render(); toast('คืนค่าเริ่มต้นแล้ว'); });
 
     $('#rmOn', el).addEventListener('change', async e => {
       const on = e.target.checked;
@@ -925,9 +907,16 @@
     const bar = $('#reminderBar');
     const due = dueReminders();
     const onBP = (location.hash || '#/bp').startsWith('#/bp');
-    if (!due.length || onBP) { bar.hidden = true; return; }
+    const p = due[0];
+    const snoozeKey = `bplog.snooze.${today()}-${p}`;
+    if (!due.length || onBP || sessionStorage.getItem(snoozeKey)) { bar.hidden = true; return; }
     bar.hidden = false;
-    bar.innerHTML = `⏰ ถึงเวลาวัดความดันช่วง${PERIODS[due[0]].th}แล้ว <a href="#/bp" class="btn sm primary">บันทึกเลย</a>`;
+    bar.innerHTML = `<div class="rb-card">
+        <div class="rb-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg></div>
+        <div class="rb-text"><b>ถึงเวลาวัดความดัน</b><span>ช่วง${PERIODS[p].th} · นั่งพัก 5 นาทีก่อนวัด</span></div>
+        <div class="rb-actions"><a href="#/bp" class="btn primary">วัดเลย</a><button type="button" class="btn ghost" id="rbLater">ไว้ทีหลัง</button></div>
+      </div>`;
+    $('#rbLater', bar).addEventListener('click', () => { sessionStorage.setItem(snoozeKey, '1'); bar.hidden = true; });
   }
   function checkReminders() {
     updateReminderBar();

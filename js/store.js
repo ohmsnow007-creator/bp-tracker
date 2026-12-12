@@ -54,7 +54,7 @@ const Store = (() => {
       meals: Array.isArray(d.meals) ? d.meals : [],
       settings: {
         ...base.settings, ...s,
-        thresholds: { ...base.settings.thresholds, ...(s.thresholds || {}) },
+        thresholds: { ...base.settings.thresholds }, // มาตรฐานทางการแพทย์ แก้ไม่ได้
         reminders: { ...base.settings.reminders, ...(s.reminders || {}) },
       },
     };
