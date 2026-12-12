@@ -514,3 +514,40 @@ input, select, textarea { min-width: 0; max-width: 100%; }
   .sheet table { table-layout: fixed; }
   .sheet td, .sheet th { overflow-wrap: anywhere; }
 }
+
+/* ---------- ป๊อปอัป (อัปเดต / เตือนค่าผิดปกติ) ---------- */
+.modal-back {
+  position: fixed; inset: 0; z-index: 100; background: rgba(11, 31, 38, .6);
+  display: grid; place-items: center; padding: 16px; overflow-y: auto;
+}
+.modal {
+  width: 100%; max-width: 460px; background: #fff; border-radius: 22px; padding: 26px 22px 22px;
+  text-align: center; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); border-top: 10px solid var(--primary);
+}
+.modal h2 { margin: 10px 0 6px; font-size: 1.4rem; }
+.modal p { margin: 10px 0; font-size: 1.05rem; }
+.modal-icon {
+  width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center;
+  font-size: 2rem; font-weight: 800; background: var(--primary-soft); color: var(--primary);
+}
+.modal .btn.big { width: 100%; }
+.modal-actions { display: grid; gap: 12px; margin-top: 18px; }
+.up-ver { color: var(--ink); }
+.up-ver span { color: var(--ink-3); }
+.up-notes { text-align: left; margin: 14px 0 18px; padding: 14px 16px 14px 34px; background: var(--bg); border-radius: 14px; }
+.up-notes li { margin: 6px 0; }
+.up-safe { color: var(--ink-3); font-size: .9rem !important; margin-bottom: 0 !important; }
+.app-ver { margin: 0; font-size: 1.05rem; }
+
+.modal.alert.high, .modal.alert.crisis { border-top-color: var(--high); }
+.modal.alert.low { border-top-color: var(--low); }
+.alert.high .modal-icon, .alert.crisis .modal-icon { background: var(--high-soft); color: var(--high); }
+.alert.low .modal-icon { background: var(--low-soft); color: var(--low); }
+.alert.high h2, .alert.crisis h2 { color: var(--high); }
+.alert.low h2 { color: var(--low); }
+.al-val { font-size: 3.2rem; font-weight: 800; line-height: 1.1; margin: 6px 0; }
+.alert.high .al-val, .alert.crisis .al-val { color: var(--high); }
+.alert.low .al-val { color: var(--low); }
+.al-danger { background: var(--high); color: #fff; border-radius: 14px; padding: 14px; text-align: left; }
+.al-note { background: var(--high-soft); color: var(--high); border-radius: 14px; padding: 12px; font-weight: 700; }
+.btn.danger-solid { background: var(--high); border-color: var(--high); color: #fff; }

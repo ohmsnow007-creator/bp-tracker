@@ -251,7 +251,6 @@
       f.ts.value = rec.ts; f.note.value = rec.note || ''; setPeriod(rec.period);
     } else {
       f.ts.value = nowLocal(); setPeriod(suggestPeriod(f.ts.value));
-      $('#periodHint', el).textContent = '· เลือกให้อัตโนมัติจากเวลา แก้ได้';
     }
 
     const live = () => {
@@ -282,7 +281,8 @@
       else {
         S.add('bp', data);
         const st = bpStatus(sys, dia);
-        toast(`บันทึกแล้ว · ${sys}/${dia} ${statusBadge(st)}`, st === 'normal' ? 'ok' : 'warn');
+        if (st === 'normal') toast(`บันทึกแล้ว · ${sys}/${dia} ${statusBadge(st)}`, 'ok');
+        else setTimeout(() => bpAlert(sys, dia, st), 50);
       }
       render();
     });
@@ -295,6 +295,41 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.edit) { bpEditing = b.dataset.edit; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
+    });
+  }
+
+  /* ---------- ป๊อปอัปเตือนเมื่อค่าเกินเกณฑ์ ---------- */
+  const CRISIS = { sys: 180, dia: 110 }; // ความดันสูงวิกฤต (ค่ามาตรฐานทั่วไป)
+  function bpAlert(sys, dia, st) {
+    const crisis = sys >= CRISIS.sys || dia >= CRISIS.dia;
+    const highs = S.list('bp', addDays(today(), -6), today()).filter(r => bpStatus(r.sys, r.dia) === 'high').length;
+    const title = crisis ? 'ความดันสูงมาก' : st === 'high' ? 'ความดันสูงกว่าเกณฑ์' : 'ความดันต่ำกว่าเกณฑ์';
+    const body = crisis
+      ? `<p>นั่งพัก 5 นาที แล้ววัดซ้ำ</p>
+         <p class="al-danger">ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที</p>`
+      : st === 'high'
+        ? `<p>นั่งพักนิ่งๆ 5 นาที แล้ววัดซ้ำ</p>${highs >= 3 ? `<p class="al-note">สูงเกินเกณฑ์ ${highs} ครั้งใน 7 วัน ควรปรึกษาแพทย์</p>` : ''}`
+        : '<p>ถ้าหน้ามืดหรือเวียนหัว ให้นั่งหรือนอนพัก แล้ววัดซ้ำ</p>';
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = `<div class="modal alert ${crisis ? 'crisis' : st}" role="alertdialog" aria-modal="true" aria-labelledby="alTitle">
+        <div class="modal-icon">${st === 'low' ? '▼' : '!'}</div>
+        <h2 id="alTitle">${title}</h2>
+        <div class="al-val num">${sys}/${dia}</div>
+        ${body}
+        <div class="modal-actions">
+          ${crisis ? '<a class="btn danger-solid big" href="tel:1669">โทร 1669</a>' : ''}
+          <button class="btn primary big" data-close="again">วัดซ้ำ</button>
+          <button class="btn ghost big" data-close="ok">ตกลง</button>
+        </div>
+      </div>`;
+    document.body.appendChild(box);
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    box.querySelector('[data-close]').focus();
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-close]'); if (!b) return;
+      box.remove();
+      if (b.dataset.close === 'again') { window.scrollTo({ top: 0, behavior: 'smooth' }); const f = $('#bpForm'); if (f) f.sys.focus(); }
     });
   }
 
@@ -324,7 +359,6 @@
     el.innerHTML = `
       <section class="card">
         <h1>น้ำหนัก และ น้ำตาลในเลือด</h1>
-        <p class="hint top">ไม่จำเป็นต้องกรอกทุกวัน กรอกเฉพาะวันที่วัด</p>
         <div class="seg-tabs" role="tablist">
           <button type="button" role="tab" class="${isW ? 'on' : ''}" aria-selected="${isW}" data-kind="weight">น้ำหนัก</button>
           <button type="button" role="tab" class="${!isW ? 'on' : ''}" aria-selected="${!isW}" data-kind="glucose">น้ำตาลในเลือด</button>
@@ -531,7 +565,7 @@
         </div>
         ${Charts.legend(series, '<span><i class="ring"></i>ผิดปกติ</span>')}
         ${Charts.line({ width: chartW(), fontPx: chartFont(), xLabels: days.map(d => (chartW() < chartFont() * 32 ? String(toDate(d).getDate()) : fmtDayShort(d))), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
-        <p class="hint">จุดแต่ละจุด = ค่าเฉลี่ยของช่วงเวลานั้นในวันนั้น</p>` : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
+        ` : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${list.length ? `
       <section class="card"><h2>ค่าสถิติแยกตามช่วงเวลา</h2>${statsCards(list)}</section>
@@ -690,7 +724,7 @@
         <div class="actions">
           <button class="btn primary big" id="printBtn">ส่งออก PDF / พิมพ์</button>
         </div>
-        <p class="hint">กดปุ่มแล้วเลือกปลายทาง <b>“บันทึกเป็น PDF” (Save as PDF)</b> ในหน้าต่างพิมพ์ ${S.settings().name ? '' : '· ใส่ชื่อผู้ป่วยได้ที่ <a href="#/settings">ตั้งค่า</a>'}</p>
+        <p class="hint">เลือก <b>“บันทึกเป็น PDF”</b> ในหน้าต่างพิมพ์</p>
       </section>
       <div class="sheet" id="sheet">${reportSheet()}</div>`;
 
@@ -791,13 +825,12 @@
      ========================================================= */
   function viewSettings(el) {
     const st = S.settings(), t = st.thresholds, rm = st.reminders;
-    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
     const ui = uiPrefs();
     el.innerHTML = `
       <h1>ตั้งค่า</h1>
       <section class="card">
         <h2>ขนาดตัวอักษรและปุ่ม</h2>
-        <p class="hint top">ตั้งค่าเฉพาะเครื่องนี้ · กดแล้วเห็นผลทันที</p>
+        <p class="hint top">ใช้เฉพาะเครื่องนี้</p>
         <fieldset class="seg four size-opts"><legend>ขนาดตัวอักษร</legend>
           ${[['s', 'เล็ก'], ['m', 'มาตรฐาน'], ['l', 'ใหญ่'], ['xl', 'ใหญ่มาก']].map(([k, v]) =>
             `<label class="fs-${k}"><input type="radio" name="uiFs" value="${k}" ${ui.fs === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
@@ -828,7 +861,7 @@
           <div class="th-row low"><h3>ถือว่า “ต่ำ” เมื่อ</h3>
             <div class="th-item"><span>ค่าบน ต่ำกว่า</span>${stepper('sysLow', t.sysLow)}</div>
             <div class="th-item"><span>หรือ ค่าล่าง ต่ำกว่า</span>${stepper('diaLow', t.diaLow)}</div></div>
-          <p class="hint">ค่าเริ่มต้น: สูง ≥ 140/90, ต่ำ &lt; 90/60 (เกณฑ์ทั่วไป) · แนวทางการวัดที่บ้านบางแหล่งใช้ ≥ 135/85 เป็นเกณฑ์สูง — ปรับตามที่แพทย์แนะนำได้</p>
+          <p class="hint">ค่าเริ่มต้น: สูง ≥ 140/90 · ต่ำ &lt; 90/60 · ปรับตามคำแนะนำแพทย์</p>
           <p class="form-error" role="alert"></p>
           <div class="actions"><button class="btn primary" type="submit">บันทึกเกณฑ์</button>
             <button class="btn ghost" type="button" id="tReset">คืนค่าเริ่มต้น</button></div>
@@ -841,21 +874,24 @@
         <div class="times">
           ${PERIOD_KEYS.map(p => `<label class="field"><span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
         </div>
-        <p class="hint">${perm === 'denied' ? '⚠️ เบราว์เซอร์บล็อกการแจ้งเตือนไว้ — จะแสดงเป็นแถบเตือนในแอปแทน<br>' : ''}
-          การแจ้งเตือนในเว็บทำงานเฉพาะตอนเปิดแอปค้างไว้ ถ้าต้องการให้เตือนแน่นอนบนมือถือ
-          แนะนำให้ <b>เพิ่มเข้าปฏิทิน</b> (แจ้งเตือนทุกวันตามเวลาที่ตั้ง)</p>
-        <button class="btn ghost" id="icsBtn">⤓ เพิ่มเข้าปฏิทิน (.ics)</button>
+        <p class="hint">ให้เตือนแม้ปิดแอป: กด “เพิ่มเข้าปฏิทิน”</p>
+        <div class="actions"><button class="btn ghost" id="icsBtn">เพิ่มเข้าปฏิทิน</button></div>
       </section>
 
       <section class="card">
         <h2>ข้อมูล</h2>
-        <p class="hint">ข้อมูลเก็บในเครื่องนี้ (เบราว์เซอร์นี้) เท่านั้น ไม่ได้ส่งขึ้นเซิร์ฟเวอร์ — ควรสำรองไฟล์เป็นระยะ หรือใช้ย้ายไปเครื่องอื่น</p>
+        <p class="hint top">ข้อมูลอยู่ในเครื่องนี้เท่านั้น ควรสำรองไว้เป็นระยะ</p>
         <div class="actions wrap">
-          <button class="btn ghost" id="expBtn">⤓ สำรองข้อมูล (JSON)</button>
-          <label class="btn ghost">⤒ นำเข้าข้อมูล<input type="file" id="impFile" accept="application/json,.json" hidden></label>
-          <button class="btn ghost" id="demoBtn">ใส่ข้อมูลตัวอย่าง</button>
+          <button class="btn ghost" id="expBtn">สำรองข้อมูล</button>
+          <label class="btn ghost">กู้คืนข้อมูล<input type="file" id="impFile" accept="application/json,.json" hidden></label>
           <button class="btn danger" id="clrBtn">ลบข้อมูลทั้งหมด</button>
         </div>
+      </section>
+
+      <section class="card">
+        <h2>เกี่ยวกับแอป</h2>
+        <p class="app-ver">เวอร์ชัน <b>${window.APP_VERSION || '–'}</b></p>
+        <div class="actions"><button class="btn ghost" id="updBtn">ตรวจหาอัปเดต</button></div>
       </section>`;
 
     $$('input[name=uiFs], input[name=uiBtn]', el).forEach(i => i.addEventListener('change', () => {
@@ -900,16 +936,19 @@
     $('#expBtn', el).addEventListener('click', () => download(`bp-backup-${today()}.json`, S.exportJSON(), 'application/json'));
     $('#impFile', el).addEventListener('change', async e => {
       const file = e.target.files[0]; if (!file) return;
-      if (!confirm('นำเข้าข้อมูลจะ "แทนที่" ข้อมูลปัจจุบันทั้งหมด ดำเนินการต่อ?')) { e.target.value = ''; return; }
-      try { S.importJSON(await file.text()); toast('นำเข้าข้อมูลเรียบร้อย', 'ok'); render(); }
-      catch (err) { toast(`นำเข้าไม่สำเร็จ: ${esc(err.message)}`, 'warn'); }
+      if (!confirm('กู้คืนจะแทนที่ข้อมูลปัจจุบันทั้งหมด ดำเนินการต่อ?')) { e.target.value = ''; return; }
+      try { S.importJSON(await file.text()); toast('กู้คืนข้อมูลแล้ว', 'ok'); render(); }
+      catch (err) { toast('ไฟล์ไม่ถูกต้อง กู้คืนไม่สำเร็จ', 'warn'); }
     });
-    $('#demoBtn', el).addEventListener('click', () => {
-      if (!S.isEmpty() && !confirm('จะเพิ่มข้อมูลตัวอย่าง 60 วันปนกับข้อมูลจริงของคุณ แน่ใจหรือไม่?')) return;
-      seedDemo(); toast('เพิ่มข้อมูลตัวอย่างแล้ว', 'ok'); location.hash = '#/summary/week';
+    $('#updBtn', el).addEventListener('click', async e => {
+      const b = e.currentTarget;
+      b.disabled = true; b.textContent = 'กำลังตรวจ…';
+      const has = window.BPUpdate ? await window.BPUpdate.check() : false;
+      b.disabled = false; b.textContent = 'ตรวจหาอัปเดต';
+      if (!has) toast('ใช้เวอร์ชันล่าสุดแล้ว', 'ok');
     });
     $('#clrBtn', el).addEventListener('click', () => {
-      if (confirm('ลบข้อมูลทั้งหมด (ความดัน อาหาร น้ำหนัก และการตั้งค่า)? กู้คืนไม่ได้ถ้าไม่ได้สำรองไว้') &&
+      if (confirm('ลบข้อมูลทั้งหมด? ถ้าไม่ได้สำรองไว้จะกู้คืนไม่ได้') &&
           confirm('ยืนยันอีกครั้ง: ลบทั้งหมด')) { S.clearAll(); toast('ลบข้อมูลแล้ว'); render(); }
     });
   }
@@ -967,37 +1006,6 @@
     const keep = addDays(today(), -3);
     Object.keys(sent).forEach(k => { if (k.slice(0, 10) < keep) delete sent[k]; });
     localStorage.setItem(NOTI_KEY, JSON.stringify(sent));
-  }
-
-  /* ---------------- ข้อมูลตัวอย่าง ---------------- */
-  function seedDemo() {
-    const rnd = (a, b) => Math.round(a + Math.random() * (b - a));
-    const foods = {
-      breakfast: [['โจ๊กหมู', []], ['ข้าวต้มกุ้ง', ['salty']], ['ขนมปัง + นม', []], ['ปาท่องโก๋ น้ำเต้าหู้', ['oily', 'sweet']]],
-      lunch: [['ข้าวมันไก่', ['oily']], ['ก๋วยเตี๋ยวต้มยำ', ['salty']], ['ส้มตำ ไก่ย่าง', ['salty']], ['ข้าวกะเพราไข่ดาว', ['salty', 'oily']], ['สลัดผัก อกไก่', []]],
-      dinner: [['แกงจืดเต้าหู้', []], ['ปลานึ่งมะนาว', ['salty']], ['หมูกระทะ', ['salty', 'oily']], ['ต้มยำกุ้ง', ['salty']], ['ผัดผักรวม', []]],
-      snack: [['ชานมไข่มุก', ['sweet']], ['ผลไม้', []], ['มันฝรั่งทอด', ['salty', 'oily']]],
-    };
-    for (let i = 59; i >= 0; i--) {
-      const d = addDays(today(), -i);
-      const trend = i > 30 ? 6 : 0; // เดือนก่อนสูงกว่าเล็กน้อย
-      const salty = Math.random() < 0.35;
-      [['morning', '07', 4], ['noon', '13', -2], ['evening', '19', 2]].forEach(([p, h, bias]) => {
-        if (Math.random() < 0.15 || (i === 0 && p !== 'morning')) return;
-        const sys = rnd(118, 142) + bias + trend + (salty ? 6 : 0);
-        const dia = rnd(72, 90) + Math.round(bias / 2) + Math.round(trend / 2) + (salty ? 3 : 0);
-        S.add('bp', { ts: `${d}T${h}:${pad(rnd(0, 45))}`, period: p, sys, dia: Math.min(dia, sys - 25), pulse: rnd(62, 88), note: Math.random() < 0.06 ? 'นอนน้อย' : '' });
-      });
-      if (i % 3 === 0) S.add('metrics', { ts: `${d}T07:05`, kind: 'weight', value: Math.round((71 - (59 - i) * 0.03 + Math.random() * 0.6) * 10) / 10, note: '' });
-      if (i % 7 === 0) S.add('metrics', { ts: `${d}T06:50`, kind: 'glucose', value: rnd(92, 118), context: 'fasting', note: '' });
-      [['breakfast', '07:30'], ['lunch', '12:15'], ['dinner', '18:40']].forEach(([m, hm]) => {
-        if (Math.random() < 0.25) return;
-        const opts = foods[m]; let [text, tags] = opts[rnd(0, opts.length - 1)];
-        if (salty && m === 'dinner') { text = 'หมูกระทะ'; tags = ['salty', 'oily']; }
-        S.add('meals', { ts: `${d}T${hm}`, meal: m, text, tags });
-      });
-      if (Math.random() < 0.3) { const [text, tags] = foods.snack[rnd(0, 2)]; S.add('meals', { ts: `${d}T15:30`, meal: 'snack', text, tags }); }
-    }
   }
 
   /* ---------------- start ---------------- */

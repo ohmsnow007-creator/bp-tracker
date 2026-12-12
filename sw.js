@@ -1,16 +1,22 @@
-/* Service worker: เก็บไฟล์แอปไว้ในเครื่อง เปิดได้แม้ไม่มีอินเทอร์เน็ต
-   แก้ไฟล์แอปแล้วให้เปลี่ยน VERSION เพื่อให้เครื่องผู้ใช้อัปเดต */
-const VERSION = 'v5';
+/* Service worker: เก็บไฟล์แอปไว้ในเครื่อง (ใช้ออฟไลน์ได้)
+   เวอร์ชันใหม่จะดาวน์โหลดรอไว้ และ "ยังไม่ใช้" จนกว่าผู้ใช้กดปุ่มอัปเดตในป๊อปอัป
+   ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
+const VERSION = '1.4.0';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/app.js',
+  './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/app.js', 'js/install.js', 'js/update.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // โหลดไฟล์ใหม่จากเซิร์ฟเวอร์จริง (ไม่ใช้ HTTP cache) แล้วรอผู้ใช้กดอัปเดต
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
+});
+
+self.addEventListener('message', e => {
+  if (e.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', e => {
@@ -26,7 +32,6 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // ฟอนต์จาก Google: ใช้ของในเครื่องก่อน แล้วอัปเดตเบื้องหลัง
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     e.respondWith(caches.open(FONT_CACHE).then(async c => {
       const hit = await c.match(req);
@@ -36,15 +41,13 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.endsWith('/version.json')) return; // ข้อมูลอัปเดต: ดึงจากเน็ตเสมอ
 
-  // ไฟล์แอป: ลองโหลดของใหม่จากเน็ตก่อน (อัปเดตทันที) ถ้าไม่มีเน็ต/ช้าเกิน 4 วิ ใช้ของในเครื่อง
+  // ไฟล์แอป: ใช้ชุดของเวอร์ชันนี้จากในเครื่อง (เร็ว + ออฟไลน์ได้)
   const key = req.mode === 'navigate' ? 'index.html' : req;
-  e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const cached = await cache.match(key, { ignoreSearch: true });
-    const net = fetch(req).then(r => { if (r.ok) cache.put(key, r.clone()); return r; });
-    if (!cached) return net;
-    const timeout = new Promise(res => setTimeout(() => res(cached), 4000));
-    return Promise.race([net.catch(() => cached), timeout]);
-  })());
+  e.respondWith(
+    caches.open(CACHE)
+      .then(c => c.match(key, { ignoreSearch: true }))
+      .then(hit => hit || fetch(req))
+  );
 });

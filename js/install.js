@@ -1,19 +1,6 @@
-/* ติดตั้งเป็นแอป (PWA): ลงทะเบียน service worker + หน้าแนะนำการติดตั้ง
-   เปิดผ่านลิงก์ในเบราว์เซอร์ → แสดงหน้าติดตั้ง / เปิดจากไอคอนแอป → เข้าแอปเลย */
+/* หน้าแนะนำการติดตั้ง: เปิดผ่านลิงก์ในเบราว์เซอร์ → แสดงหน้าติดตั้ง / เปิดจากไอคอนแอป → เข้าแอปเลย
+   (service worker + การอัปเดต อยู่ใน update.js) */
 (() => {
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-    // มีเวอร์ชันใหม่มาแทนที่ → โหลดหน้าใหม่ 1 ครั้งให้ได้หน้าตาล่าสุดทันที
-    if (navigator.serviceWorker.controller) {
-      let reloaded = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (reloaded) return;
-        reloaded = true;
-        location.reload();
-      });
-    }
-  }
-
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   if (standalone || sessionStorage.getItem('bplog.browse')) return;
 
