@@ -980,3 +980,21 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .mc-row .pchip { white-space: nowrap; }
 .meal-table td:first-child { white-space: nowrap; }
 @media print { .meal-table { font-size: 9pt; } }
+
+/* v1.8: เลือกมื้อบนหน้า / แก้แคลอรี่ */
+.meal-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+@media (max-width: 440px) { .meal-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mpill {
+  font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: calc(var(--tap) + 12px); padding: 6px 4px; border-radius: 14px; border: 2px solid var(--line); background: #fff; color: var(--ink); line-height: 1.25;
+}
+.mpill b { font-size: 1.05rem; }
+.mpill small { font-size: .78rem; color: var(--ink-3); font-weight: 600; }
+.mpill.on { background: var(--c); border-color: var(--c); color: #fff; }
+.mpill.on small { color: rgba(255, 255, 255, .9); }
+.mpill.on b::before { content: "✓ "; }
+.mpill:focus-visible { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
+.pk-kcal {
+  font: inherit; align-self: flex-start; font-size: .85rem; font-weight: 600; color: var(--primary); background: none; border: 0;
+  padding: 4px 0; cursor: pointer; text-decoration: underline dotted; min-height: 32px;
+}

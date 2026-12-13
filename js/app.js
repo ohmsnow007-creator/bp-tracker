@@ -490,7 +490,7 @@
      ========================================================= */
   const MEAL_COLORS = { breakfast: '#0284c7', lunch: '#ea580c', dinner: '#7c3aed', snack: '#be185d' };
   const MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'snack'];
-  const mealDraft = { items: [], photo: null, url: null, cat: '', editing: null, hadPhoto: false, text: '', tags: null, ts: '' };
+  const mealDraft = { items: [], cat: '', editing: null, text: '', tags: null, ts: '', meal: null };
   const kc = n => Math.round(n).toLocaleString('th-TH');
   const dayKcal = (meals, d) => {
     const ms = meals.filter(m => m.ts.startsWith(d) && m.kcal != null);
@@ -534,11 +534,13 @@
   }
 
   /** เมนูที่เคยบันทึก (รวมเมนูที่เพิ่มเอง) เรียงจากใช้บ่อยสุด */
-  function foodHistory() {
+  function foodHistory(meal) {
     const cnt = new Map();
     S.list('meals', addDays(today(), -120)).forEach(m => (m.items || []).forEach(it => {
+      if (meal && m.meal !== meal) return;
       const c = cnt.get(it.name) || { name: it.name, kcal: it.kcal, salty: !!it.salty, n: 0 };
-      c.n++; c.kcal = it.kcal; cnt.set(it.name, c);
+      c.n++; c.kcal = it.kcal; c.edited = !!it.edited;   // ใช้ค่าแคลอรี่ล่าสุดที่ผู้ใช้กรอก
+      cnt.set(it.name, c);
     }));
     return [...cnt.values()].sort((a, b) => b.n - a.n);
   }
@@ -547,9 +549,12 @@
       const keys = [fnorm(coreName(x.name)), ...(x.alias || '').split(' ').filter(Boolean).map(fnorm)];
       return { ...x, keys, key: [fnorm(x.name), ...keys.slice(1)].join('|') };
     };
-    const base = FOODS.map(([name, kcal, cat, salty, alias]) => withKey({ name, kcal, cat, salty: !!salty, alias }));
+    const hist = foodHistory();
+    const mine = new Map(hist.filter(h => h.edited).map(h => [h.name, h.kcal]));
+    const base = FOODS.map(([name, kcal, cat, salty, alias]) =>
+      withKey({ name, kcal: mine.has(name) ? mine.get(name) : kcal, cat, alias, ...foodFlags(name, salty), ...(mine.has(name) ? { edited: true } : {}) }));
     const known = new Set(base.map(f => f.name));
-    return base.concat(foodHistory().filter(h => !known.has(h.name)).map(h => withKey({ ...h, cat: 'mine' })));
+    return base.concat(hist.filter(h => !known.has(h.name)).map(h => withKey({ ...h, cat: 'mine' })));
   }
 
   function askOwnFood(name = '') {
@@ -606,10 +611,45 @@
     return `${what}${m.kcal != null ? ` <small class="mk">(${kc(m.kcal)} แคล)</small>` : ''}${withTags && m.tags.length ? ` ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join(' ')}` : ''}`;
   };
 
+  const FLAG_TH = { salty: 'เค็ม', sweet: 'หวาน', oily: 'มัน', spicy: 'เผ็ด' };
+  const flagTxt = x => {
+    const fl = x.sweet === undefined ? foodFlags(x.name, x.salty) : x;
+    const t = Object.keys(FLAG_TH).filter(k => fl[k]).map(k => FLAG_TH[k]);
+    return t.length ? ` · ${t.join(' ')}` : '';
+  };
+
+  /** แก้แคลอรี่ต่อ 1 ที่ (เช่น ดูจากฉลาก) */
+  function askKcal(it) {
+    return new Promise(resolve => {
+      const box = document.createElement('div');
+      box.className = 'modal-back';
+      box.innerHTML = `<form class="modal own-food" role="dialog" aria-modal="true" aria-labelledby="akTitle" novalidate>
+          <h2 id="akTitle">แก้แคลอรี่</h2>
+          <p class="pk-sub">${esc(it.name)}</p>
+          <label class="field"><span>แคลอรี่ต่อ 1 ที่ <small>(ดูจากฉลากได้)</small></span>
+            <input name="kcal" type="text" inputmode="numeric" pattern="[0-9]*" value="${Math.round(it.kcal)}"></label>
+          <p class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="btn primary big" type="submit">ตกลง</button>
+            <button class="btn ghost big" type="button" data-x>ยกเลิก</button>
+          </div></form>`;
+      document.body.appendChild(box);
+      const f = $('form', box);
+      setTimeout(() => { f.kcal.focus(); f.kcal.select(); }, 50);
+      const done = v => { box.remove(); resolve(v); };
+      box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-x]')) done(null); });
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        const k = f.kcal.value.replace(/\D/g, '');
+        if (k === '' || Number(k) > 3000) { $('.form-error', f).textContent = 'ใส่ตัวเลข 0–3,000'; return; }
+        done(Number(k));
+      });
+    });
+  }
+
   function resetDraft() {
     const D = mealDraft;
-    if (D.url && D.photo) URL.revokeObjectURL(D.url);
-    Object.assign(D, { items: [], photo: null, url: null, editing: null, hadPhoto: false, text: '', tags: null, ts: '' });
+    Object.assign(D, { items: [], editing: null, text: '', tags: null, ts: '', meal: null });
   }
 
   function viewMeals(el) {
@@ -625,12 +665,13 @@
           ${editRec ? '' : `<div class="kcal-today" aria-label="แคลอรี่วันนี้"><small>วันนี้</small><b class="num">${todayK != null ? kc(todayK) : '–'}</b><small>แคล</small></div>`}
         </div>
         <form id="mealForm" novalidate>
+          <div class="meal-pills" role="radiogroup" aria-label="มื้อไหน" id="mealPills"></div>
           <div class="food-pick">
             <span class="fp-label">กินอะไร <small>(แตะเลือกได้หลายอย่าง)</small></span>
             <div id="picked" class="picked"></div>
             <input type="search" id="foodQ" class="food-q" placeholder="🔍 พิมพ์ค้นหา เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
             <div class="cat-row" role="group" aria-label="หมวดอาหาร">
-              <button type="button" data-cat="">ใช้บ่อย</button>
+              <button type="button" data-cat="">แนะนำ</button>
               ${Object.entries(FOOD_CATS).map(([k, v]) => `<button type="button" data-cat="${k}">${v}</button>`).join('')}
             </div>
             <div id="foodRes" class="food-res-wrap"></div>
@@ -646,10 +687,10 @@
           </div>
           <p class="form-error" role="alert"></p>
           <div class="actions">
-            <button class="btn primary big" type="submit">${editRec ? 'บันทึกการแก้ไข' : 'บันทึกมื้ออาหาร'}</button>
+            <button class="btn primary big" type="submit" id="mSave">${editRec ? 'บันทึกการแก้ไข' : 'บันทึกมื้ออาหาร'}</button>
             ${editRec ? '<button class="btn ghost" type="button" id="mCancel">ยกเลิก</button>' : ''}
           </div>
-          <p class="hint">แคลอรี่เป็นค่าโดยประมาณต่อ 1 ที่ ใช้ดูแนวโน้มเท่านั้น</p>
+          <p class="hint">แคลอรี่เป็นค่าประมาณต่อ 1 ที่ · ถ้ามีฉลาก แตะตัวเลขแคลอรี่เพื่อแก้ให้ตรง แอปจะจำไว้ใช้ครั้งหน้า</p>
         </form>
       </section>
       <section class="card"><h2>7 วันล่าสุด</h2><div id="mealList"></div></section>`;
@@ -659,13 +700,24 @@
     f.text.value = D.text || '';
     (D.tags || []).forEach(t => { const i = $(`input[name=tags][value=${t}]`, f); if (i) i.checked = true; });
     const db = foodDB();
+    const byName = new Map(db.map(x => [x.name, x]));
     let shown = [];
+    if (!D.meal) D.meal = editRec ? editRec.meal : suggestMeal(f.ts.value);
+    const todayMeals = S.list('meals', today(), today());
+    const drawPills = () => {
+      $('#mealPills', el).innerHTML = MEAL_KEYS.map(k => {
+        const ms = todayMeals.filter(m => m.meal === k && m.id !== D.editing);
+        const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0);
+        return `<button type="button" role="radio" aria-checked="${D.meal === k}" class="mpill ${D.meal === k ? 'on' : ''}" data-meal="${k}" style="--c:${MEAL_COLORS[k]}">
+          <b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></button>`;
+      }).join('');
+    };
 
     const total = () => D.items.reduce((a, it) => a + it.kcal * it.qty, 0);
     const drawPicked = () => {
       $('#picked', el).innerHTML = D.items.length ? D.items.map((it, i) => `
         <div class="pk-item">
-          <span class="pk-name">${esc(it.name)}<small>${kc(it.kcal * it.qty)} แคล</small></span>
+          <span class="pk-name">${esc(it.name)}<button type="button" class="pk-kcal" data-kc="${i}" aria-label="แก้แคลอรี่ ${esc(it.name)}">${kc(it.kcal * it.qty)} แคล ✎</button></span>
           <span class="qty">
             <button type="button" data-q="${i}" data-d="-0.5" aria-label="ลดจำนวน">−</button>
             <b class="num">${qtyTxt(it.qty)}</b>
@@ -675,7 +727,7 @@
         </div>`).join('') + `<div class="pk-total">รวมประมาณ <b class="num">${kc(total())}</b> แคล</div>` : '';
     };
     const opts = (list, from = 0) => list.map((x, i) => `
-      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${kc(x.kcal)} แคล${x.salty ? ' · เค็ม' : ''}</small></button>`).join('');
+      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${kc(x.kcal)} แคล${flagTxt(x)}</small></button>`).join('');
     const drawRes = () => {
       const raw = $('#foodQ', el).value.trim();
       const box = $('#foodRes', el);
@@ -702,18 +754,21 @@
         }
         return;
       }
-      if (D.cat) shown = db.filter(x => x.cat === D.cat);
-      else {
-        const hist = foodHistory().slice(0, 10);
-        const pop = ['ข้าวสวย (1 จาน)', 'ไข่ดาว (1 ฟอง)', 'ข้าวกะเพราหมูสับ', 'ก๋วยเตี๋ยวน้ำใส', 'ข้าวมันไก่', 'ผัดผักรวม', 'ส้มตำไทย', 'กาแฟเย็น', 'กล้วยน้ำว้า (1 ผล)', 'ข้าวต้มหมู'];
-        shown = hist.length >= 4 ? hist : db.filter(x => pop.includes(x.name));
-      }
-      box.innerHTML = `<div class="food-res">${opts(shown)}</div>`;
+      if (D.cat) { shown = db.filter(x => x.cat === D.cat); box.innerHTML = `<div class="food-res">${opts(shown)}</div>`; return; }
+      // แนะนำ: ที่เคยกินมื้อนี้บ่อย → เติมด้วยเมนูยอดนิยมของมื้อนี้
+      const names = [...foodHistory(D.meal).map(h => h.name), ...FOOD_POP[D.meal]].filter((n, i, a) => a.indexOf(n) === i);
+      shown = names.map(n => byName.get(n)).filter(Boolean).slice(0, 12);
+      const mine = foodHistory(D.meal).length;
+      box.innerHTML = `<p class="res-sub">${mine ? `ที่คุณกินบ่อยมื้อ${MEALS[D.meal].replace('มื้อ', '')}` : `เมนูยอดนิยม${MEALS[D.meal]}`}</p><div class="food-res">${opts(shown)}</div>`;
     };
     const addFood = x => {
       const ex = D.items.find(it => it.name === x.name);
-      if (ex) ex.qty += 1; else D.items.push({ name: x.name, kcal: x.kcal, qty: 1, ...(x.salty ? { salty: true } : {}) });
-      if (x.salty) { const t = $('input[name=tags][value=salty]', f); if (t) t.checked = true; }
+      if (ex) ex.qty += 1;
+      else D.items.push({ name: x.name, kcal: x.kcal, qty: 1, ...(x.salty ? { salty: true } : {}), ...(x.edited ? { edited: true } : {}) });
+      const fl = x.sweet === undefined ? foodFlags(x.name, x.salty) : x;
+      const auto = Object.keys(TAGS).filter(t => fl[t]);
+      auto.forEach(t => { const i = $(`input[name=tags][value=${t}]`, f); if (i) i.checked = true; });
+      if (auto.length) D.tags = $$('input[name=tags]:checked', f).map(i => i.value);
       drawPicked();
     };
     /** เพิ่มเมนูเอง: ถ้าชื่อคล้ายเมนูที่มีอยู่ ถามก่อนว่าหมายถึงอันนั้นไหม */
@@ -735,8 +790,13 @@
       } else addFood(x);
       $('#foodQ', el).value = ''; drawRes();
     };
-    drawPicked(); drawRes();
+    drawPills(); drawPicked(); drawRes();
 
+    $('#mealPills', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-meal]'); if (!b) return;
+      D.meal = b.dataset.meal; drawPills();
+      if (!$('#foodQ', el).value && !D.cat) drawRes();
+    });
     $('#foodQ', el).addEventListener('input', drawRes);
     $('#foodQ', el).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
     el.querySelector('.cat-row').addEventListener('click', e => {
@@ -750,6 +810,12 @@
       if ($('#foodQ', el).value) { $('#foodQ', el).value = ''; drawRes(); }
     });
     $('#picked', el).addEventListener('click', e => {
+      const kcb = e.target.closest('[data-kc]');
+      if (kcb) {
+        const it = D.items[kcb.dataset.kc];
+        askKcal(it).then(v => { if (v != null) { it.kcal = v; it.edited = true; drawPicked(); } });
+        return;
+      }
       const q = e.target.closest('[data-q]'), rm = e.target.closest('[data-rm]');
       if (q) { const it = D.items[q.dataset.q]; it.qty = Math.max(0.5, Math.min(10, it.qty + Number(q.dataset.d))); drawPicked(); }
       if (rm) { D.items.splice(Number(rm.dataset.rm), 1); drawPicked(); }
@@ -767,13 +833,7 @@
       }
       $('.form-error', f).textContent = '';
       const ts = f.ts.value || nowLocal();
-      const meal = await choose({
-        title: 'มื้อไหน?',
-        sub: D.items.length ? `${esc(D.items.map(it => it.name).join(', ').slice(0, 50))} · ${kc(total())} แคล` : '',
-        options: MEAL_KEYS.map(k => ({ k, label: MEALS[k], color: MEAL_COLORS[k] })),
-        suggested: editRec ? editRec.meal : suggestMeal(ts),
-      });
-      if (!meal) return;
+      const meal = D.meal;
       const id = editRec ? editRec.id : S.uid();
       const items = D.items.map(it => ({ ...it })), sum = Math.round(total());
       // รูปเก่า (ก่อน v1.7.3) ยังเก็บไว้ดูได้ ไม่มีการเพิ่มรูปใหม่แล้ว
@@ -781,7 +841,7 @@
       if (editRec) S.update('meals', id, rec); else S.add('meals', { id, ...rec });
       const wasEdit = !!editRec;
       resetDraft();
-      toast(`${wasEdit ? 'แก้ไขแล้ว' : 'บันทึกมื้ออาหารแล้ว'}${items.length ? ` · ${kc(sum)} แคล` : ''}`, 'ok');
+      toast(`${wasEdit ? 'แก้ไขแล้ว' : `บันทึก${MEALS[meal]}แล้ว`}${items.length ? ` · ${kc(sum)} แคล` : ''}`, 'ok');
       render();
     });
     // เก็บข้อความที่พิมพ์ไว้ ถ้าเปลี่ยนหน้าแล้วกลับมา
@@ -817,14 +877,14 @@
       if (b.dataset.again) {
         const m = S.get('meals', b.dataset.again);
         resetDraft();
-        Object.assign(D, { items: m.items.map(it => ({ ...it })), tags: m.tags.slice() });
+        Object.assign(D, { items: m.items.map(it => ({ ...it })), tags: m.tags.slice(), meal: suggestMeal(nowLocal()) });
         render(); window.scrollTo({ top: 0, behavior: 'smooth' });
         toast('ใส่เมนูเดิมให้แล้ว · ตรวจแล้วกดบันทึก', 'ok');
       }
       if (b.dataset.edit) {
         const m = S.get('meals', b.dataset.edit);
         resetDraft();
-        Object.assign(D, { editing: m.id, items: (m.items || []).map(it => ({ ...it })), text: m.text || '', tags: m.tags.slice(), ts: m.ts });
+        Object.assign(D, { editing: m.id, items: (m.items || []).map(it => ({ ...it })), text: m.text || '', tags: m.tags.slice(), ts: m.ts, meal: m.meal });
         render(); window.scrollTo({ top: 0, behavior: 'smooth' });
       }
       if (b.dataset.del && confirm('ลบรายการนี้?')) {
