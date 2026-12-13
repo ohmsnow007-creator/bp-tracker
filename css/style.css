@@ -960,3 +960,23 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .lab-chip.warn { background: var(--low-soft); color: var(--low); }
 .lab-chip.bad { background: var(--high-soft); color: var(--high); }
 .item.lab-visit .item-body { flex: 1; min-width: 0; }
+
+/* v1.7.1: ค้นหาใกล้เคียง / ตารางอาหารในรายงาน */
+.food-res-wrap { display: flex; flex-direction: column; gap: 8px; }
+.res-sub { margin: 4px 0 0; font-size: .9rem; font-weight: 600; color: var(--ink-3); }
+.dym { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: var(--low-soft); border: 2px solid #f3c98b; }
+.dym p { margin: 0; font-weight: 600; }
+.dym .food-opt { background: #fff; }
+.dym-top { border-color: var(--primary) !important; font-size: 1.15rem; }
+.dym-own { width: 100%; }
+.item.meal.editing { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(14, 116, 144, .2); }
+.item.meal .item-body { flex: 1 1 160px; min-width: 0; }
+.meal-table td { vertical-align: top; font-size: .9em; }
+.meal-table .mk { color: var(--ink-3); white-space: nowrap; }
+.meal-table .tag-chip { font-size: .8em; padding: 0 6px; }
+.meal-cards .mc-day { border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.meal-cards h3 { font-size: 1rem; margin: 0 0 8px; }
+.mc-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 0; border-top: 1px dashed var(--line-soft); font-size: .95rem; }
+.mc-row .pchip { white-space: nowrap; }
+.meal-table td:first-child { white-space: nowrap; }
+@media print { .meal-table { font-size: 9pt; } }

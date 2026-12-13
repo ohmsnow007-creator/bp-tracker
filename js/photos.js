@@ -42,7 +42,7 @@ const Photos = (() => {
   const urls = new Map();
   return {
     shrink,
-    put: (id, blob) => tx('readwrite', s => s.put(blob, id)),
+    put: (id, blob) => { urls.delete(id); return tx('readwrite', s => s.put(blob, id)); },
     del: id => { urls.delete(id); return tx('readwrite', s => s.delete(id)); },
     /** object URL ของรูป (แคชไว้) หรือ null */
     async url(id) {
