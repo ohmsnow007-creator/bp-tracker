@@ -518,15 +518,18 @@
     if (!q) return { exact: [], close: [] };
     const exact = [], cand = [];
     db.forEach(x => {
-      const i = x.key.indexOf(q);
-      if (i >= 0) exact.push([x, x.key.startsWith(q) ? 0 : 1, x.name.length]);
+      const i = fnorm(x.name).indexOf(q);
+      // ชื่อขึ้นต้นตรง > มีอยู่ในชื่อ > ตรงกับชื่อเรียกอื่น
+      if (i >= 0 || x.key.includes(q)) exact.push([x, i === 0 ? 0 : i > 0 ? 1 : 2, x.name.length]);
       else if (q.length >= 3) cand.push([x, Math.min(...x.keys.map(k => subDist(q, k))), x.name.length]);
     });
     const tol = Math.max(1, Math.round(q.length * 0.34));
     const by = (a, b) => a[1] - b[1] || a[2] - b[2];
+    cand.sort(by);
     return {
       exact: exact.sort(by).map(e => e[0]),
-      close: cand.filter(c => c[1] <= tol).sort(by).map(c => c[0]),
+      close: cand.filter(c => c[1] <= tol).map(c => c[0]),
+      near: cand.filter(c => c[1] <= 1).map(c => c[0]), // ต่างกันแค่ 1 ตัวอักษร
     };
   }
 
@@ -692,9 +695,9 @@
       const box = $('#foodRes', el);
       $$('[data-cat]', el).forEach(b => b.classList.toggle('on', !raw && b.dataset.cat === D.cat));
       if (raw) {
-        const { exact, close } = searchFoods(db, raw);
+        const { exact, close, near } = searchFoods(db, raw);
         if (exact.length) {
-          const ex = exact.slice(0, 12), cl = exact.length < 4 ? close.slice(0, 4) : [];
+          const ex = exact.slice(0, 12), cl = exact.length < 4 && fnorm(raw).length >= 6 ? near.slice(0, 4) : [];
           shown = ex.concat(cl);
           box.innerHTML = `<div class="food-res">${opts(ex)}</div>
             ${cl.length ? `<p class="res-sub">เมนูชื่อใกล้เคียง</p><div class="food-res">${opts(cl, ex.length)}</div>` : ''}`;
