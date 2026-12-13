@@ -486,7 +486,7 @@
   }
 
   /* =========================================================
-     3. บันทึกการกิน (รูป + เมนู + แคลอรี่โดยประมาณ)
+     3. บันทึกการกิน (เมนู + แคลอรี่โดยประมาณ)
      ========================================================= */
   const MEAL_COLORS = { breakfast: '#0284c7', lunch: '#ea580c', dinner: '#7c3aed', snack: '#be185d' };
   const MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -625,10 +625,6 @@
           ${editRec ? '' : `<div class="kcal-today" aria-label="แคลอรี่วันนี้"><small>วันนี้</small><b class="num">${todayK != null ? kc(todayK) : '–'}</b><small>แคล</small></div>`}
         </div>
         <form id="mealForm" novalidate>
-          <div id="photoBox" class="photo-box"></div>
-          <input type="file" accept="image/*" capture="environment" id="phCam" hidden>
-          <input type="file" accept="image/*" id="phGal" hidden>
-
           <div class="food-pick">
             <span class="fp-label">กินอะไร <small>(แตะเลือกได้หลายอย่าง)</small></span>
             <div id="picked" class="picked"></div>
@@ -665,16 +661,6 @@
     const db = foodDB();
     let shown = [];
 
-    const drawPhoto = () => {
-      $('#photoBox', el).innerHTML = D.url
-        ? `<div class="ph-prev"><img src="${D.url}" alt="รูปอาหาร"><div class="ph-acts">
-             <button type="button" class="btn ghost" data-ph="cam">ถ่ายใหม่</button>
-             <button type="button" class="btn danger" data-ph="del">ลบรูป</button></div></div>`
-        : `<div class="ph-btns">
-             <button type="button" class="btn ghost big ph-btn" data-ph="cam"><span aria-hidden="true">📷</span> ถ่ายรูปอาหาร</button>
-             <button type="button" class="btn ghost ph-btn sm2" data-ph="gal">เลือกรูปจากอัลบั้ม</button>
-           </div>`;
-    };
     const total = () => D.items.reduce((a, it) => a + it.kcal * it.qty, 0);
     const drawPicked = () => {
       $('#picked', el).innerHTML = D.items.length ? D.items.map((it, i) => `
@@ -749,7 +735,7 @@
       } else addFood(x);
       $('#foodQ', el).value = ''; drawRes();
     };
-    drawPhoto(); drawPicked(); drawRes();
+    drawPicked(); drawRes();
 
     $('#foodQ', el).addEventListener('input', drawRes);
     $('#foodQ', el).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
@@ -770,31 +756,14 @@
     });
     $('#addOwn', el).addEventListener('click', () => addOwn(''));
 
-    const onFile = async e => {
-      const file = e.target.files && e.target.files[0]; e.target.value = '';
-      if (!file) return;
-      try {
-        const blob = await Photos.shrink(file);
-        if (D.url && D.photo) URL.revokeObjectURL(D.url);
-        D.photo = blob; D.url = URL.createObjectURL(blob); drawPhoto();
-      } catch (err) { toast(err.message || 'ใช้รูปนี้ไม่ได้', 'warn'); }
-    };
-    $('#phCam', el).addEventListener('change', onFile);
-    $('#phGal', el).addEventListener('change', onFile);
-    $('#photoBox', el).addEventListener('click', e => {
-      const b = e.target.closest('[data-ph]'); if (!b) return;
-      if (b.dataset.ph === 'cam') $('#phCam', el).click();
-      if (b.dataset.ph === 'gal') $('#phGal', el).click();
-      if (b.dataset.ph === 'del') { if (D.photo) URL.revokeObjectURL(D.url); D.photo = null; D.url = null; drawPhoto(); }
-    });
     if (editRec) $('#mCancel', el).addEventListener('click', () => { resetDraft(); render(); });
 
     f.addEventListener('submit', async e => {
       e.preventDefault();
       const text = f.text.value.trim();
       const tags = $$('input[name=tags]:checked', f).map(i => i.value);
-      if (!D.items.length && !text && !tags.length && !D.url) {
-        $('.form-error', f).textContent = 'เลือกเมนู ถ่ายรูป หรือเลือกรสชาติอย่างน้อย 1 อย่าง'; return;
+      if (!D.items.length && !text && !tags.length && !(editRec && editRec.photo)) {
+        $('.form-error', f).textContent = 'เลือกเมนู หรือเลือกรสชาติอย่างน้อย 1 อย่าง'; return;
       }
       $('.form-error', f).textContent = '';
       const ts = f.ts.value || nowLocal();
@@ -807,16 +776,12 @@
       if (!meal) return;
       const id = editRec ? editRec.id : S.uid();
       const items = D.items.map(it => ({ ...it })), sum = Math.round(total());
-      let photo = !!(editRec && D.hadPhoto && D.url), failed = false;
-      if (D.photo) {
-        try { await Photos.put(id, D.photo); photo = true; } catch { failed = true; }
-      } else if (editRec && D.hadPhoto && !D.url) { Photos.del(id).catch(() => {}); }
-      const rec = { ts, meal, text, tags, items, kcal: items.length ? sum : null, photo };
+      // รูปเก่า (ก่อน v1.7.3) ยังเก็บไว้ดูได้ ไม่มีการเพิ่มรูปใหม่แล้ว
+      const rec = { ts, meal, text, tags, items, kcal: items.length ? sum : null, photo: !!(editRec && editRec.photo) };
       if (editRec) S.update('meals', id, rec); else S.add('meals', { id, ...rec });
       const wasEdit = !!editRec;
       resetDraft();
-      if (failed) toast('บันทึกรูปไม่สำเร็จ (พื้นที่เครื่องอาจเต็ม) · บันทึกเมนูแล้ว', 'warn');
-      else toast(`${wasEdit ? 'แก้ไขแล้ว' : 'บันทึกมื้ออาหารแล้ว'}${items.length ? ` · ${kc(sum)} แคล` : ''}`, 'ok');
+      toast(`${wasEdit ? 'แก้ไขแล้ว' : 'บันทึกมื้ออาหารแล้ว'}${items.length ? ` · ${kc(sum)} แคล` : ''}`, 'ok');
       render();
     });
     // เก็บข้อความที่พิมพ์ไว้ ถ้าเปลี่ยนหน้าแล้วกลับมา
@@ -859,8 +824,7 @@
       if (b.dataset.edit) {
         const m = S.get('meals', b.dataset.edit);
         resetDraft();
-        Object.assign(D, { editing: m.id, items: (m.items || []).map(it => ({ ...it })), text: m.text || '', tags: m.tags.slice(), ts: m.ts, hadPhoto: !!m.photo });
-        if (m.photo) D.url = await Photos.url(m.id);
+        Object.assign(D, { editing: m.id, items: (m.items || []).map(it => ({ ...it })), text: m.text || '', tags: m.tags.slice(), ts: m.ts });
         render(); window.scrollTo({ top: 0, behavior: 'smooth' });
       }
       if (b.dataset.del && confirm('ลบรายการนี้?')) {
