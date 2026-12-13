@@ -16,7 +16,15 @@
      ],
      meals: [                      // บันทึกการกิน
        { id, ts, meal: "breakfast"|"lunch"|"dinner"|"snack",
-         text: "ข้าวมันไก่", tags: ["salty","sweet","oily"] }
+         text: "โน้ต", tags: ["salty","sweet","oily"],
+         items: [{ name: "ข้าวมันไก่", kcal: 600, qty: 1 }], kcal: 600,  // แคลอรี่รวม (ประมาณ)
+         photo: true }             // มีรูป → เก็บใน IndexedDB (Photos) ด้วย id เดียวกัน
+     ],
+     sleep: [                      // การนอน (1 รายการ/คืน, ts = วันและเวลาที่ตื่น)
+       { id, ts, bed: "22:30", wake: "06:00", mins: 450, quality: "good"|"ok"|"poor" }
+     ],
+     labs: [                       // ผลเจาะเลือด (ts = วันที่ตรวจ)
+       { id, ts, values: { hba1c: 6.1, ldl: 128, ... }, note: "" }
      ],
      settings: {
        name: "",                   // ชื่อผู้ป่วย (ใช้ในรายงาน)
@@ -30,7 +38,7 @@
    ========================================================= */
 const Store = (() => {
   const KEY = 'bplog.v1';
-  const COLLECTIONS = ['bp', 'metrics', 'meals'];
+  const COLLECTIONS = ['bp', 'metrics', 'meals', 'sleep', 'labs'];
 
   const DEFAULT_SETTINGS = {
     name: '',
@@ -39,7 +47,7 @@ const Store = (() => {
   };
 
   const fresh = () => ({
-    version: 1, bp: [], metrics: [], meals: [],
+    version: 1, bp: [], metrics: [], meals: [], sleep: [], labs: [],
     settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
   });
 
@@ -52,6 +60,8 @@ const Store = (() => {
       bp: Array.isArray(d.bp) ? d.bp : [],
       metrics: Array.isArray(d.metrics) ? d.metrics : [],
       meals: Array.isArray(d.meals) ? d.meals : [],
+      sleep: Array.isArray(d.sleep) ? d.sleep : [],
+      labs: Array.isArray(d.labs) ? d.labs : [],
       settings: {
         ...base.settings, ...s,
         thresholds: { ...base.settings.thresholds }, // มาตรฐานทางการแพทย์ แก้ไม่ได้
@@ -83,8 +93,9 @@ const Store = (() => {
       });
     },
     get(coll, id) { return data[coll].find(r => r.id === id); },
+    uid,
     add(coll, rec) {
-      const r = { ...rec, id: uid() };
+      const r = { id: uid(), ...rec };
       data[coll].push(r); sortColl(coll); save();
       return r;
     },

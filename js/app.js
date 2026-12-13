@@ -180,7 +180,7 @@
 
   /* ---------------- router ---------------- */
   const main = $('#app');
-  const routes = { bp: viewBP, meals: viewMeals, summary: viewSummary, report: viewReport, settings: viewSettings };
+  const routes = { bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings };
 
   function render() {
     const [name, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
@@ -486,61 +486,516 @@
   }
 
   /* =========================================================
-     3. บันทึกการกิน
+     3. บันทึกการกิน (รูป + เมนู + แคลอรี่โดยประมาณ)
      ========================================================= */
+  const MEAL_COLORS = { breakfast: '#0284c7', lunch: '#ea580c', dinner: '#7c3aed', snack: '#be185d' };
+  const mealDraft = { items: [], photo: null, url: null, cat: '' };
+  const kc = n => Math.round(n).toLocaleString('th-TH');
+  const dayKcal = (meals, d) => {
+    const ms = meals.filter(m => m.ts.startsWith(d) && m.kcal != null);
+    return ms.length ? ms.reduce((a, m) => a + m.kcal, 0) : null;
+  };
+
+  /** เมนูที่เคยบันทึก (รวมเมนูที่เพิ่มเอง) เรียงจากใช้บ่อยสุด */
+  function foodHistory() {
+    const cnt = new Map();
+    S.list('meals', addDays(today(), -120)).forEach(m => (m.items || []).forEach(it => {
+      const c = cnt.get(it.name) || { name: it.name, kcal: it.kcal, salty: !!it.salty, n: 0 };
+      c.n++; c.kcal = it.kcal; cnt.set(it.name, c);
+    }));
+    return [...cnt.values()].sort((a, b) => b.n - a.n);
+  }
+  function foodDB() {
+    const base = FOODS.map(([name, kcal, cat, salty]) => ({ name, kcal, cat, salty: !!salty }));
+    const known = new Set(base.map(f => f.name));
+    return base.concat(foodHistory().filter(h => !known.has(h.name)).map(h => ({ ...h, cat: 'mine' })));
+  }
+  const norm = s => s.toLowerCase().replace(/[\s()]/g, '');
+
+  function askOwnFood() {
+    return new Promise(resolve => {
+      const box = document.createElement('div');
+      box.className = 'modal-back';
+      box.innerHTML = `<form class="modal own-food" role="dialog" aria-modal="true" aria-labelledby="ofTitle" novalidate>
+          <h2 id="ofTitle">เพิ่มเมนูเอง</h2>
+          <label class="field"><span>ชื่อเมนู</span><input name="name" type="text" maxlength="60" placeholder="เช่น แกงฮังเล"></label>
+          <label class="field"><span>แคลอรี่ <small>(ถ้าไม่รู้ เว้นว่างได้)</small></span>
+            <input name="kcal" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="เช่น 400"></label>
+          <p class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button class="btn primary big" type="submit">เพิ่ม</button>
+            <button class="btn ghost big" type="button" data-x>ยกเลิก</button>
+          </div></form>`;
+      document.body.appendChild(box);
+      const f = $('form', box);
+      setTimeout(() => f.name.focus(), 50);
+      const done = v => { box.remove(); resolve(v); };
+      box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-x]')) done(null); });
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        const name = f.name.value.trim(), k = f.kcal.value.replace(/\D/g, '');
+        if (!name) { $('.form-error', f).textContent = 'พิมพ์ชื่อเมนู'; return; }
+        const kcal = k === '' ? 0 : Number(k);
+        if (kcal > 3000) { $('.form-error', f).textContent = 'แคลอรี่ควรไม่เกิน 3,000'; return; }
+        done({ name, kcal, salty: false });
+      });
+    });
+  }
+
+  function showPhoto(url) {
+    const box = document.createElement('div');
+    box.className = 'modal-back photo-view';
+    box.innerHTML = `<div class="pv-wrap"><img src="${url}" alt="รูปอาหาร"><button class="btn primary big" type="button">ปิด</button></div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', () => box.remove());
+  }
+
+  function fillThumbs(root) {
+    $$('img[data-ph]', root).forEach(async img => {
+      const u = await Photos.url(img.dataset.ph);
+      if (u) img.src = u; else img.closest('.m-thumb').remove();
+    });
+  }
+
+  const qtyTxt = q => (q === 0.5 ? '½' : String(q).replace('.5', '½'));
+  const itemsText = m => (m.items || []).map(it => `${esc(it.name)}${it.qty !== 1 ? ` ×${qtyTxt(it.qty)}` : ''}`).join(', ');
+
   function viewMeals(el) {
+    const meals7From = addDays(today(), -6);
+    const todayK = dayKcal(S.list('meals', today(), today()), today());
     el.innerHTML = `
       <section class="card">
-        <h1>บันทึกการกิน</h1>
+        <div class="card-head">
+          <h1>บันทึกการกิน</h1>
+          <div class="kcal-today" aria-label="แคลอรี่วันนี้"><small>วันนี้</small><b class="num">${todayK != null ? kc(todayK) : '–'}</b><small>แคล</small></div>
+        </div>
         <form id="mealForm" novalidate>
-          <label class="field"><span>กินอะไร</span>
-            <textarea name="text" rows="2" maxlength="300" placeholder="เช่น ข้าวมันไก่ + น้ำซุป, กาแฟเย็น"></textarea></label>
+          <div id="photoBox" class="photo-box"></div>
+          <input type="file" accept="image/*" capture="environment" id="phCam" hidden>
+          <input type="file" accept="image/*" id="phGal" hidden>
+
+          <div class="food-pick">
+            <span class="fp-label">กินอะไร <small>(แตะเลือกได้หลายอย่าง)</small></span>
+            <div id="picked" class="picked"></div>
+            <input type="search" id="foodQ" class="food-q" placeholder="🔍 พิมพ์ค้นหา เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
+            <div class="cat-row" role="group" aria-label="หมวดอาหาร">
+              <button type="button" data-cat="">ใช้บ่อย</button>
+              ${Object.entries(FOOD_CATS).map(([k, v]) => `<button type="button" data-cat="${k}">${v}</button>`).join('')}
+            </div>
+            <div id="foodRes" class="food-res"></div>
+            <button type="button" class="btn ghost" id="addOwn">+ เพิ่มเมนูเอง</button>
+          </div>
+
           <fieldset class="tags"><legend>รสชาติ <small>(เลือกได้หลายอัน)</small></legend>
             ${Object.entries(TAGS).map(([k, v]) => `<label class="tag ${k}"><input type="checkbox" name="tags" value="${k}"><span>${v}</span></label>`).join('')}
           </fieldset>
-          <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
+          <div class="row2">
+            <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
+            <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span><input name="text" type="text" maxlength="200" placeholder="เช่น กินครึ่งจาน"></label>
+          </div>
           <p class="form-error" role="alert"></p>
           <div class="actions"><button class="btn primary big" type="submit">บันทึกมื้ออาหาร</button></div>
+          <p class="hint">แคลอรี่เป็นค่าโดยประมาณต่อ 1 ที่ ใช้ดูแนวโน้มเท่านั้น</p>
         </form>
       </section>
       <section class="card"><h2>7 วันล่าสุด</h2><div id="mealList"></div></section>`;
 
     const f = $('#mealForm', el);
     f.ts.value = nowLocal();
+    const D = mealDraft;
+    const db = foodDB();
+    let shown = [];
+
+    const drawPhoto = () => {
+      $('#photoBox', el).innerHTML = D.url
+        ? `<div class="ph-prev"><img src="${D.url}" alt="รูปอาหารที่ถ่าย"><div class="ph-acts">
+             <button type="button" class="btn ghost" data-ph="cam">ถ่ายใหม่</button>
+             <button type="button" class="btn danger" data-ph="del">ลบรูป</button></div></div>`
+        : `<div class="ph-btns">
+             <button type="button" class="btn ghost big ph-btn" data-ph="cam"><span aria-hidden="true">📷</span> ถ่ายรูปอาหาร</button>
+             <button type="button" class="btn ghost ph-btn sm2" data-ph="gal">เลือกรูปจากอัลบั้ม</button>
+           </div>`;
+    };
+    const total = () => D.items.reduce((a, it) => a + it.kcal * it.qty, 0);
+    const drawPicked = () => {
+      $('#picked', el).innerHTML = D.items.length ? D.items.map((it, i) => `
+        <div class="pk-item">
+          <span class="pk-name">${esc(it.name)}<small>${kc(it.kcal * it.qty)} แคล</small></span>
+          <span class="qty">
+            <button type="button" data-q="${i}" data-d="-0.5" aria-label="ลดจำนวน">−</button>
+            <b class="num">${qtyTxt(it.qty)}</b>
+            <button type="button" data-q="${i}" data-d="0.5" aria-label="เพิ่มจำนวน">+</button>
+          </span>
+          <button type="button" class="pk-x" data-rm="${i}" aria-label="เอาออก">✕</button>
+        </div>`).join('') + `<div class="pk-total">รวมประมาณ <b class="num">${kc(total())}</b> แคล</div>` : '';
+    };
+    const drawRes = () => {
+      const q = norm($('#foodQ', el).value);
+      if (q) shown = db.filter(x => norm(x.name).includes(q)).slice(0, 12);
+      else if (D.cat) shown = db.filter(x => x.cat === D.cat);
+      else {
+        const hist = foodHistory().slice(0, 10);
+        const pop = ['ข้าวสวย (1 จาน)', 'ไข่ดาว (1 ฟอง)', 'ข้าวกะเพราหมูสับ', 'ก๋วยเตี๋ยวน้ำใส', 'ข้าวมันไก่', 'ผัดผักรวม', 'ส้มตำไทย', 'กาแฟเย็น', 'กล้วยน้ำว้า (1 ผล)', 'ข้าวต้มหมู'];
+        shown = hist.length >= 4 ? hist : db.filter(x => pop.includes(x.name));
+      }
+      $$('[data-cat]', el).forEach(b => b.classList.toggle('on', !q && b.dataset.cat === D.cat));
+      $('#foodRes', el).innerHTML = shown.length ? shown.map((x, i) => `
+        <button type="button" class="food-opt" data-f="${i}">${esc(x.name)}<small>${kc(x.kcal)} แคล${x.salty ? ' · เค็ม' : ''}</small></button>`).join('')
+        : `<p class="hint">ไม่พบเมนูนี้ แตะ “เพิ่มเมนูเอง” ด้านล่าง</p>`;
+    };
+    const addFood = x => {
+      const ex = D.items.find(it => it.name === x.name);
+      if (ex) ex.qty += 1; else D.items.push({ name: x.name, kcal: x.kcal, qty: 1, ...(x.salty ? { salty: true } : {}) });
+      if (x.salty) { const t = $('input[name=tags][value=salty]', f); if (t) t.checked = true; }
+      drawPicked();
+    };
+    drawPhoto(); drawPicked(); drawRes();
+
+    $('#foodQ', el).addEventListener('input', drawRes);
+    el.querySelector('.cat-row').addEventListener('click', e => {
+      const b = e.target.closest('[data-cat]'); if (!b) return;
+      D.cat = b.dataset.cat; $('#foodQ', el).value = ''; drawRes();
+    });
+    $('#foodRes', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-f]'); if (!b) return;
+      addFood(shown[Number(b.dataset.f)]);
+      if ($('#foodQ', el).value) { $('#foodQ', el).value = ''; drawRes(); }
+    });
+    $('#picked', el).addEventListener('click', e => {
+      const q = e.target.closest('[data-q]'), rm = e.target.closest('[data-rm]');
+      if (q) { const it = D.items[q.dataset.q]; it.qty = Math.max(0.5, Math.min(10, it.qty + Number(q.dataset.d))); drawPicked(); }
+      if (rm) { D.items.splice(Number(rm.dataset.rm), 1); drawPicked(); }
+    });
+    $('#addOwn', el).addEventListener('click', async () => { const x = await askOwnFood(); if (x) addFood(x); });
+
+    const onFile = async e => {
+      const file = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!file) return;
+      try {
+        const blob = await Photos.shrink(file);
+        if (D.url) URL.revokeObjectURL(D.url);
+        D.photo = blob; D.url = URL.createObjectURL(blob); drawPhoto();
+      } catch (err) { toast(err.message || 'ใช้รูปนี้ไม่ได้', 'warn'); }
+    };
+    $('#phCam', el).addEventListener('change', onFile);
+    $('#phGal', el).addEventListener('change', onFile);
+    $('#photoBox', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-ph]'); if (!b) return;
+      if (b.dataset.ph === 'cam') $('#phCam', el).click();
+      if (b.dataset.ph === 'gal') $('#phGal', el).click();
+      if (b.dataset.ph === 'del') { URL.revokeObjectURL(D.url); D.photo = null; D.url = null; drawPhoto(); }
+    });
+
     f.addEventListener('submit', async e => {
       e.preventDefault();
       const text = f.text.value.trim();
       const tags = $$('input[name=tags]:checked', f).map(i => i.value);
-      if (!text && !tags.length) { $('.form-error', f).textContent = 'พิมพ์ว่ากินอะไร หรือเลือกรสชาติอย่างน้อย 1 อัน'; return; }
+      if (!D.items.length && !text && !tags.length && !D.photo) {
+        $('.form-error', f).textContent = 'เลือกเมนู ถ่ายรูป หรือเลือกรสชาติอย่างน้อย 1 อย่าง'; return;
+      }
       $('.form-error', f).textContent = '';
       const ts = f.ts.value || nowLocal();
       const meal = await choose({
         title: 'มื้อไหน?',
-        sub: text ? esc(text.length > 40 ? text.slice(0, 40) + '…' : text) : '',
-        options: Object.entries(MEALS).map(([k, v]) => ({ k, label: v, color: { breakfast: '#0284c7', lunch: '#ea580c', dinner: '#7c3aed', snack: '#be185d' }[k] })),
+        sub: D.items.length ? `${esc(D.items.map(it => it.name).join(', ').slice(0, 50))} · ${kc(total())} แคล` : '',
+        options: Object.entries(MEALS).map(([k, v]) => ({ k, label: v, color: MEAL_COLORS[k] })),
         suggested: suggestMeal(ts),
       });
       if (!meal) return;
-      S.add('meals', { ts, meal, text, tags });
-      toast('บันทึกมื้ออาหารแล้ว', 'ok'); render();
+      const id = S.uid();
+      const items = D.items.map(it => ({ ...it })), sum = Math.round(total());
+      let photo = false, failed = false;
+      if (D.photo) {
+        try { await Photos.put(id, D.photo); photo = true; } catch { failed = true; }
+      }
+      S.add('meals', { id, ts, meal, text, tags, items, kcal: items.length ? sum : null, ...(photo ? { photo: true } : {}) });
+      if (D.url) URL.revokeObjectURL(D.url);
+      Object.assign(D, { items: [], photo: null, url: null });
+      if (failed) toast('บันทึกรูปไม่สำเร็จ (พื้นที่เครื่องอาจเต็ม) · บันทึกเมนูแล้ว', 'warn');
+      else toast(`บันทึกมื้ออาหารแล้ว${items.length ? ` · ${kc(sum)} แคล` : ''}`, 'ok');
+      render();
     });
 
-    const from = addDays(today(), -6);
-    const meals = S.list('meals', from, today());
-    const byDay = daysBetween(from, today()).reverse().map(d => [d, meals.filter(m => m.ts.startsWith(d))]).filter(([, ms]) => ms.length);
-    $('#mealList', el).innerHTML = byDay.length ? byDay.map(([d, ms]) => `
-      <div class="day-group"><h3>${fmtDay(d, { weekday: 'long' })}</h3>
+    const meals = S.list('meals', meals7From, today());
+    const byDay = daysBetween(meals7From, today()).reverse().map(d => [d, meals.filter(m => m.ts.startsWith(d))]).filter(([, ms]) => ms.length);
+    $('#mealList', el).innerHTML = byDay.length ? byDay.map(([d, ms]) => {
+      const k = dayKcal(ms, d);
+      return `<div class="day-group"><h3>${fmtDay(d, { weekday: 'long' })}${k != null ? `<span class="day-kcal">${kc(k)} แคล</span>` : ''}</h3>
         ${ms.map(m => `<article class="item meal">
+          ${m.photo ? `<button type="button" class="m-thumb" data-view="${m.id}" aria-label="ดูรูป"><img data-ph="${m.id}" alt=""></button>` : ''}
           <div class="item-body">
-            <div class="item-meta"><b>${MEALS[m.meal]}</b> · ${timeOf(m.ts)} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join('')}</div>
-            ${m.text ? `<div class="item-note">${esc(m.text)}</div>` : ''}
+            <div class="item-meta"><b>${MEALS[m.meal]}</b> · ${timeOf(m.ts)}${m.kcal != null ? ` · <b class="kcal">${kc(m.kcal)} แคล</b>` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join('')}</div>
+            ${m.items && m.items.length ? `<div class="item-note">${itemsText(m)}</div>` : ''}
+            ${m.text ? `<div class="item-note muted">${esc(m.text)}</div>` : ''}
           </div>
           <div class="item-act"><button class="btn danger sm" data-del="${m.id}">ลบ</button></div>
         </article>`).join('')}
-      </div>`).join('') : empty('ยังไม่มีบันทึกการกินใน 7 วันนี้');
-    $('#mealList', el).addEventListener('click', e => {
+      </div>`;
+    }).join('') : empty('ยังไม่มีบันทึกการกินใน 7 วันนี้');
+    fillThumbs($('#mealList', el));
+    $('#mealList', el).addEventListener('click', async e => {
+      const v = e.target.closest('[data-view]');
+      if (v) { const u = await Photos.url(v.dataset.view); if (u) showPhoto(u); return; }
       const b = e.target.closest('[data-del]');
-      if (b && confirm('ลบรายการนี้?')) { S.remove('meals', b.dataset.del); render(); }
+      if (b && confirm('ลบรายการนี้?')) {
+        const m = S.get('meals', b.dataset.del);
+        S.remove('meals', b.dataset.del);
+        if (m && m.photo) Photos.del(m.id).catch(() => {});
+        render();
+      }
+    });
+  }
+
+  /* =========================================================
+     3b. การนอน และ ผลเจาะเลือด
+     ========================================================= */
+  const SLEEP_Q = { good: { th: 'หลับดี', c: '#16a34a' }, ok: { th: 'พอใช้', c: '#d97706' }, poor: { th: 'หลับไม่ดี', c: '#dc2626' } };
+  const hm2min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const sleepMins = (bed, wake) => { let d = hm2min(wake) - hm2min(bed); if (d <= 0) d += 1440; return d; };
+  const fmtDur = m => `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ''}`;
+  const sleepVerdict = mins => {
+    const h = mins / 60;
+    return h < 6 ? ['bad', 'นอนน้อยไป'] : h < 7 ? ['warn', 'ค่อนข้างน้อย'] : h <= 9 ? ['ok', 'นอนพอดี'] : ['warn', 'นอนนานไป'];
+  };
+  const LV = { ok: 'normal', warn: 'low', bad: 'high' };
+  const lvBadge = ([st, label]) => `<span class="badge ${LV[st]}">${label}</span>`;
+  const sleepAvg = list => avg(list.map(r => r.mins));
+
+  /* เกณฑ์ทั่วไปสำหรับผู้ใหญ่ (แพทย์อาจตั้งเป้าหมายต่างไปตามโรค) */
+  const LABS = [
+    { k: 'fbs', th: 'น้ำตาลหลังอดอาหาร', code: 'FBS', unit: 'mg/dL', min: 20, max: 600, ref: '< 100', line: 126, rule: v => (v >= 126 ? 'bad' : v >= 100 ? 'warn' : 'ok') },
+    { k: 'hba1c', th: 'น้ำตาลสะสม', code: 'HbA1c', unit: '%', min: 3, max: 20, ref: '< 5.7', line: 6.5, rule: v => (v >= 6.5 ? 'bad' : v >= 5.7 ? 'warn' : 'ok') },
+    { k: 'chol', th: 'คอเลสเตอรอลรวม', code: 'Cholesterol', unit: 'mg/dL', min: 50, max: 700, ref: '< 200', line: 240, rule: v => (v >= 240 ? 'bad' : v >= 200 ? 'warn' : 'ok') },
+    { k: 'ldl', th: 'ไขมันเลว', code: 'LDL', unit: 'mg/dL', min: 10, max: 500, ref: '< 130', line: 160, rule: v => (v >= 160 ? 'bad' : v >= 130 ? 'warn' : 'ok') },
+    { k: 'hdl', th: 'ไขมันดี', code: 'HDL', unit: 'mg/dL', min: 5, max: 200, ref: '≥ 40', line: 40, low: true, rule: v => (v < 40 ? 'bad' : 'ok') },
+    { k: 'tg', th: 'ไตรกลีเซอไรด์', code: 'TG', unit: 'mg/dL', min: 10, max: 5000, ref: '< 150', line: 200, rule: v => (v >= 200 ? 'bad' : v >= 150 ? 'warn' : 'ok') },
+    { k: 'cr', th: 'ค่าไต (ครีเอตินิน)', code: 'Creatinine', unit: 'mg/dL', min: 0.1, max: 20, ref: '0.6–1.3', line: 1.3, rule: v => (v > 1.3 ? 'bad' : 'ok') },
+    { k: 'egfr', th: 'การทำงานของไต', code: 'eGFR', unit: 'mL/min', min: 1, max: 200, ref: '≥ 90', line: 60, low: true, rule: v => (v < 60 ? 'bad' : v < 90 ? 'warn' : 'ok') },
+    { k: 'uric', th: 'กรดยูริก', code: 'Uric acid', unit: 'mg/dL', min: 0.5, max: 25, ref: '≤ 7', line: 7, rule: v => (v > 7 ? 'bad' : 'ok') },
+  ];
+  const labStatus = (L, v) => {
+    const st = L.rule(v);
+    const label = st === 'ok' ? 'ปกติ' : L.low ? (st === 'bad' ? 'ต่ำ' : 'ลดลงเล็กน้อย') : st === 'bad' ? 'สูง' : 'ค่อนข้างสูง';
+    return [st, label];
+  };
+  const labVal = v => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
+
+  function niceAxis(vals) {
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = (hi - lo) * 0.2 || Math.abs(hi) * 0.15 || 1;
+    lo = Math.max(0, lo - pad); hi += pad;
+    const raw = (hi - lo) / 4, p = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 5, 10].map(m => m * p).find(s => s >= raw);
+    return { yRange: [Math.floor(lo / step) * step, Math.ceil(hi / step) * step], yStep: step };
+  }
+
+  let healthTab = 'sleep', labChart = null;
+  function viewHealth(el, sub) {
+    if (sub === 'labs' || sub === 'sleep') healthTab = sub;
+    el.innerHTML = `
+      <div class="tabs" role="tablist">
+        <a href="#/health/sleep" class="${healthTab === 'sleep' ? 'active' : ''}" role="tab">การนอน</a>
+        <a href="#/health/labs" class="${healthTab === 'labs' ? 'active' : ''}" role="tab">ผลเจาะเลือด</a>
+      </div>
+      <div id="hBody"></div>`;
+    (healthTab === 'labs' ? viewLabs : viewSleep)($('#hBody', el));
+  }
+
+  function viewSleep(el) {
+    const all = S.list('sleep');
+    const last = all[all.length - 1];
+    const week = S.list('sleep', addDays(today(), -6), today());
+    const wAvg = sleepAvg(week);
+    el.innerHTML = `
+      <section class="card">
+        <h1>บันทึกการนอน</h1>
+        <form id="slForm" novalidate>
+          <div class="sl-times">
+            <label class="sl-cell"><span>🌙 เข้านอน</span><input name="bed" type="time" required></label>
+            <label class="sl-cell"><span>☀️ ตื่นนอน</span><input name="wake" type="time" required></label>
+          </div>
+          <div id="slLive" class="sl-live" aria-live="polite"></div>
+          <fieldset class="seg three"><legend>คุณภาพการนอน <small>(ไม่บังคับ)</small></legend>
+            ${Object.entries(SLEEP_Q).map(([k, v]) => `<label><input type="radio" name="quality" value="${k}"><span>${v.th}</span></label>`).join('')}
+          </fieldset>
+          <label class="field"><span>ตื่นนอนวันที่</span><input name="date" type="date" required></label>
+          <p class="form-error" role="alert"></p>
+          <div class="actions"><button class="btn primary big" type="submit">บันทึกการนอน</button></div>
+        </form>
+      </section>
+      ${week.length ? `<section class="card">
+        <div class="card-head"><h2>เฉลี่ย 7 วันล่าสุด</h2>${lvBadge(sleepVerdict(wAvg))}</div>
+        <p class="sl-avg"><b class="num">${fmtDur(Math.round(wAvg))}</b> ต่อคืน <small>(${week.length} คืน)</small></p>
+        <p class="hint">ผู้สูงอายุควรนอน 7–8 ชั่วโมง การนอนน้อยทำให้ความดันสูงขึ้นได้</p>
+      </section>` : ''}
+      <section class="card"><h2>14 คืนล่าสุด</h2><div id="slList" class="list"></div></section>`;
+
+    const f = $('#slForm', el);
+    f.bed.value = last ? last.bed : '22:00';
+    f.wake.value = last ? last.wake : '06:00';
+    f.date.value = today();
+    const live = () => {
+      const box = $('#slLive', el);
+      if (!f.bed.value || !f.wake.value) { box.innerHTML = ''; return; }
+      const m = sleepMins(f.bed.value, f.wake.value);
+      box.innerHTML = `<span>นอน</span> <b class="num">${fmtDur(m)}</b> ${lvBadge(sleepVerdict(m))}`;
+    };
+    f.bed.addEventListener('input', live); f.wake.addEventListener('input', live); live();
+
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const err = $('.form-error', f);
+      if (!f.bed.value || !f.wake.value || !f.date.value) { err.textContent = 'กรุณาระบุเวลาเข้านอน เวลาตื่น และวันที่'; return; }
+      const mins = sleepMins(f.bed.value, f.wake.value);
+      if (mins > 16 * 60) { err.textContent = 'นอนเกิน 16 ชั่วโมง ลองตรวจเวลาอีกครั้ง'; return; }
+      err.textContent = '';
+      const q = $('input[name=quality]:checked', f);
+      const rec = { ts: `${f.date.value}T${f.wake.value}`, bed: f.bed.value, wake: f.wake.value, mins, quality: q ? q.value : null };
+      const ex = S.list('sleep', f.date.value, f.date.value)[0];
+      if (ex) S.update('sleep', ex.id, rec); else S.add('sleep', rec);
+      toast(`${ex ? 'แก้ไข' : 'บันทึก'}แล้ว · นอน ${fmtDur(mins)}`, 'ok');
+      render();
+    });
+
+    const list = S.list('sleep', addDays(today(), -13), today()).reverse();
+    $('#slList', el).innerHTML = list.length ? list.map(r => {
+      const v = sleepVerdict(r.mins);
+      return `<article class="item sleep">
+        <div class="item-val num sm">${(Math.round(r.mins / 6) / 10).toLocaleString('th-TH')}<small> ชม.</small></div>
+        <div class="item-body">
+          <div class="item-meta">${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${r.bed}–${r.wake} น.
+            ${r.quality ? `<span class="pchip" style="--c:${SLEEP_Q[r.quality].c}">${SLEEP_Q[r.quality].th}</span>` : ''}</div>
+          <div class="sl-bar ${v[0]}"><i style="width:${Math.min(100, (r.mins / 600) * 100).toFixed(0)}%"></i></div>
+        </div>
+        <div class="item-act"><button class="btn danger sm" data-del="${r.id}">ลบ</button></div>
+      </article>`;
+    }).join('') : empty('ยังไม่มีบันทึกการนอน');
+    $('#slList', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-del]');
+      if (b && confirm('ลบรายการนี้?')) { S.remove('sleep', b.dataset.del); render(); }
+    });
+  }
+
+  function viewLabs(el) {
+    const all = S.list('labs');
+    const has = L => all.filter(r => r.values[L.k] != null);
+    const withData = LABS.filter(L => has(L).length);
+    const chartable = withData.filter(L => has(L).length >= 2);
+    if (!chartable.some(L => L.k === labChart)) labChart = chartable.length ? chartable[0].k : null;
+
+    el.innerHTML = `
+      ${withData.length ? `<section class="card">
+        <h1>ผลเลือดล่าสุด</h1>
+        <div class="lab-list">${withData.map(L => {
+          const rs = has(L), cur = rs[rs.length - 1], prev = rs[rs.length - 2];
+          const v = cur.values[L.k], st = labStatus(L, v);
+          let d = '';
+          if (prev) {
+            const pv = prev.values[L.k], diff = v - pv;
+            const better = L.low ? diff > 0 : diff < 0;
+            d = Math.abs(diff) < 1e-9 ? '<span class="delta same">≈ เท่าเดิม</span>'
+              : `<span class="delta ${better ? 'good' : 'bad'}">${diff > 0 ? '▲' : '▼'} จาก ${labVal(pv)}</span>`;
+          }
+          return `<div class="lab-row ${st[0]}">
+            <div class="lab-name">${L.th}<small>${L.code} · ปกติ ${L.ref}</small></div>
+            <div class="lab-val"><b class="num">${labVal(v)}</b><small>${L.unit}</small></div>
+            <div class="lab-st">${lvBadge(st)}<small>${fmtDay(cur.ts.slice(0, 10))}</small>${d}</div>
+          </div>`;
+        }).join('')}</div>
+        <p class="hint">เกณฑ์ทั่วไปสำหรับผู้ใหญ่ แพทย์อาจกำหนดเป้าหมายต่างไปตามโรคของแต่ละคน</p>
+      </section>` : ''}
+
+      ${chartable.length ? `<section class="card">
+        <h2>แนวโน้ม</h2>
+        <div class="cat-row lab-pick">${chartable.map(L => `<button type="button" data-lc="${L.k}" class="${L.k === labChart ? 'on' : ''}">${L.code}</button>`).join('')}</div>
+        <div id="labChart"></div>
+      </section>` : ''}
+
+      <section class="card">
+        <h${withData.length ? 2 : 1}>บันทึกผลเจาะเลือด</h${withData.length ? 2 : 1}>
+        <p class="hint top">กรอกเฉพาะค่าที่มีในใบผลตรวจ</p>
+        <form id="labForm" novalidate autocomplete="off">
+          <label class="field"><span>วันที่ตรวจ</span><input name="date" type="date" required></label>
+          <div class="lab-grid">${LABS.map(L => `<label class="ex-cell lab-cell">
+              <span class="ex-top"><b>${L.code}</b><small>${L.unit}</small></span>
+              <input name="${L.k}" class="ex-input num" type="text" inputmode="decimal" placeholder="–" aria-label="${L.th} (${L.code})">
+              <span class="lab-th">${L.th}</span></label>`).join('')}</div>
+          <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span><input name="note" type="text" maxlength="200" placeholder="เช่น โรงพยาบาล, ค่าอื่นๆ"></label>
+          <p class="form-error" role="alert"></p>
+          <div class="actions"><button class="btn primary big" type="submit">บันทึกผลเลือด</button></div>
+        </form>
+      </section>
+
+      ${all.length ? `<section class="card"><h2>ประวัติการตรวจ</h2><div class="list">${all.slice().reverse().map(r => `
+        <article class="item lab-visit">
+          <div class="item-body">
+            <div class="item-meta"><b>${fmtDay(r.ts.slice(0, 10), { month: 'long' })}</b></div>
+            <div class="lab-chips">${LABS.filter(L => r.values[L.k] != null).map(L => {
+              const st = labStatus(L, r.values[L.k]);
+              return `<span class="lab-chip ${st[0]}">${L.code} <b class="num">${labVal(r.values[L.k])}</b></span>`;
+            }).join('')}</div>
+            ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
+          </div>
+          <div class="item-act"><button class="btn danger sm" data-del="${r.id}">ลบ</button></div>
+        </article>`).join('')}</div></section>` : ''}`;
+
+    const drawChart = () => {
+      const box = $('#labChart', el); if (!box || !labChart) return;
+      const L = LABS.find(x => x.k === labChart), rs = has(L);
+      const vals = rs.map(r => r.values[L.k]);
+      box.innerHTML = Charts.line({
+        width: chartW(), fontPx: chartFont(), height: 230,
+        xLabels: rs.map(r => fmtDay(r.ts.slice(0, 10), { day: undefined, month: 'short', year: '2-digit' })),
+        series: [{ label: L.code, color: C_SYS, values: vals, flags: vals.map(v => L.rule(v) === 'bad') }],
+        refLines: [{ y: L.line, label: `${L.low ? 'ต่ำกว่า' : 'เกิน'} ${L.line}`, color: C_HIGH }],
+        ...niceAxis([...vals, L.line]),
+        ariaLabel: `กราฟ ${L.th}`,
+      });
+    };
+    drawChart();
+    $$('[data-lc]', el).forEach(b => b.addEventListener('click', () => {
+      labChart = b.dataset.lc;
+      $$('[data-lc]', el).forEach(x => x.classList.toggle('on', x === b));
+      drawChart();
+    }));
+
+    const f = $('#labForm', el);
+    f.date.value = today();
+    LABS.forEach(L => {
+      const i = f[L.k], cell = i.closest('.ex-cell');
+      i.addEventListener('focus', () => cell.classList.add('active'));
+      i.addEventListener('blur', () => cell.classList.remove('active'));
+      i.addEventListener('input', () => {
+        let v = i.value.replace(',', '.').replace(/[^\d.]/g, '');
+        const [a, ...b] = v.split('.');
+        v = a.slice(0, 4) + (b.length ? '.' + b.join('').slice(0, 2) : '');
+        if (v !== i.value) i.value = v;
+      });
+    });
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const err = $('.form-error', f);
+      const values = {};
+      for (const L of LABS) {
+        const raw = f[L.k].value.trim(); if (!raw) continue;
+        const v = Number(raw);
+        if (isNaN(v) || v < L.min || v > L.max) { err.textContent = `${L.code} ควรอยู่ระหว่าง ${L.min}–${L.max} ${L.unit}`; f[L.k].focus(); return; }
+        values[L.k] = v;
+      }
+      if (!Object.keys(values).length) { err.textContent = 'กรอกผลอย่างน้อย 1 ค่า'; return; }
+      if (!f.date.value) { err.textContent = 'กรุณาระบุวันที่ตรวจ'; return; }
+      err.textContent = '';
+      const ex = S.list('labs', f.date.value, f.date.value)[0];
+      if (ex) S.update('labs', ex.id, { values: { ...ex.values, ...values }, note: f.note.value.trim() || ex.note });
+      else S.add('labs', { ts: `${f.date.value}T00:00`, values, note: f.note.value.trim() });
+      const bad = LABS.filter(L => values[L.k] != null && L.rule(values[L.k]) === 'bad');
+      toast(bad.length ? `บันทึกแล้ว · ${bad.map(L => L.code).join(', ')} ผิดปกติ ควรปรึกษาแพทย์` : 'บันทึกผลเลือดแล้ว', bad.length ? 'warn' : 'ok');
+      render();
+    });
+
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-del]');
+      if (b && confirm('ลบผลตรวจครั้งนี้?')) { S.remove('labs', b.dataset.del); render(); }
     });
   }
 
@@ -664,6 +1119,17 @@
     }).join('')}</div>`;
   }
 
+  /** การ์ดการนอน + แคลอรี่ ของช่วงที่เลือก */
+  function lifeKpis(sleeps, kDays, title = 'การนอนและอาหาร') {
+    if (!sleeps.length && !kDays.length) return '';
+    const sa = sleepAvg(sleeps), short = sleeps.filter(r => r.mins < 360).length;
+    return `<section class="card"><h2>${title}</h2><div class="kpis">
+      ${sleeps.length ? `<div class="kpi"><span>นอนเฉลี่ย</span><b class="num">${(Math.round(sa / 6) / 10).toLocaleString('th-TH')}</b><small>ชม./คืน (${sleeps.length} คืน)</small>
+        ${lvBadge(sleepVerdict(sa))}${short ? `<small class="c-high">นอนน้อยกว่า 6 ชม. ${short} คืน</small>` : ''}</div>` : ''}
+      ${kDays.length ? `<div class="kpi"><span>แคลอรี่เฉลี่ย</span><b class="num">${kc(avg(kDays))}</b><small>แคล/วัน (${kDays.length} วันที่บันทึก)</small></div>` : ''}
+    </div></section>`;
+  }
+
   function viewWeek(el) {
     const end = addDays(today(), -7 * weekOffset), start = addDays(end, -6);
     const days = daysBetween(start, end);
@@ -678,6 +1144,8 @@
     }));
     const abnDays = days.filter(d => list.some(r => r.ts.startsWith(d) && isAbn(r)));
     const prevList = S.list('bp', addDays(start, -7), addDays(start, -1));
+    const sleeps = S.list('sleep', start, end);
+    const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
 
     el.innerHTML = `
       <section class="card">
@@ -688,6 +1156,7 @@
         </div>
         ${list.length ? overview(list, prevList, 'สัปดาห์ก่อน') : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
+      ${lifeKpis(sleeps, kDays)}
       ${list.length ? `
       <section class="card">
         <div class="card-head">
@@ -715,7 +1184,8 @@
                 return `<div class="dr-cell ${rs.some(isAbn) ? 'abn' : ''}"><span class="dr-p">${PERIODS[p].th}</span>${
                   rs.length ? rs.map(r => `<b class="num ${bpStatus(r.sys, r.dia)}">${r.sys}/${r.dia}</b>`).join('') : '<span class="dr-dash">–</span>'}</div>`;
               }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
-              ${ms.length ? `<div class="dr-food">อาหาร ${ms.length} มื้อ ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
+              ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food">นอน ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''}</div>`).join('')}
+              ${ms.length ? `<div class="dr-food">อาหาร ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${kc(dayKcal(ms, d))} แคล` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
             </div>`;
           }).join('')}</div>
       </section>` : ''}`;
@@ -773,6 +1243,10 @@
     const saltyDays = new Set(meals.filter(m => m.tags.includes('salty')).map(m => m.ts.slice(0, 10)));
     const bpOn = cond => bpStats(list.filter(r => cond(r.ts.slice(0, 10))));
     const sSalty = bpOn(d => saltyDays.has(d)), sOther = bpOn(d => !saltyDays.has(d));
+    const sleeps = S.list('sleep', start, end);
+    const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
+    const shortDays = new Set(sleeps.filter(r => r.mins < 360).map(r => r.ts.slice(0, 10)));
+    const sShort = bpOn(d => shortDays.has(d)), sRest = bpOn(d => sleeps.some(r => r.ts.startsWith(d)) && !shortDays.has(d));
 
     el.innerHTML = `
       <section class="card">
@@ -801,10 +1275,16 @@
           : gAny(mt) ? `<div class="kpi"><span>น้ำตาล</span><b class="num">${gAny(mt)}</b><small>ครั้งที่วัด</small></div>` : ''}
       </div></section>` : ''}
 
+      ${lifeKpis(sleeps, kDays)}
+      ${sShort.n && sRest.n ? `<section class="card"><div class="insight">
+        <b>ความดันเฉลี่ยวันที่นอนน้อยกว่า 6 ชม.</b> ${r0(sShort.sysAvg)}/${r0(sShort.diaAvg)}
+        เทียบกับวันที่นอนพอ ${r0(sRest.sysAvg)}/${r0(sRest.diaAvg)} mmHg
+        <small>ข้อมูลเพื่อสังเกตแนวโน้มเท่านั้น ไม่ใช่การวินิจฉัย</small></div></section>` : ''}
+
       <section class="card">
         <h2>รูปแบบการกิน</h2>
         ${meals.length ? `
-          <p class="lead">บันทึกไว้ <b>${meals.length}</b> มื้อ ใน ${new Set(meals.map(m => m.ts.slice(0, 10))).size} วัน</p>
+          <p class="lead">บันทึกไว้ <b>${meals.length}</b> มื้อ ใน ${new Set(meals.map(m => m.ts.slice(0, 10))).size} วัน${kDays.length ? ` · เฉลี่ย <b>${kc(avg(kDays))}</b> แคล/วัน` : ''}</p>
           <div class="bars">${tagStats.map(s => `
             <div class="bar-row">
               <span class="tag-chip ${s.k}">${TAGS[s.k]}</span>
@@ -828,7 +1308,7 @@
   /* =========================================================
      6. รายงานสำหรับหมอ (พิมพ์ / บันทึกเป็น PDF)
      ========================================================= */
-  const rep = { from: null, to: null, metrics: true, meals: false };
+  const rep = { from: null, to: null, metrics: true, labs: true, sleep: true, meals: false };
 
   function viewReport(el) {
     if (!rep.from) { rep.to = today(); rep.from = addDays(rep.to, -29); }
@@ -845,6 +1325,8 @@
         </div>
         <div class="checks">
           <label><input type="checkbox" id="rMetrics" ${rep.metrics ? 'checked' : ''}> รวมน้ำหนัก/น้ำตาล</label>
+          <label><input type="checkbox" id="rLabs" ${rep.labs ? 'checked' : ''}> รวมผลเจาะเลือด</label>
+          <label><input type="checkbox" id="rSleep" ${rep.sleep ? 'checked' : ''}> รวมการนอน</label>
           <label><input type="checkbox" id="rMeals" ${rep.meals ? 'checked' : ''}> รวมบันทึกการกิน</label>
         </div>
         <div class="actions">
@@ -860,6 +1342,8 @@
     $('#rTo', el).addEventListener('change', e => { rep.to = e.target.value || rep.to; rerender(); });
     $('#rMetrics', el).addEventListener('change', e => { rep.metrics = e.target.checked; rerender(); });
     $('#rMeals', el).addEventListener('change', e => { rep.meals = e.target.checked; rerender(); });
+    $('#rLabs', el).addEventListener('change', e => { rep.labs = e.target.checked; rerender(); });
+    $('#rSleep', el).addEventListener('change', e => { rep.sleep = e.target.checked; rerender(); });
     $$('[data-preset]', el).forEach(b => b.addEventListener('click', () => {
       rep.to = today(); rep.from = addDays(rep.to, -(Number(b.dataset.preset) - 1)); viewReport(el);
     }));
@@ -901,11 +1385,17 @@
     const dayAvg = (d, k) => { const rs = list.filter(r => r.ts.startsWith(d)); return rs.length ? avg(rs.map(r => r[k])) : null; };
     const metrics = rep.metrics ? S.list('metrics', from, to) : [];
     const meals = rep.meals ? S.list('meals', from, to) : [];
+    // ผลเลือด: ในช่วงที่เลือก ถ้าไม่มีให้ใช้ผลล่าสุดก่อนหน้า
+    let labs = rep.labs ? S.list('labs', from, to) : [];
+    const labsOld = rep.labs && !labs.length;
+    if (labsOld) labs = S.list('labs', null, to).slice(-1);
+    const sleeps = rep.sleep ? S.list('sleep', from, to) : [];
+    const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
 
     return `
       <header class="sheet-head">
         <div>
-          <h1>รายงานความดันโลหิต (วัดที่บ้าน)</h1>
+          <h1>รายงานสุขภาพ (วัดที่บ้าน)</h1>
           <p>ช่วงวันที่ <b>${fmtDay(from, { month: 'long', year: 'numeric' })} – ${fmtDay(to, { month: 'long', year: 'numeric' })}</b> (${days.length} วัน)</p>
         </div>
         <dl>
@@ -951,13 +1441,28 @@
             <td class="num">${m.kind === 'weight' ? `${r1(m.value)} กก.` : `${m.value} mg/dL`}</td>
             <td>${m.context ? GLU_CTX[m.context] : ''}</td></tr>`).join('')}</tbody>
         </table>` : ''}
+      ${labs.length ? `
+        <h2>ผลเจาะเลือด${labsOld ? ' <small>(ผลล่าสุดก่อนช่วงนี้)</small>' : ''}</h2>
+        <table class="report-table">
+          <thead><tr><th>รายการ</th><th>ค่าปกติ</th>${labs.map(r => `<th>${fmtDay(r.ts.slice(0, 10))}</th>`).join('')}</tr></thead>
+          <tbody>${LABS.filter(L => labs.some(r => r.values[L.k] != null)).map(L => `<tr><td>${L.th} <small>(${L.code}, ${L.unit})</small></td><td>${L.ref}</td>
+            ${labs.map(r => { const v = r.values[L.k]; if (v == null) return '<td>–</td>'; const st = labStatus(L, v);
+              return `<td class="num">${st[0] === 'ok' ? labVal(v) : `<b>${labVal(v)} ${st[1]}</b>`}</td>`; }).join('')}</tr>`).join('')}</tbody>
+        </table>` : ''}
+      ${sleeps.length ? (() => {
+        const sa = sleepAvg(sleeps), qc = k => sleeps.filter(r => r.quality === k).length;
+        return `<h2>การนอน</h2>
+        <p>เฉลี่ย <b>${fmtDur(Math.round(sa))}</b> ต่อคืน (${sleeps.length} คืน) · สั้นสุด ${fmtDur(Math.min(...sleeps.map(r => r.mins)))} ·
+          นอนน้อยกว่า 6 ชม. <b>${sleeps.filter(r => r.mins < 360).length}</b> คืน
+          ${qc('good') + qc('ok') + qc('poor') ? ` · ${Object.entries(SLEEP_Q).map(([k, v]) => `${v.th} ${qc(k)}`).join(' / ')}` : ''}</p>`;
+      })() : ''}
       ${meals.length ? `
         <h2>บันทึกการกิน</h2>
-        <p class="small">${Object.entries(TAGS).map(([k, v]) => `${v} ${meals.filter(m => m.tags.includes(k)).length} มื้อ`).join(' · ')} (จากทั้งหมด ${meals.length} มื้อ)</p>
+        <p class="small">${kDays.length ? `แคลอรี่เฉลี่ยประมาณ <b>${kc(avg(kDays))}</b> แคล/วัน · ` : ''}${Object.entries(TAGS).map(([k, v]) => `${v} ${meals.filter(m => m.tags.includes(k)).length} มื้อ`).join(' · ')} (จากทั้งหมด ${meals.length} มื้อ)</p>
         <table class="report-table">
-          <thead><tr><th>วันที่</th><th>มื้อ</th><th>รายการอาหาร</th><th>แท็ก</th></tr></thead>
+          <thead><tr><th>วันที่</th><th>มื้อ</th><th>รายการอาหาร</th><th>แคล</th><th>แท็ก</th></tr></thead>
           <tbody>${meals.map(m => `<tr><td>${fmtDay(m.ts.slice(0, 10), { weekday: 'short' })} ${timeOf(m.ts)}</td><td>${MEALS[m.meal]}</td>
-            <td>${esc(m.text)}</td><td>${m.tags.map(x => TAGS[x]).join(', ')}</td></tr>`).join('')}</tbody>
+            <td>${[itemsText(m), esc(m.text)].filter(Boolean).join(' · ')}</td><td class="num">${m.kcal != null ? kc(m.kcal) : '–'}</td><td>${m.tags.map(x => TAGS[x]).join(', ')}</td></tr>`).join('')}</tbody>
         </table>` : ''}
       <footer class="sheet-foot">ข้อมูลบันทึกด้วยตนเองจากเครื่องวัดความดันที่บ้าน · ใช้ประกอบการพิจารณาของแพทย์</footer>`;
   }

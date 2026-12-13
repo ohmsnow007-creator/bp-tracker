@@ -24,22 +24,23 @@ const Charts = (() => {
       L = Math.round(fp * 2.6), R = 16, T = Math.round(fp + 4), B = Math.round(fp * 2.2);
     const n = opts.xLabels.length;
     const refs = opts.refLines || [];
-    const [y0, y1] = niceRange([...opts.series.flatMap(s => s.values), ...refs.map(r => r.y)]);
+    const [y0, y1] = opts.yRange || niceRange([...opts.series.flatMap(s => s.values), ...refs.map(r => r.y)]);
     const x = i => (n <= 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (n - 1));
     const y = v => T + (H - T - B) * (1 - (v - y0) / (y1 - y0));
-    const step = y1 - y0 > 120 ? 20 : 10;
+    const step = opts.yStep || (y1 - y0 > 120 ? 20 : 10);
+    const fmt = v => (Math.round(v * 10) / 10).toString();
     const f = v => v.toFixed(1);
     let g = '';
 
-    for (let v = y0; v <= y1; v += step) {
+    for (let k = 0, v = y0; v <= y1 + 1e-9; k++, v = y0 + k * step) {
       g += `<line x1="${L}" x2="${W - R}" y1="${f(y(v))}" y2="${f(y(v))}" class="c-grid"/>` +
-           `<text x="${L - 7}" y="${f(y(v) + fp * 0.3)}" class="c-ylab">${v}</text>`;
+           `<text x="${L - 7}" y="${f(y(v) + fp * 0.3)}" class="c-ylab">${fmt(v)}</text>`;
     }
     const maxLen = Math.max(1, ...opts.xLabels.map(s => String(s).length));
     const fit = Math.max(1, Math.floor((W - L - R) / (maxLen * fp * 0.6 + fp)));
     const every = opts.labelEvery || Math.max(1, Math.ceil(n / fit));
     opts.xLabels.forEach((lab, i) => {
-      if (i === n - 1 || (i % every === 0 && n - 1 - i >= Math.max(1, every * 0.6))) g += `<text x="${f(x(i))}" y="${H - Math.round(fp * 0.6)}" class="c-xlab"${n > 1 && i === 0 ? ' text-anchor="start"' : n > 1 && i === n - 1 ? ' text-anchor="end"' : ''}>${lab}</text>`;
+      if (i === n - 1 || (i % every === 0 && n - 1 - i >= Math.max(1, every * 0.6))) g += `<text x="${f(x(i))}" y="${H - Math.round(fp * 0.6)}" class="c-xlab"${n > 1 && i === 0 ? ' style="text-anchor:start"' : n > 1 && i === n - 1 ? ' style="text-anchor:end"' : ''}>${lab}</text>`;
     });
     refs.forEach(r => {
       g += `<line x1="${L}" x2="${W - R}" y1="${f(y(r.y))}" y2="${f(y(r.y))}" stroke="${r.color}" class="c-ref"/>` +
@@ -57,7 +58,7 @@ const Charts = (() => {
         const bad = s.flags && s.flags[p[2]];
         g += `<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${bad ? r + 1.8 : r}" fill="${bad ? '#fff' : s.color}"` +
              ` stroke="${bad ? '#dc2626' : '#fff'}" stroke-width="${bad ? 2.6 : 1.4}">` +
-             `<title>${opts.xLabels[p[2]]} · ${s.label}: ${Math.round(s.values[p[2]])}</title></circle>`;
+             `<title>${opts.xLabels[p[2]]} · ${s.label}: ${opts.yStep ? fmt(s.values[p[2]]) : Math.round(s.values[p[2]])}</title></circle>`;
       });
     });
 
