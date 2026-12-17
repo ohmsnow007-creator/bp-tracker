@@ -560,6 +560,7 @@
   }
 
   /* ---------- ป๊อปอัปเตือนเมื่อค่าเกินเกณฑ์ ---------- */
+  const TEL = '<a href="tel:1669">1669</a>'; // เบอร์ในข้อความ แตะเพื่อโทรได้
   const CRISIS = { sys: 180, dia: 110 }; // ความดันสูงวิกฤต (ค่ามาตรฐานทั่วไป)
   /** ชวนวัดครั้งที่ 2 (พัก 1 นาที) → เก็บทั้งสองครั้ง และใช้ค่าเฉลี่ย */
   /* น้ำตาลต่ำ < 70 (ต้องรีบแก้) · สูงมาก ≥ 300 mg/dL */
@@ -570,14 +571,14 @@
       box.className = 'modal-back';
       box.innerHTML = `<div class="modal alert glu crisis" role="alertdialog" aria-modal="true" aria-labelledby="gaTitle">
           <div class="modal-icon">!</div>
-          <h2 id="gaTitle">${low ? 'น้ำตาลต่ำ' : 'น้ำตาลสูงมาก'}</h2>
+          <h2 id="gaTitle">${low ? 'น้ำตาลต่ำกว่าปกติ' : 'น้ำตาลสูงกว่าปกติมาก'}</h2>
           <div class="al-val num">${g} <small>mg/dL</small></div>
-          ${low ? `<p>ถ้ารู้ตัวดีและกลืนได้ ให้<b>ดื่มน้ำหวานหรือน้ำผลไม้ครึ่งแก้วทันที</b> แล้ววัดซ้ำใน 15 นาที</p>
-            <p class="al-danger">ถ้า<b>ซึม สับสน กลืนไม่ได้ หรือไม่รู้สึกตัว</b> ห้ามป้อนอาหารหรือน้ำ โทร 1669 ทันที</p>`
+          ${low ? `<p>ถ้ารู้ตัวดีและกลืนได้ ให้<b>ดื่มน้ำหวานหรือน้ำผลไม้ครึ่งแก้ว</b> แล้ววัดซ้ำใน 15 นาที</p>
+            <p class="al-danger">ถ้า<b>ซึม สับสน กลืนไม่ได้ หรือไม่รู้สึกตัว</b> ห้ามป้อนอาหารหรือน้ำ แนะนำให้โทร ${TEL}</p>`
           : `<p>วัดซ้ำอีกครั้ง และ<b>ติดต่อแพทย์หรือโรงพยาบาลวันนี้</b></p>
-            <p class="al-danger">ถ้า<b>หายใจหอบ อาเจียน ปวดท้อง ซึม หรือสับสน</b> โทร 1669 ทันที</p>`}
-          <div class="modal-actions"><a class="btn danger-solid big" href="tel:1669">โทร 1669</a>
-            <button type="button" class="btn ghost big" data-close="ok">รับทราบ</button></div>
+            <p class="al-danger">ถ้า<b>หายใจหอบ อาเจียน ปวดท้อง ซึม หรือสับสน</b> แนะนำให้โทร ${TEL}</p>`}
+          <div class="modal-actions">
+            <button type="button" class="btn primary big" data-close="ok">รับทราบ</button></div>
         </div>`;
       document.body.appendChild(box);
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
@@ -596,7 +597,7 @@
         ${crisis ? '' : `<div class="sr-pal ${fresh ? 'breathing' : ''}">${Mascot('heart')}</div>`}
         <h2 id="srTitle">วัดครั้งที่ 2 ไหม?</h2>
         <div class="sr-first"><span>ครั้งที่ 1 <small>บันทึกแล้ว</small></span><b class="num">${rec.sys}/${rec.dia}</b>${statusBadge(st)}</div>
-        ${crisis ? '<p class="al-danger">ความดันสูงมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที ไม่ต้องรอวัดซ้ำ</p><a class="btn danger-solid big" href="tel:1669">โทร 1669</a>' : ''}
+        ${crisis ? `<p class="al-danger">ความดันสูงกว่าปกติมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> ไม่ต้องรอวัดซ้ำ แนะนำให้โทร ${TEL}</p>` : ''}
         <p class="sr-why">ครั้งแรกมักสูงกว่าปกติ วัด 2 ครั้งแล้วเฉลี่ยจะแม่นกว่า</p>
         ${fresh && !crisis ? '<p class="sr-breath" aria-hidden="true"><span>หายใจเข้า</span><span>หายใจออก</span></p>' : ''}
         ${fresh ? '<p class="sr-timer"></p>' : ''}
@@ -656,14 +657,14 @@
     const { sys, dia } = rec, two = !!rec.r2;
     const crisis = anyCrisis(rec);
     const highs = S.list('bp', addDays(today(), -6), today()).filter(r => bpStatus(r.sys, r.dia) === 'high').length;
-    const title = crisis ? 'ความดันสูงมาก' : st === 'high' ? 'ความดันสูงกว่าเกณฑ์' : 'ความดันต่ำกว่าเกณฑ์';
+    const title = crisis ? 'ความดันสูงกว่าปกติมาก' : st === 'high' ? 'ความดันสูงกว่าเกณฑ์' : 'ความดันต่ำกว่าเกณฑ์';
     const body = crisis
       ? `<p>นั่งพัก 5 นาที แล้ววัดซ้ำ</p>
-         <p class="al-danger">ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที</p>`
+         <p class="al-danger">ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> แนะนำให้โทร ${TEL}</p>`
       : st === 'high'
         ? `<p>${two ? 'ทำใจสบายๆ แล้ววัดอีกครั้งตามเวลาปกติ' : 'นั่งพักนิ่งๆ แล้ววัดครั้งที่ 2'}</p>${highs >= 3 ? `<p class="al-note">สูงเกินเกณฑ์ ${highs} ครั้งใน 7 วัน ควรปรึกษาแพทย์</p>` : ''}`
         : `<p>ถ้าหน้ามืดหรือเวียนหัว ให้นั่งหรือนอนพัก แล้ววัดซ้ำ</p>
-          <p class="al-danger">ถ้า<b>ซึม สับสน ตัวเย็น เจ็บหน้าอก หรือหมดสติ</b> โทร 1669 ทันที</p>`;
+          <p class="al-danger">ถ้า<b>ซึม สับสน ตัวเย็น เจ็บหน้าอก หรือหมดสติ</b> แนะนำให้โทร ${TEL}</p>`;
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<div class="modal alert ${crisis ? 'crisis' : st}" role="alertdialog" aria-modal="true" aria-labelledby="alTitle">
@@ -673,7 +674,6 @@
         ${two ? `<p class="al-two">เฉลี่ยจากครั้งที่ 1 ${rec.r1.sys}/${rec.r1.dia} และครั้งที่ 2 ${rec.r2.sys}/${rec.r2.dia}</p>` : ''}
         ${body}
         <div class="modal-actions">
-          ${crisis ? '<a class="btn danger-solid big" href="tel:1669">โทร 1669</a>' : ''}
           ${two ? '' : '<button class="btn primary big" data-close="again">วัดครั้งที่ 2</button>'}
           <button class="btn ${two ? 'primary' : 'ghost'} big" data-close="ok">ตกลง</button>
         </div>

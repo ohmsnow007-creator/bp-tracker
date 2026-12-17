@@ -1323,3 +1323,8 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
 .ov-crisis { margin: 6px 0 0; font-weight: 700; color: var(--high); }
 .glu .al-val small { font-size: 1rem; font-weight: 600; }
 @media (max-width: 359px) { .second .lcd-top { font-size: .72em; gap: 2px; flex-wrap: wrap; } }
+
+/* v1.19.2: คำแนะนำในป๊อปอัปแบบนุ่มลง */
+.modal .al-danger { background: var(--high-soft); color: var(--ink); border: 0; text-align: left; }
+.modal .al-danger b { color: var(--high); }
+.modal .al-danger a { color: var(--primary); font-weight: 700; white-space: nowrap; text-underline-offset: 4px; padding: 8px 4px; }
