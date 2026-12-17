@@ -15,6 +15,7 @@
   const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   gate.hidden = false;
+  $('igPals').innerHTML = ['apple', 'heart', 'moon'].map(Mascot).join('');
   document.body.classList.add('gated');
   show(isIOS ? 'igIOS' : 'igOther');
   // เปิดจากเบราว์เซอร์ใน LINE / Facebook / Instagram (ติดตั้งไม่ได้) → บอกให้เปิดในเบราว์เซอร์ก่อน

@@ -213,7 +213,7 @@
 
   const periodChip = p => `<span class="pchip" style="--c:${PERIODS[p].color}">${PERIODS[p].th}</span>`;
   const statusBadge = st => `<span class="badge ${st}">${STATUS[st].mark} ${STATUS[st].th}</span>`;
-  const empty = msg => `<div class="empty">${msg}</div>`;
+  const empty = msg => `<div class="empty">${Mascot('plaster')}<span>${msg}</span></div>`;
 
   /* ---------------- router ---------------- */
   const main = $('#app');
@@ -227,12 +227,64 @@
     drawDemoBar();
     const welcome = needProfile();
     document.body.classList.toggle('onboard', welcome);
+    drawHero(welcome ? 'welcome' : view === 'health' ? (sub || healthTab) : view);
     if (welcome) { $('#reminderBar').hidden = true; viewWelcome(main); return; }
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === view));
     routes[view](main, sub);
     updateReminderBar();
   }
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  /* ---------- ตัวการ์ตูนประจำหน้า ---------- */
+  const HEROES = {
+    welcome: ['heart', 'ยินดีต้อนรับ', 'บอกหมอหัวใจหน่อยว่าคุณคือใคร', '#ffe3e8'],
+    bp: ['heart', '', 'นั่งพักนิ่งๆ 5 นาทีก่อนวัดนะ', '#ffe3e8'],
+    meals: ['apple', 'มื้อนี้กินอะไรดี', 'ลดเค็มลงหน่อย ดีต่อความดัน', '#e3f7d9'],
+    sleep: ['moon', 'เมื่อคืนหลับดีไหม', 'นอนให้ได้วันละ 7–8 ชั่วโมงนะ', '#e9e5ff'],
+    labs: ['drop', 'ผลเลือดเป็นอย่างไรบ้าง', 'จดไว้ที่นี่ หมอถามก็ตอบได้เลย', '#ffe3e8'],
+    summary: ['pill', 'มาดูผลกัน', 'ยิ่งวัดครบ ผลยิ่งแม่น', '#d9f1fb'],
+    report: ['board', 'พร้อมไปหาหมอแล้ว', 'ส่งออก PDF ให้หมอดูได้เลย', '#ffefd2'],
+    settings: ['plaster', 'ปรับให้ถนัดมือ', 'แก้ข้อมูลและขนาดตัวอักษรได้ที่นี่', '#ffeadb'],
+  };
+  function drawHero(key) {
+    const box = $('#hero'), [who, title, sub, bg] = HEROES[key] || HEROES.bp;
+    const t = title || `สวัสดี ${S.settings().name.split(/\s+/)[0]}`;
+    box.hidden = false;
+    if (box.dataset.k === key + t) return; // หน้าเดิม ไม่ต้องวาดซ้ำ
+    box.dataset.k = key + t;
+    box.style.setProperty('--hb', bg);
+    box.innerHTML = `<div class="hero-in">${Mascot(who)}<p class="hero-say"><b>${esc(t)}</b><span>${sub}</span></p></div>`;
+  }
+
+  /* ---------- สลับหน้า: เลื่อนเข้าตามทิศของเมนู (ใช้เฉพาะ transform/opacity ให้ลื่น) ---------- */
+  const ORDER = ['bp', 'meals', 'health', 'summary', 'report', 'settings'];
+  const SUBS = ['sleep', 'week', 'labs', 'month'];
+  const place = () => {
+    const [n, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
+    return { view: ORDER.includes(n) ? n : 'bp', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) };
+  };
+  let at = place();
+  function slideIn(from, to) {
+    if (from.pos === to.pos || !main.animate) return;
+    const same = from.view === to.view, dir = to.pos > from.pos ? 1 : -1;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const els = same ? [$('#hBody') || $('#sumBody') || main] : [main, $('#hero')];
+    const anims = els.map(el => el.animate(
+      [{ opacity: 0.01, transform: still ? 'none' : `translate3d(${dir * 36}px, 0, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: still ? 160 : 340, easing: 'cubic-bezier(.2, .75, .25, 1)' }));
+    // ให้เบราว์เซอร์วาดหน้าใหม่ให้เสร็จก่อน แล้วค่อยเริ่มเลื่อน จะได้ไม่สะดุดกลางทาง
+    anims.forEach(a => a.pause());
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; anims.forEach(a => a.play()); } };
+    let last = 0, calm = 0;
+    const wait = t => {
+      calm = last && t - last < 24 ? calm + 1 : 0; last = t;
+      if (calm >= 2) go(); else if (!gone) requestAnimationFrame(wait);
+    };
+    requestAnimationFrame(wait);
+    setTimeout(go, 300);
+    const icon = !same && !still && $('.app-nav a.active svg');
+    if (icon) icon.animate([{ transform: 'scale(.75)' }, { transform: 'scale(1.18)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
+  }
+  window.addEventListener('hashchange', () => { const from = at; render(); at = place(); window.scrollTo(0, 0); slideIn(from, at); });
   let lastWinW = window.innerWidth;
   window.addEventListener('resize', () => {
     clearTimeout(render._r);
@@ -425,6 +477,7 @@
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<form class="modal second" role="dialog" aria-modal="true" aria-labelledby="srTitle" novalidate autocomplete="off">
+        ${crisis ? '' : `<div class="sr-pal">${Mascot('heart')}</div>`}
         <h2 id="srTitle">วัดครั้งที่ 2 ไหม?</h2>
         <div class="sr-first"><span>ครั้งที่ 1 <small>บันทึกแล้ว</small></span><b class="num">${rec.sys}/${rec.dia}</b>${statusBadge(st)}</div>
         ${crisis ? '<p class="al-danger">ความดันสูงมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที ไม่ต้องรอวัดซ้ำ</p><a class="btn danger-solid big" href="tel:1669">โทร 1669</a>' : ''}
@@ -865,12 +918,12 @@
       $('#picked', el).innerHTML = D.items.length ? D.items.map((it, i) => `
         <div class="pk-item">
           <span class="pk-name">${esc(it.name)}<button type="button" class="pk-kcal" data-kc="${i}" aria-label="แก้แคลอรี่และโซเดียม ${esc(it.name)}">${ksTxt(it.kcal * it.qty, sumNa([it]))} ✎</button></span>
-          <span class="qty">
+          <span class="qty" role="group" aria-label="จำนวน">
             <button type="button" data-q="${i}" data-d="-0.5" aria-label="ลดจำนวน">−</button>
             <b class="num">${qtyTxt(it.qty)}</b>
             <button type="button" data-q="${i}" data-d="0.5" aria-label="เพิ่มจำนวน">+</button>
           </span>
-          <button type="button" class="pk-x" data-rm="${i}" aria-label="เอาออก">✕</button>
+          <button type="button" class="pk-x" data-rm="${i}" aria-label="ลบ ${esc(it.name)}">ลบ</button>
         </div>`).join('') + `<div class="pk-total"><span>รวมประมาณ</span> <span class="pt-v"><b class="num">${kc(total())}</b> แคล</span> <span class="pt-v">/ โซเดียม <b class="num">${naNum(sumNa(D.items))}</b> มก.</span>
         ${D.items.some(it => itemNa(it) == null) ? '<small class="pt-note">มีเมนูที่ไม่ทราบโซเดียม ยอดจริงอาจสูงกว่านี้</small>' : ''}</div>` : '';
     };
@@ -1338,7 +1391,7 @@
     bar.id = 'demoBar'; bar.className = 'demo-bar no-print';
     bar.innerHTML = '<span><b>กำลังดูตัวอย่าง</b> ข้อมูลสมมติ ไม่ใช่ของคุณ</span><button type="button" class="btn">ออก</button>';
     $('button', bar).addEventListener('click', () => { setDemo(false); render(); window.scrollTo(0, 0); });
-    main.before(bar);
+    $('#hero').before(bar);
   }
 
   function refLines(metric) {

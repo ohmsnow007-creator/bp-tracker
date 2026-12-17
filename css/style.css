@@ -1095,3 +1095,36 @@ body.onboard { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .lz-name { position: relative; font-size: 2.4rem; line-height: 1.2; white-space: nowrap; will-change: transform; }
 .lz-hint { position: relative; font-size: 1.05rem; font-weight: 500; will-change: opacity; }
 .brand.flying > * { visibility: hidden; }
+
+/* v1.13: ปุ่มจำนวนอาหาร */
+.pk-item { padding: 12px; border-radius: 14px; gap: 10px; }
+.qty { margin-left: 0; flex: 1 1 0; gap: 0; border: 2px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; min-width: calc(var(--tap) * 2 + 2.4rem); max-width: 260px; }
+.qty button { flex: 1 1 var(--tap); min-width: var(--tap); width: auto; border: 0; border-radius: 0; background: var(--primary-soft); color: var(--primary); font-size: 1.6rem; touch-action: manipulation; }
+.qty button:active { background: var(--primary); color: #fff; }
+.qty b { flex: 1 1 2em; min-width: 1.9em; font-size: 1.25rem; }
+.pk-x { margin-left: auto; width: auto; min-width: max(60px, var(--tap)); height: calc(var(--tap) + 4px); padding: 0 8px; border: 2px solid #f3c6c6; border-radius: 14px; background: #fff5f5; font-size: 1rem; }
+.pk-x:active { background: var(--high); color: #fff; }
+
+/* v1.13: ตัวการ์ตูน */
+.mascot { display: block; flex: none; overflow: visible; }
+.hero { max-width: 880px; margin: 0 auto; padding: 14px 16px 0; }
+.hero-in { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 20px; background: var(--hb, #dff0f5); }
+.hero .mascot { width: 84px; height: 81px; animation: ms-in .5s .08s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+.hero-say { position: relative; margin: 0; flex: 1; min-width: 0; padding: 9px 14px; border-radius: 14px; background: #fff; line-height: 1.35; }
+.hero-say::before { content: ""; position: absolute; left: -7px; top: calc(50% - 7px); border: 7px solid transparent; border-left: 0; border-right-color: #fff; }
+.hero-say b { display: block; font-size: 1.05rem; overflow-wrap: anywhere; }
+.hero-say span { font-size: .9rem; color: var(--ink-2); }
+.hero + .container { padding-top: 14px; }
+.ms-wave { animation: ms-wave .55s .6s ease-in-out 4 alternate; }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 16px; }
+.empty .mascot { width: 72px; height: 70px; }
+.sr-pal { display: grid; place-items: center; margin: -8px 0 4px; }
+.sr-pal .mascot { width: 76px; height: 74px; }
+.ig-pals { display: flex; justify-content: center; gap: 10px; margin: 4px 0 10px; }
+.ig-pals .mascot { width: 84px; height: 81px; }
+@keyframes ms-in { from { transform: translateY(14px) scale(.7); opacity: 0; } }
+@keyframes ms-wave { from { transform: rotate(0); } to { transform: rotate(-14deg); } }
+@media (prefers-reduced-motion: reduce) { .mascot, .ms-wave { animation: none !important; } }
+body.kb-open .hero { display: none; }
+@media print { .hero { display: none !important; } .empty .mascot { display: none; } }
+html[data-fs="xl"] .lcd-top { flex-direction: column; align-items: flex-start; gap: 0; }
