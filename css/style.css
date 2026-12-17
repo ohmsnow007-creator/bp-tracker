@@ -1128,3 +1128,17 @@ body.onboard { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 body.kb-open .hero { display: none; }
 @media print { .hero { display: none !important; } .empty .mascot { display: none; } }
 html[data-fs="xl"] .lcd-top { flex-direction: column; align-items: flex-start; gap: 0; }
+
+/* v1.14: เลือกช่วงเวลาพร้อมภาพประจำช่วง + ถามน้ำหนัก/น้ำตาล */
+.pk-art { padding: 0; gap: 14px; overflow: hidden; border-radius: 20px; min-height: 92px; align-items: stretch; border-color: color-mix(in srgb, var(--c) 35%, #fff); box-shadow: 0 3px 10px rgba(11, 31, 38, .07); }
+.pk-art.sug { border-width: 3px; background: color-mix(in srgb, var(--c) 9%, #fff); }
+.pk-art .scene { width: 112px; flex: none; display: block; align-self: stretch; height: auto; min-height: 92px; }
+.pk-art .pk-label { justify-content: center; font-size: 1.3rem; padding: 8px 0; min-width: 0; color: var(--c); }
+.pk-art .pk-label small { display: flex; flex-direction: column; font-size: .85rem; line-height: 1.4; color: var(--ink-2); }
+.pk-art .pk-st { font-weight: 700; color: var(--ink); }
+.pk-art { position: relative; }
+.pk-art .pk-tag { position: absolute; top: 10px; right: 10px; }
+.pk-art .pk-label, .pk-art .pk-label small { white-space: nowrap; }
+html[data-fs="xl"] .pk-art .scene { width: 88px; }
+html[data-fs="xl"] .pk-art { gap: 10px; }
+.modal.ask p { margin: 0; color: var(--ink-2); }

@@ -60,5 +60,30 @@ const Mascot = (() => {
       <g fill="#e09a5f"><circle cx="48" cy="30" r="2.300"/><circle cx="60" cy="30" r="2.300"/><circle cx="72" cy="30" r="2.300"/><circle cx="48" cy="92" r="2.300"/><circle cx="60" cy="92" r="2.300"/><circle cx="72" cy="92" r="2.300"/></g>
       ${face(60, 57)}`,
   };
-  return k => `<svg class="mascot" viewBox="0 0 120 116" aria-hidden="true" focusable="false">${ART[k]}</svg>`;
+  /* ฉากประจำช่วงเวลา: เช้า = พระอาทิตย์เพิ่งขึ้น, กลางวัน = แดดจ้าใส่แว่น, เย็น = พระจันทร์กับดาว */
+  const rays = (cx, cy, a, b, from, to, step) => {
+    let d = '';
+    for (let t = from; t <= to; t += step) {
+      const c = Math.cos(t * Math.PI / 180), s = Math.sin(t * Math.PI / 180);
+      d += `M${(cx + a * c).toFixed(1)} ${(cy + a * s).toFixed(1)}L${(cx + b * c).toFixed(1)} ${(cy + b * s).toFixed(1)}`;
+    }
+    return `<path d="${d}" stroke="#ff9f1c" stroke-width="5" stroke-linecap="round"/>`;
+  };
+  const cloud = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d="M6 20a8 8 0 0 1 1-16 11 11 0 0 1 20-1 9 9 0 0 1 4 17z" fill="#fff"/>`;
+  const star = (x, y, r) => `<path d="M${x} ${y - r}l${r * 0.3} ${r * 0.7} ${r * 0.7} ${r * 0.3}-${r * 0.7} ${r * 0.3}-${r * 0.3} ${r * 0.7}-${r * 0.3}-${r * 0.7}-${r * 0.7}-${r * 0.3} ${r * 0.7}-${r * 0.3}z" fill="#ffe27a"/>`;
+  const SCENE = {
+    morning: `<rect width="120" height="100" fill="#bfe8ff"/><rect y="46" width="120" height="54" fill="#ffe3c2"/>${cloud(6, 12, 0.9)}${cloud(86, 22, 0.8)}
+      ${rays(60, 66, 36, 46, 190, 350, 20)}<circle cx="60" cy="66" r="29" fill="#ffd23f" ${L}/>${face(60, 58, { gap: 11 })}
+      <path d="M-4 104V84q30-14 62-4t66-4v28z" fill="#6cc655" ${L}/><path d="M16 92l3-6 3 6M92 92l3-6 3 6" fill="none" stroke="#2f8a3a" stroke-width="2.500" stroke-linecap="round"/>`,
+    noon: `<rect width="120" height="100" fill="#58c4f5"/>${cloud(2, 70, 0.9)}${cloud(88, 8, 0.8)}
+      ${rays(60, 50, 36, 46, 0, 330, 30)}<circle cx="60" cy="50" r="30" fill="#ffc61a" ${L}/>
+      <path d="M37 42h46" ${L}/><path d="M39 42h19v5a9 9 0 0 1-19 0zM62 42h19v5a9 9 0 0 1-19 0z" fill="${INK}" ${L}/><path d="M44 45l4 5M67 45l4 5" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/>
+      <ellipse cx="39" cy="61" rx="4.500" ry="3" fill="#ff8f6b"/><ellipse cx="81" cy="61" rx="4.500" ry="3" fill="#ff8f6b"/><path d="M52 62q8 11 16 0z" fill="#b3263e" ${L}/>`,
+    evening: `<rect width="120" height="100" fill="#4b3f94"/><rect y="62" width="120" height="38" fill="#8a5fb8"/>${star(20, 22, 8)}${star(100, 20, 7)}${star(98, 56, 5)}${star(16, 56, 4)}
+      <path d="M72 14a35 35 0 1 0 18 52A30 30 0 0 1 72 14z" fill="#ffe27a" ${L}/><path d="M39 50q4 4 8 0M57 52q4 4 8 0" fill="none" ${L}/><ellipse cx="38" cy="58" rx="4" ry="2.600" fill="#ff9d8a"/><ellipse cx="66" cy="60" rx="4" ry="2.600" fill="#ff9d8a"/><path d="M48 60q4 5 8 0" fill="none" ${L}/>
+      <path d="M-4 104V88h14V78l9-7 9 7v10h56V76l11-8 11 8v12h18v16z" fill="#2d2763" ${L}/><path d="M16 82h6v6h-6zM92 80h6v6h-6z" fill="#ffe27a"/>`,
+  };
+  const draw = k => `<svg class="mascot" viewBox="0 0 120 116" aria-hidden="true" focusable="false">${ART[k]}</svg>`;
+  draw.scene = k => `<svg class="scene" viewBox="0 0 120 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${SCENE[k]}</svg>`;
+  return draw;
 })();

@@ -39,6 +39,7 @@
   const r1 = v => (v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('th-TH'));
   const num = v => (v === '' || v == null ? null : Number(v));
 
+  const PERIOD_HOURS = { morning: '04:00–10:59 น.', noon: '11:00–15:59 น.', evening: '16:00 น. เป็นต้นไป' }; // ตรงกับ suggestPeriod
   function suggestPeriod(ts) {
     const h = Number(ts.slice(11, 13));
     if (h >= 4 && h < 11) return 'morning';
@@ -107,6 +108,30 @@
     };
   }
 
+  /** ถามว่าจะกรอกน้ำหนัก/น้ำตาลด้วยไหม → true = ไม่กรอก บันทึกเลย, false = กลับไปกรอก */
+  function askExtras(miss) {
+    return new Promise(resolve => {
+      const what = miss.join('กับ'), box = document.createElement('div');
+      box.className = 'modal-back';
+      box.innerHTML = `<div class="modal ask" role="dialog" aria-modal="true" aria-labelledby="axTitle">
+          <div class="sr-pal">${Mascot('drop')}</div>
+          <h2 id="axTitle">กรอก${what}ด้วยไหม?</h2>
+          <p>ยังไม่ได้กรอก${what} ถ้าไม่ได้วัด ข้ามได้เลย</p>
+          <div class="modal-actions">
+            <button type="button" class="btn primary big" data-ax="back">กลับไปกรอก</button>
+            <button type="button" class="btn ghost big" data-ax="save">ไม่กรอก บันทึกเลย</button>
+          </div></div>`;
+      document.body.appendChild(box);
+      $('[data-ax=back]', box).focus({ preventScroll: true });
+      box.addEventListener('click', e => {
+        const b = e.target.closest('[data-ax]');
+        if (!b && e.target !== box) return;
+        box.remove();
+        resolve(!!b && b.dataset.ax === 'save');
+      });
+    });
+  }
+
   /** ป๊อปอัปให้เลือก 1 ข้อ → Promise<key | null> */
   function choose({ title, sub = '', options, suggested, sugTag = 'ตามเวลาตอนนี้' }) {
     return new Promise(resolve => {
@@ -116,8 +141,8 @@
           <h2 id="pkTitle">${title}</h2>
           ${sub ? `<p class="pk-sub">${sub}</p>` : ''}
           <div class="pk-list">${options.map(o => `
-            <button type="button" class="pk-opt ${o.k === suggested ? 'sug' : ''}" data-k="${o.k}" style="--c:${o.color || 'var(--primary)'}">
-              <span class="pk-dot" aria-hidden="true"></span>
+            <button type="button" class="pk-opt ${o.art ? 'pk-art' : ''} ${o.k === suggested ? 'sug' : ''}" data-k="${o.k}" style="--c:${o.color || 'var(--primary)'}">
+              ${o.art || '<span class="pk-dot" aria-hidden="true"></span>'}
               <span class="pk-label">${o.label}${o.hint ? `<small>${o.hint}</small>` : ''}</span>
               ${o.k === suggested ? `<span class="pk-tag">${sugTag}</span>` : ''}
             </button>`).join('')}
@@ -365,6 +390,8 @@
 
     const f = $('#bpForm', el);
     let picked = null; // ช่วงที่แตะจากปุ่มด้านบน
+    let chosen = null; // เลือกช่วงแล้ว แต่กลับไปกรอกน้ำหนัก/น้ำตาล → กดบันทึกอีกครั้งไม่ต้องเลือกซ้ำ
+    f.ts.addEventListener('change', () => { chosen = null; });
 
     if (rec) {
       const a = rec.r1 || rec;
@@ -399,7 +426,7 @@
       f.context.value = h >= 5 && h < 9 ? 'fasting' : 'random';
     }
     $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => {
-      picked = b.dataset.pick;
+      picked = b.dataset.pick; chosen = null;
       $$('[data-pick]', el).forEach(x => x.classList.toggle('picked', x === b));
       f.sys.focus();
     }));
@@ -432,13 +459,23 @@
         if (bad2) return err(`ครั้งที่ 2: ${bad2}`);
       }
       err('');
-      const period = await choose({
+      const period = chosen || await choose({
         title: 'วัดช่วงไหน?',
         sub: `<b class="num">${sys}/${dia}</b>${pulse ? ` · ชีพจร ${pulse}` : ''}`,
-        options: PERIOD_KEYS.map(p => ({ k: p, label: PERIODS[p].th, color: PERIODS[p].color, hint: todayStatusNow(p) })),
+        options: PERIOD_KEYS.map(p => ({ k: p, label: PERIODS[p].th, color: PERIODS[p].color, art: Mascot.scene(p), hint: `<span>${PERIOD_HOURS[p]}</span><span class="pk-st">${todayStatusNow(p).replace('เวลา', 'นัดวัด')}</span>` })),
         suggested: rec ? rec.period : picked || suggestPeriod(f.ts.value),
+        sugTag: rec ? 'ช่วงเดิม' : picked ? 'ที่แตะไว้' : 'ตามเวลา',
       });
       if (!period) return;
+      // ยังไม่ได้กรอกน้ำหนัก/น้ำตาล → ถามครั้งเดียวก่อนบันทึก (ค่าสูงอันตราย ไม่ถาม ให้เห็นคำเตือนทันที)
+      const miss = rec || chosen || isCrisis({ sys, dia }) ? [] : [w == null && 'น้ำหนัก', g == null && 'น้ำตาล'].filter(Boolean);
+      if (miss.length && !(await askExtras(miss))) {
+        chosen = period;
+        const to = w == null ? f.weight : f.glucose;
+        to.focus({ preventScroll: true });
+        $('.extra', f).scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
       const data = { ts: f.ts.value, period, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
       if (bpEditing) { S.update('bp', bpEditing, data); bpEditing = null; toast('แก้ไขเรียบร้อย', 'ok'); }
       else {
@@ -1932,14 +1969,16 @@
   const avatar = photo => (photo ? `<img src="${esc(photo)}" alt="รูปโปรไฟล์">`
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg>');
 
-  /** ตัดรูปเป็นสี่เหลี่ยมจัตุรัสตรงกลาง ย่อเหลือ 320px → data URL */
-  function squarePhoto(file) {
+  /** ตัดรูปเป็นสี่เหลี่ยมจัตุรัสตรงกลาง ย่อเหลือ 320px → data URL · flip = กลับซ้ายขวา */
+  function squarePhoto(src, flip = false) {
     return new Promise((res, rej) => {
-      const url = URL.createObjectURL(file), img = new Image();
+      const url = typeof src === 'string' ? src : URL.createObjectURL(src), img = new Image();
       img.onload = () => {
         const n = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
         c.width = c.height = 320;
-        c.getContext('2d').drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, 320, 320);
+        const g = c.getContext('2d');
+        if (flip) { g.translate(320, 0); g.scale(-1, 1); }
+        g.drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, 320, 320);
         URL.revokeObjectURL(url);
         res(c.toDataURL('image/jpeg', 0.82));
       };
@@ -1948,13 +1987,20 @@
     });
   }
 
+  /** กล้องหน้า: ไฟล์ที่ได้กลับข้างกับภาพที่เห็นตอนถ่าย → ต้องกลับให้ตรง (ถ้าข้อมูลรูปบอกว่าเป็นกล้องหลัง ไม่ต้องกลับ) */
+  async function fromFrontCam(file) {
+    try { return !/back [\w .-]*camera/i.test(new TextDecoder('latin1').decode(await file.slice(0, 65536).arrayBuffer())); }
+    catch { return true; }
+  }
+
   const profileForm = btn => {
     const st = S.settings(), w = lastWeight();
     return `<form id="pfForm" novalidate>
       <div class="pf-photo"><div class="avatar big" id="pfAvatar">${avatar(st.photo)}</div>
         <div class="pf-btns">
-          <label class="btn ghost">ถ่ายรูป<input type="file" accept="image/*" capture="user" data-photo></label>
+          <label class="btn ghost">ถ่ายรูป<input type="file" accept="image/*" capture="user" data-photo="cam"></label>
           <label class="btn ghost">เลือกรูป<input type="file" accept="image/*" data-photo></label>
+          <button type="button" class="btn ghost" id="pfFlip" ${st.photo ? '' : 'hidden'}>สลับซ้ายขวา</button>
           <button type="button" class="btn ghost" id="pfDel" ${st.photo ? '' : 'hidden'}>ลบรูป</button>
         </div></div>
       <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
@@ -1970,12 +2016,13 @@
   function bindProfile(el, done) {
     const f = $('#pfForm', el), err = $('#pfErr', el);
     let photo = S.settings().photo;
-    const show = () => { $('#pfAvatar', el).innerHTML = avatar(photo); $('#pfDel', el).hidden = !photo; };
+    const show = () => { $('#pfAvatar', el).innerHTML = avatar(photo); $('#pfDel', el).hidden = $('#pfFlip', el).hidden = !photo; };
     $$('[data-photo]', el).forEach(i => i.addEventListener('change', async () => {
       const file = i.files[0]; i.value = '';
       if (!file) return;
-      try { photo = await squarePhoto(file); show(); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
+      try { photo = await squarePhoto(file, i.dataset.photo === 'cam' && await fromFrontCam(file)); show(); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
     }));
+    $('#pfFlip', el).addEventListener('click', async () => { photo = await squarePhoto(photo, true); show(); });
     $('#pfDel', el).addEventListener('click', () => { photo = ''; show(); });
     f.addEventListener('submit', e => {
       e.preventDefault();
