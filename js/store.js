@@ -31,7 +31,7 @@
        name: "",                   // ชื่อผู้ป่วย (ใช้ในรายงาน)
        age: 62,                    // อายุตามที่กรอก · น้ำหนักเก็บใน metrics
        photo: "data:image/jpeg…",   // รูปโปรไฟล์ 320px (ไม่บังคับ)
-       thresholds: { sysHigh:140, diaHigh:90, sysLow:90, diaLow:60 },
+       thresholds: { sysHigh:135, diaHigh:85, sysLow:90, diaLow:60 },
        reminders: { enabled:false, morning:"07:00", noon:"12:00", evening:"19:00" }
      }
    }
@@ -45,7 +45,7 @@ const Store = (() => {
 
   const DEFAULT_SETTINGS = {
     name: '', age: null, photo: '',
-    thresholds: { sysHigh: 140, diaHigh: 90, sysLow: 90, diaLow: 60 },
+    thresholds: { sysHigh: 135, diaHigh: 85, sysLow: 90, diaLow: 60 }, // เกณฑ์ความดันที่วัดที่บ้าน (เท่ากับ 140/90 ที่โรงพยาบาล)
     reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
   };
 

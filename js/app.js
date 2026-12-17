@@ -2027,7 +2027,7 @@
           <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
           ${st.age ? `<div><dt>อายุ</dt><dd>${st.age} ปี</dd></div>` : ''}
           <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
-          <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg (ผู้ใหญ่)</dd></div>
+          <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg (วัดที่บ้าน ผู้ใหญ่)</dd></div>
         </dl>
       </header>
       ${!list.length ? empty('ไม่มีข้อมูลความดันในช่วงวันที่เลือก') : `
@@ -2339,7 +2339,7 @@
 
       <section class="card">
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
-        <p class="hint top">ตามมาตรฐานทางการแพทย์ สำหรับผู้ใหญ่อายุ 18 ปีขึ้นไป<br>แพทย์อาจตั้งเป้าหมายต่างไปตามโรคของแต่ละคน</p>
+        <p class="hint top">เกณฑ์มาตรฐานสำหรับ<b>วัดที่บ้าน</b> ผู้ใหญ่อายุ 18 ปีขึ้นไป<br>135/85 ที่บ้าน เทียบเท่า 140/90 ที่โรงพยาบาล<br>แพทย์อาจตั้งเป้าหมายต่างไปตามโรคของแต่ละคน</p>
         <ul class="bp-ref">
           <li class="low">${Mascot('heartLow')}<b>ต่ำ</b><span class="num">ต่ำกว่า ${t.sysLow}/${t.diaLow}</span></li>
           <li class="normal">${Mascot('heart')}<b>ปกติ</b><span class="num">${t.sysLow}–${t.sysHigh - 1} / ${t.diaLow}–${t.diaHigh - 1}</span></li>
