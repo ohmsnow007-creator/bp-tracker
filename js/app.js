@@ -1970,9 +1970,9 @@
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg>');
 
   /** ตัดรูปเป็นสี่เหลี่ยมจัตุรัสตรงกลาง ย่อเหลือ 320px → data URL · flip = กลับซ้ายขวา */
-  function squarePhoto(src, flip = false) {
+  function squarePhoto(file, flip = false) {
     return new Promise((res, rej) => {
-      const url = typeof src === 'string' ? src : URL.createObjectURL(src), img = new Image();
+      const url = URL.createObjectURL(file), img = new Image();
       img.onload = () => {
         const n = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
         c.width = c.height = 320;
@@ -1987,10 +1987,16 @@
     });
   }
 
-  /** กล้องหน้า: ไฟล์ที่ได้กลับข้างกับภาพที่เห็นตอนถ่าย → ต้องกลับให้ตรง (ถ้าข้อมูลรูปบอกว่าเป็นกล้องหลัง ไม่ต้องกลับ) */
-  async function fromFrontCam(file) {
-    try { return !/back [\w .-]*camera/i.test(new TextDecoder('latin1').decode(await file.slice(0, 65536).arrayBuffer())); }
-    catch { return true; }
+  /** รูปเพิ่งถ่ายจากกล้องหน้าไหม → ต้องกลับซ้ายขวาให้ตรงกับที่เห็นตอนถ่าย
+      ปุ่ม "ถ่ายรูป": กลับเสมอ ยกเว้นข้อมูลรูปบอกว่าเป็นกล้องหลัง
+      ปุ่ม "เลือกรูป" (iPhone มีเมนูถ่ายรูปในนั้นด้วย): กลับเฉพาะรูปกล้องหน้าที่เพิ่งถ่ายไม่เกิน 3 นาที */
+  async function needFlip(file, cam) {
+    let head = '';
+    try { head = new TextDecoder('latin1').decode(await file.slice(0, 131072).arrayBuffer()); } catch { /* ignore */ }
+    if (cam) return !/back [\w .-]*camera/i.test(head);
+    if (!/front [\w .-]*camera/i.test(head)) return false;
+    return [...head.matchAll(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/g)]
+      .some(m => Math.abs(Date.now() - new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) < 180000);
   }
 
   const profileForm = btn => {
@@ -2000,7 +2006,6 @@
         <div class="pf-btns">
           <label class="btn ghost">ถ่ายรูป<input type="file" accept="image/*" capture="user" data-photo="cam"></label>
           <label class="btn ghost">เลือกรูป<input type="file" accept="image/*" data-photo></label>
-          <button type="button" class="btn ghost" id="pfFlip" ${st.photo ? '' : 'hidden'}>สลับซ้ายขวา</button>
           <button type="button" class="btn ghost" id="pfDel" ${st.photo ? '' : 'hidden'}>ลบรูป</button>
         </div></div>
       <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
@@ -2016,13 +2021,12 @@
   function bindProfile(el, done) {
     const f = $('#pfForm', el), err = $('#pfErr', el);
     let photo = S.settings().photo;
-    const show = () => { $('#pfAvatar', el).innerHTML = avatar(photo); $('#pfDel', el).hidden = $('#pfFlip', el).hidden = !photo; };
+    const show = () => { $('#pfAvatar', el).innerHTML = avatar(photo); $('#pfDel', el).hidden = !photo; };
     $$('[data-photo]', el).forEach(i => i.addEventListener('change', async () => {
       const file = i.files[0]; i.value = '';
       if (!file) return;
-      try { photo = await squarePhoto(file, i.dataset.photo === 'cam' && await fromFrontCam(file)); show(); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
+      try { photo = await squarePhoto(file, await needFlip(file, i.dataset.photo === 'cam')); show(); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
     }));
-    $('#pfFlip', el).addEventListener('click', async () => { photo = await squarePhoto(photo, true); show(); });
     $('#pfDel', el).addEventListener('click', () => { photo = ''; show(); });
     f.addEventListener('submit', e => {
       e.preventDefault();
