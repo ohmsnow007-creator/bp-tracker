@@ -378,16 +378,16 @@
       <section class="card">
         <div class="card-head">
           <h1>${rec ? 'แก้ไขค่าความดัน' : 'บันทึกความดันโลหิต'}</h1>
-          <div class="today-chips" aria-label="สถานะการวัดวันนี้">
+        </div>
+        ${rec ? '' : `<div class="day-cards" role="group" aria-label="สถานะการวัดวันนี้ แตะเพื่อเลือกช่วง">
             ${PERIOD_KEYS.map(p => {
               const st = todayStatus[p];
-              const icon = { done: '✓', late: '!', wait: '○' }[st];
-              const tip = { done: 'วัดแล้ว', late: 'ยังไม่ได้วัด', wait: `เวลา ${S.settings().reminders[p]} น.` }[st];
-              return `<button type="button" class="tchip ${st}" data-pick="${p}" title="${tip}">${icon} ${PERIODS[p].th}</button>`;
+              const txt = { done: '✓ วัดแล้ว', late: 'ยังไม่วัด', wait: `${S.settings().reminders[p]} น.` }[st];
+              return `<button type="button" class="dcard ${st}" data-pick="${p}" aria-pressed="false" style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<b>${PERIODS[p].th}</b><small>${txt}</small></button>`;
             }).join('')}
           </div>
-        </div>
-        ${!rec && lateList.length ? `<p class="late-note" role="status">ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(', ')} · แตะเพื่อวัดเลย</p>` : ''}
+          ${lateList.length ? `<button type="button" class="day-note late" id="lateGo">${Mascot('clock')}<span><b>ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(' ').replace(/ (\S+)$/, ' และ$1')}</b><small>แตะตรงนี้เพื่อวัดช่วง${PERIODS[lateList[lateList.length - 1]].th}เลย</small></span></button>`
+            : PERIOD_KEYS.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}`}
         <form id="bpForm" novalidate autocomplete="off">
           ${rec && rec.r2 ? '<p class="lcd-round">ครั้งที่ 1</p>' : ''}
           <div class="lcd" role="group" aria-label="ค่าจากเครื่องวัด">
@@ -471,9 +471,12 @@
     }
     $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => {
       picked = b.dataset.pick; chosen = null;
-      $$('[data-pick]', el).forEach(x => x.classList.toggle('picked', x === b));
+      $$('[data-pick]', el).forEach(x => { x.classList.toggle('picked', x === b); x.setAttribute('aria-pressed', x === b); });
       f.sys.focus();
     }));
+
+    const lateGo = $('#lateGo', el);
+    if (lateGo) lateGo.addEventListener('click', () => $(`[data-pick=${lateList[lateList.length - 1]}]`, el).click());
 
     f.addEventListener('submit', async e => {
       e.preventDefault();

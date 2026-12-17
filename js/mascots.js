@@ -33,6 +33,11 @@ const Mascot = (() => {
     moonGood: moonFace('#ffd84d', '#f2b927', face(60, 70, { eyes: 'shut' }), '<path class="ms-z" d="M8 34h10L8 46h10M20 14h7l-7 9h7" fill="none" stroke="#6d5bd0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
     moonOk: moonFace('#ffe38a', '#eac75a', face(60, 71, { eyes: 'half', mouth: 'flat' })),
     moonPoor: moonFace('#e9dcae', '#cfbd85', face(60, 69, { eyes: 'tired', mouth: 'sad' })),
+    // นาฬิกาปลุก เตือนให้วัด
+    clock: `${feet(46, 74, 101)}<path d="M23 66q-10 2-13 12" fill="none" ${L}/>${wave('M97 66q11-2 14-14', 97, 66)}
+      <path d="M60 22v-8M52 13h16" ${L}/><g class="ms-ring" style="transform-origin:60px 60px"><path d="M22 40a17 17 0 0 1 24-20zM98 40a17 17 0 0 0-24-20z" fill="#ff8fa3" ${L}/></g>
+      <circle cx="60" cy="64" r="39" fill="#19b5c4" ${L}/><circle cx="60" cy="64" r="30" fill="#fff" ${L}/><path d="M60 37v4M33 64h3M84 64h3M60 88v3" ${L}/>${face(60, 59, { mouth: 'open', gap: 11 })}
+      <path d="M9 24l-5-5M14 15l-3-6M111 24l5-5M106 15l3-6" stroke="#ffb020" stroke-width="3.500" stroke-linecap="round"/>`,
     // หมอหัวใจดีใจ ชูแขนสองข้าง มีดาวรอบตัว
     yay: `${feet(50, 70, 104)}<path d="M19 60Q5 52 6 34M101 60q14-8 13-26" fill="none" ${L}/>${heartBody(face(60, 57, { mouth: 'open', eyes: 'happy', cheek: '#ffc2cc' }))}
       ${stars([[14, 16, 9], [106, 15, 9], [4, 84, 6], [116, 82, 6]])}`,
