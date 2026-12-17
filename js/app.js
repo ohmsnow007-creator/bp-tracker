@@ -2123,16 +2123,26 @@
 
   /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ----------
      ขยับเฉพาะ transform/opacity เพื่อให้ลื่นบนมือถือ: วงสีฟ้าขยายจากโลโก้ ส่วนโลโก้และชื่อลอยจากแถบบนมากลางจอ */
-  function openLogo() {
-    if ($('.logo-zoom')) return;
+  const themeMeta = $('meta[name=theme-color]'), themeColor = themeMeta.content;
+  /** โลโก้เต็มจออยู่ → แถบสถานะด้านบนเป็นสีฟ้าเดียวกัน */
+  function logoFull(z, on) {
+    z.classList.toggle('full', on);
+    document.documentElement.classList.toggle('logo-full', on);
+    themeMeta.content = on ? '#0279b8' : themeColor;
+  }
+  /** boot = เพิ่งเปิดแอป: เริ่มที่โลโก้เต็มจอ ค้างไว้ครู่หนึ่ง แล้วค่อยๆ ซูมออกเข้าหน้าใช้งาน (แตะ = ข้าม) */
+  function openLogo(boot = false) {
+    if (!boot && $('.logo-zoom')) return;
     const brand = $('#brandBtn'), bLogo = $('svg', brand), bName = $('span', brand);
-    const z = document.createElement('button');
+    const z = boot ? $('#splash') : document.createElement('button');
+    if (!boot) {
     z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
     z.innerHTML = `<i class="lz-bg"></i><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ</small>`;
     document.body.append(z);
+    }
     const bg = $('.lz-bg', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const ms = still ? 220 : 760, easing = 'cubic-bezier(.45, 0, .1, 1)';
+    const ms = boot ? (still ? 400 : 1700) : still ? 220 : 760, easing = boot ? 'cubic-bezier(.6, 0, .3, 1)' : 'cubic-bezier(.45, 0, .1, 1)';
 
     // ท่า "ย่อ" ของแต่ละชิ้น = ทับตำแหน่งเดิมในแถบบนพอดี
     const onto = (el, src) => {
@@ -2146,9 +2156,9 @@
       [bg, { transform: 'scale(0)' }, { transform: `scale(${R / (bg.offsetWidth / 2)})` }],
       [logo, { transform: onto(logo, bLogo) }, { transform: 'translate(0px, 0px) scale(1)' }],
       [name, { transform: onto(name, bName) }, { transform: 'translate(0px, 0px) scale(1)' }],
-      [hint, { opacity: 0 }, { opacity: 1 }],
+      ...(hint ? [[hint, { opacity: 0 }, { opacity: 1 }]] : []),
     ];
-    if (still) z.classList.add('full');
+    if (still) logoFull(z, true);
     let anims = [];
     const play = (steps, done) => {
       anims = steps.map(([el, from, to]) => el.animate([from, to], el === hint
@@ -2162,7 +2172,25 @@
 
     let closing = false;
     brand.classList.add('flying'); // ซ่อนตัวจริงระหว่างที่ตัวลอยแทนที่
-    play(parts, () => { if (!closing) z.classList.add('full'); });
+    if (boot) {
+      logoFull(z, true);
+      const go = () => {
+        if (closing) return;
+        closing = true;
+        logoFull(z, still);
+        play(parts.map(([el, from, to]) => [el, to, from]), () => { document.documentElement.classList.remove('boot', 'logo-full'); brand.classList.remove('flying'); z.remove(); });
+      };
+      z.addEventListener('click', go);
+      // รอให้หน้าใช้งานด้านหลังวาดเสร็จก่อน แล้วค่อยซูม จะได้ไม่กระตุก
+      setTimeout(() => {
+        let last = 0, calm = 0;
+        const wait = t => { calm = last && t - last < 24 ? calm + 1 : 0; last = t; if (calm >= 3) go(); else if (!closing) requestAnimationFrame(wait); };
+        requestAnimationFrame(wait);
+        setTimeout(go, 800);
+      }, 1000);
+      return;
+    }
+    play(parts, () => { if (!closing) logoFull(z, true); });
     z.focus({ preventScroll: true });
     const close = () => {
       if (closing) return;
@@ -2172,15 +2200,15 @@
         const cs = getComputedStyle(el), k = Object.keys(from)[0];
         return [el, { [k]: cs[k] }, from];
       });
-      if (!still) z.classList.remove('full');
+      if (!still) logoFull(z, false);
       const old = anims;
-      play(now, () => { brand.classList.remove('flying'); z.remove(); brand.focus({ preventScroll: true }); });
+      play(now, () => { brand.classList.remove('flying'); logoFull(z, false); z.remove(); brand.focus({ preventScroll: true }); });
       old.forEach(a => a.cancel());
     };
     z.addEventListener('click', close);
     z.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   }
-  $('#brandBtn').addEventListener('click', openLogo);
+  $('#brandBtn').addEventListener('click', () => openLogo());
 
   function viewSettings(el) {
     const st = S.settings(), t = st.thresholds, rm = st.reminders;
@@ -2367,6 +2395,8 @@
   /* ---------------- start ---------------- */
   if (demoLink) { if (!/^#\/(summary|report)/.test(location.hash)) history.replaceState(null, '', '#/report'); setDemo(true); }
   render();
+  if (document.documentElement.classList.contains('boot')) { window.bootStarted = true; openLogo(true); }
+  else $('#splash').remove();
   checkReminders();
   setInterval(checkReminders, 30000);
 })();

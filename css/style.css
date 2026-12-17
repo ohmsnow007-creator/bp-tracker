@@ -1184,3 +1184,8 @@ html[data-fs="xl"] .sl-cell input { font-size: 1.15rem; }
 /* v1.15.1: จอแคบ / ตัวอักษรใหญ่มาก ไม่ให้หน่วยล้นช่อง */
 @media (max-width: 359px) { .lcd-top { flex-direction: column; align-items: flex-start; gap: 0; } }
 .ex-top { flex-wrap: wrap; }
+
+/* v1.16: หน้าโลโก้ตอนเปิดแอป */
+#splash { display: none; }
+html.boot #splash { display: flex; }
+html.logo-full .app-header { background: #0279b8; }
