@@ -36,6 +36,13 @@ const Mascot = (() => {
     // หมอหัวใจ กังวล / อ่อนแรง (ผลสูง / ต่ำ)
     heartHigh: `${feet(50, 70, 104)}${heartBody(face(60, 56, { mouth: 'sad' }))}<path d="M100 22q8 10 0 15-8-5 0-15z" fill="#58c4f5" ${L}/>`,
     heartLow: `${feet(50, 70, 104)}${heartBody(face(60, 56, { eyes: 'half', mouth: 'flat' }))}`,
+    // ป้ายเตือนตกใจ มีไซเรนบนหัว (สูงอันตราย)
+    danger: `${feet(46, 74, 105)}<g class="ms-ring" style="transform-origin:60px 70px"><path d="M27 76Q13 70 10 54M93 76q14-6 17-22" fill="none" ${L}/>
+      <path d="M53 31q7-11 14 0l36 64q5 10-6 10H23q-11 0-6-10z" fill="#ffd23f" ${L}/>
+      <ellipse cx="48" cy="70" rx="7" ry="8.500" fill="#fff" ${L}/><ellipse cx="72" cy="70" rx="7" ry="8.500" fill="#fff" ${L}/><circle cx="48" cy="71" r="2.800" fill="${INK}"/><circle cx="72" cy="71" r="2.800" fill="${INK}"/>
+      <path d="M41 57l9-4M79 57l-9-4" ${L}/><ellipse cx="60" cy="92" rx="7" ry="8" fill="#b3263e" ${L}/>
+      <path d="M48 29V19a12 12 0 0 1 24 0v10z" fill="#ff5a5f" ${L}/><path d="M43 30h34" stroke="${INK}" stroke-width="6" stroke-linecap="round"/></g>
+      <path d="M33 14l-9-5M31 26l-10 1M87 14l9-5M89 26l10 1" stroke="#ff9f1c" stroke-width="4" stroke-linecap="round"/>`,
     // ตาชั่ง
     scale: `${feet(46, 74, 100)}<path d="M22 72q-10 2-12 11" fill="none" ${L}/>${wave('M98 72q11-2 13-14', 98, 72)}
       <rect x="20" y="22" width="80" height="80" rx="20" fill="#8fd3a8" ${L}/><path d="M36 50a24 20 0 0 1 48 0z" fill="#fff" ${L}/><path d="M60 49l7-11" stroke="#f0506a" stroke-width="4" stroke-linecap="round"/>

@@ -895,8 +895,39 @@
     });
   }
 
-  const qtyTxt = q => (q === 0.5 ? '½' : String(q).replace('.5', '½'));
-  const itemsText = m => (m.items || []).map(it => `${esc(it.name)}${it.qty !== 1 ? ` ×${qtyTxt(it.qty)}` : ''}`).join(', ');
+  /* จำนวนอ่านแบบคนพูด: ครึ่งจาน · 1 จาน · 1 จานครึ่ง · 2 จาน (หน่วยดูจากชื่อเมนู เช่น "ส้ม (1 ผล)" → ผล) */
+  const PORTION = /\s*\((?:(\d+)\s*|(ครึ่ง))([^)\d\s][^)\d]*)\)/;
+  const portion = name => {
+    const m = PORTION.exec(name);
+    if (m && !/^(อย่าง|คน|ถาด)/.test(m[3])) return { base: m[2] ? 0.5 : Number(m[1]), unit: m[3].trim(), name: name.replace(m[0], '').trim() };
+    const f = FOODS.find(x => x[0] === name), cat = f && f[2];
+    const unit = cat === 'drink' ? 'แก้ว'
+      : (UNITS.find(([re]) => re.test(name)) || [])[1] || (['rice', 'noodle', 'dish', 'west', 'jpkr', 'asia'].includes(cat) ? 'จาน' : 'ที่');
+    return { base: 1, unit, name };
+  };
+  const UNITS = [
+    [/^ข้าวต้มมัด/, 'มัด'], [/^ไอศกรีมโคน/, 'โคน'], [/^บะจ่าง/, 'ลูก'],
+    [/^(บัวลอย|กล้วยบวชชี|เต้าฮวย|บิงซู|พุดดิ้ง|เยลลี่|ซีเรียล|กราโนล่า|ข้าวโพดหวานถ้วย)/, 'ถ้วย'],
+    [/เบอร์เกอร์|บิ๊กแมค|แซนด์วิช|ฮอทดอก|เคบับ|วาฟเฟิล|ครัวซองต์|บราวนี่|ทาร์ต|เอแคลร์|มัฟฟิน|เปี๊ยะ$|เค้ก/, 'ชิ้น'],
+    [/^(ข้าวต้ม|โจ๊ก|ก๋วยเตี๋ยว(?!แห้ง|คั่ว|หลอด)|บะหมี่.*น้ำ|เย็นตาโฟ|เกาเหลา|ก๋วยจั๊บ|สุกี้น้ำ|แกง|ต้ม|ซุป|ราเม|รามยอน|อุด้ง|โซบะ|เฝอ|บะกุ๊ดเต๋)/, 'ชาม'],
+  ];
+  const nTxt = (n, unit) => { const w = Math.floor(n); return n === w ? `${w} ${unit}` : w ? `${w} ${unit}ครึ่ง` : `ครึ่ง${unit}`; };
+  /** q = จำนวนเท่าของ 1 ที่ในตาราง · n = จำนวนจริงตามหน่วย (เช่น 3 ชิ้น) */
+  const qtyTxt = (name, q) => {
+    const { base, unit } = portion(name), n = Math.round(base * q * 2) / 2;
+    return base === 0.5 && q % 1 ? nTxt(q, 'ที่') : nTxt(n, unit); // บันทึกเก่าที่เลือกครึ่งของครึ่งผล
+  };
+  /** กดเพิ่ม/ลดทีละเท่าไร: จานละครึ่ง · ของเป็นชิ้นทีละ 1 · ของเม็ดเล็ก (10 ผล) ทีละ 5 */
+  const qtyStep = base => (base >= 10 ? 5 : base > 1 ? 1 : 0.5);
+  const qtyAdd = (it, dir) => {
+    const { base } = portion(it.name), st = qtyStep(base), n = Math.round(base * it.qty * 2) / 2 + dir * st;
+    return Math.max(st, Math.min(base * 10, n)) / base;
+  };
+  const qtyPicks = name => {
+    const { base } = portion(name), half = Math.ceil(base / 2);
+    return (base > 1 ? [1, half, base, base + half, base * 2] : [0.5, 1, 1.5, 2, 3]).filter((n, i, a) => a.indexOf(n) === i).map(n => n / base);
+  };
+  const itemsText = m => (m.items || []).map(it => (it.qty === 1 ? esc(it.name) : `${esc(portion(it.name).name)} ${esc(qtyTxt(it.name, it.qty))}`)).join(', ');
   /** ข้อความสรุปมื้อ: เมนู · โน้ต (แคล) */
   const mealLine = (m, withTags = true) => {
     const what = [itemsText(m), esc(m.text)].filter(Boolean).join(' · ') || (m.photo ? 'มีรูป ไม่ได้ระบุเมนู' : '–');
@@ -1024,11 +1055,11 @@
     const drawPicked = () => {
       $('#picked', el).innerHTML = D.items.length ? D.items.map((it, i) => `
         <div class="pk-item">
-          <span class="pk-name">${esc(it.name)}<button type="button" class="pk-kcal" data-kc="${i}" aria-label="แก้แคลอรี่และโซเดียม ${esc(it.name)}">${ksTxt(it.kcal * it.qty, sumNa([it]))} ✎</button></span>
+          <span class="pk-name">${esc(portion(it.name).name)}<button type="button" class="pk-kcal" data-kc="${i}" aria-label="แก้แคลอรี่และโซเดียม ${esc(it.name)}">${ksTxt(it.kcal * it.qty, sumNa([it]))} ✎</button></span>
           <span class="qty" role="group" aria-label="จำนวน">
-            <button type="button" data-q="${i}" data-d="-0.5" aria-label="ลดจำนวน">−</button>
-            <b class="num">${qtyTxt(it.qty)}</b>
-            <button type="button" data-q="${i}" data-d="0.5" aria-label="เพิ่มจำนวน">+</button>
+            <button type="button" data-q="${i}" data-d="-1" aria-label="ลดจำนวน" ${qtyAdd(it, -1) >= it.qty ? 'disabled' : ''}>−</button>
+            <button type="button" class="qty-v" data-qp="${i}" aria-label="จำนวน ${esc(qtyTxt(it.name, it.qty))} แตะเพื่อเลือก">${esc(qtyTxt(it.name, it.qty))}</button>
+            <button type="button" data-q="${i}" data-d="1" aria-label="เพิ่มจำนวน">+</button>
           </span>
           <button type="button" class="pk-x" data-rm="${i}" aria-label="ลบ ${esc(it.name)}">ลบ</button>
         </div>`).join('') + `<div class="pk-total"><span>รวมประมาณ</span> <span class="pt-v"><b class="num">${kc(total())}</b> แคล</span> <span class="pt-v">/ โซเดียม <b class="num">${naNum(sumNa(D.items))}</b> มก.</span>
@@ -1071,7 +1102,7 @@
     };
     const addFood = x => {
       const ex = D.items.find(it => it.name === x.name);
-      if (ex) ex.qty += 1;
+      if (ex) ex.qty = Math.min(10, ex.qty + 1);
       else D.items.push({ name: x.name, kcal: x.kcal, na: itemNa(x), qty: 1, ...(x.salty ? { salty: true } : {}), ...(x.edited ? { edited: true } : {}) });
       const fl = x.sweet === undefined ? foodFlags(x.name, x.salty) : x;
       const auto = Object.keys(TAGS).filter(t => fl[t]);
@@ -1124,8 +1155,17 @@
         askKcal(it).then(v => { if (v) { it.kcal = v.kcal; it.na = v.na; it.edited = true; drawPicked(); } });
         return;
       }
+      const qp = e.target.closest('[data-qp]');
+      if (qp) {
+        const it = D.items[qp.dataset.qp];
+        choose({
+          title: 'กินไปเท่าไร?', sub: esc(portion(it.name).name), suggested: String(it.qty), sugTag: 'ที่เลือกไว้',
+          options: qtyPicks(it.name).map(n => ({ k: String(n), label: esc(qtyTxt(it.name, n)), hint: ksTxt(it.kcal * n, sumNa([{ ...it, qty: n }])) })),
+        }).then(v => { if (v) { it.qty = Number(v); drawPicked(); } });
+        return;
+      }
       const q = e.target.closest('[data-q]'), rm = e.target.closest('[data-rm]');
-      if (q) { const it = D.items[q.dataset.q]; it.qty = Math.max(0.5, Math.min(10, it.qty + Number(q.dataset.d))); drawPicked(); }
+      if (q) { const it = D.items[q.dataset.q]; it.qty = qtyAdd(it, Number(q.dataset.d)); drawPicked(); }
       if (rm) { D.items.splice(Number(rm.dataset.rm), 1); drawPicked(); }
     });
     $('#addOwn', el).addEventListener('click', () => addOwn(''));
@@ -1551,7 +1591,7 @@
       if (Math.abs(d) < 1) return '<span class="delta same">≈ เท่าเดิม</span>';
       return `<span class="delta ${d < 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`;
     };
-    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(st === 'high' ? 'heartHigh' : st === 'low' ? 'heartLow' : nH + nL ? 'heart' : 'yay')}</span>
+    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(s.n && isCrisis({ sys: Math.round(s.sysAvg), dia: Math.round(s.diaAvg) }) ? 'danger' : st === 'high' ? 'heartHigh' : st === 'low' ? 'heartLow' : nH + nL ? 'heart' : 'yay')}</span>
         <div class="ov-main">
           <span class="ov-label">ความดันเฉลี่ย</span>
           <b class="ov-val num">${r0(s.sysAvg)}<span>/</span>${r0(s.diaAvg)}</b>
@@ -2273,7 +2313,7 @@
           <li class="low">${Mascot('heartLow')}<b>ต่ำ</b><span class="num">ต่ำกว่า ${t.sysLow}/${t.diaLow}</span></li>
           <li class="normal">${Mascot('heart')}<b>ปกติ</b><span class="num">${t.sysLow}–${t.sysHigh - 1} / ${t.diaLow}–${t.diaHigh - 1}</span></li>
           <li class="high">${Mascot('heartHigh')}<b>สูง</b><span class="num">${t.sysHigh}/${t.diaHigh} ขึ้นไป</span></li>
-          <li class="crisis">${Mascot('heartHigh')}<b>สูงอันตราย</b><span class="num">${CRISIS.sys}/${CRISIS.dia} ขึ้นไป</span></li>
+          <li class="crisis">${Mascot('danger')}<b>สูงอันตราย</b><span class="num">${CRISIS.sys}/${CRISIS.dia} ขึ้นไป</span></li>
         </ul>
         <p class="hint">ถ้าค่าบนหรือค่าล่างตัวใดตัวหนึ่งเข้าเกณฑ์ ถือว่าอยู่ในกลุ่มนั้น</p>
       </section>

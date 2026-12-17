@@ -1311,3 +1311,10 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
   .dcard small { padding: 2px 4px; font-size: .74rem; }
 }
 @media screen and (max-width: 359px) { .bp-table th { font-size: .72em; } }
+
+/* v1.18.1: จำนวนอาหารเป็นคำ แตะตรงกลางเพื่อเลือก */
+.qty { max-width: none; }
+.qty button { flex: 0 0 max(48px, var(--tap)); }
+.qty button:disabled { opacity: .35; }
+.qty .qty-v { flex: 1 1 0; min-width: 0; padding: 0 4px; background: #fff; color: var(--ink); font: inherit; font-size: 1.1rem; font-weight: 700; line-height: 1.2; height: auto; align-self: stretch; text-decoration: underline dotted var(--ink-3); text-underline-offset: 5px; }
+@media (max-width: 400px) { html[data-fs="xl"] .qty button:not(.qty-v) { flex-basis: 52px; min-width: 52px; } html[data-fs="xl"] .qty .qty-v { font-size: 1rem; padding: 0; } }
