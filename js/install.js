@@ -5,6 +5,9 @@
   // localhost: ให้ผู้พัฒนาทดสอบในเบราว์เซอร์ได้
   if (standalone || (location.hostname === 'localhost' && sessionStorage.getItem('bplog.browse'))) return;
 
+  // ลิงก์ตัวอย่าง (?demo): ดูรายงานตัวอย่างได้โดยไม่ต้องติดตั้ง
+  if (new URLSearchParams(location.search).has('demo')) return;
+
   const $ = id => document.getElementById(id);
   const gate = $('installGate');
   const show = (id, on = true) => { $(id).hidden = !on; };

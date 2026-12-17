@@ -1045,3 +1045,21 @@ b.num.high { color: var(--high); } b.num.low { color: var(--low); }
 .demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 auto; max-width: 880px; padding: 10px 16px; background: #fef3c7; color: #78350f; }
 .demo-bar .btn { background: #fff; }
 .sheet .bp-table td, .sheet .bp-table th, .sheet .sleep-table td, .sheet .sleep-table th { overflow-wrap: normal; padding-left: 3px; padding-right: 3px; }
+
+/* v1.11: สรุปรวมรายวัน */
+.sheet .daily-table td, .sheet .daily-table th { text-align: center; padding: 6px 4px; overflow-wrap: normal; }
+.dc-bp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+.dc-bp div { display: flex; flex-direction: column; background: var(--bg); border-radius: 10px; padding: 6px 2px; }
+.dc-bp small { color: var(--ink-2); font-weight: 600; }
+.daily-card { margin-bottom: 10px; break-inside: avoid; }
+.daily-card p { margin: 8px 0 0; font-size: .92rem; }
+@media print { .report-table tr { break-inside: avoid; } .sheet h2 { break-after: avoid; } .report-table thead { display: table-header-group; } }
+@media print {
+  .sheet .small { font-size: 11.5px; margin: 4px 0; }
+  .sheet h2 { margin-top: 12px; }
+  .sheet .findings { margin: 8px 0; padding-top: 6px; padding-bottom: 6px; }
+  .sheet .pair-box { margin-top: 8px; padding: 8px 12px; }
+  .sheet .report-table td, .sheet .report-table th { padding-top: 4px; padding-bottom: 4px; }
+  .sheet .bp-table td br, .sheet .sleep-table td br { display: none; }
+  .sheet .bp-table td small, .sheet .sleep-table td small { margin-left: 6px; }
+}

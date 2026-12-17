@@ -1314,7 +1314,11 @@
 
   /* ---------- ตัวอย่าง 7 วัน: ดูได้เฉพาะหน้าสรุป/รายงาน ออกแล้วกลับเป็นข้อมูลจริง ---------- */
   const demoBtn = () => (S.isDemo() ? '' : '<p class="demo-open no-print"><button type="button" class="btn ghost" data-demo>ดูตัวอย่าง 7 วัน</button></p>');
+  // เปิดจากลิงก์ตัวอย่างในเบราว์เซอร์: ออกจากตัวอย่าง = กลับไปหน้าติดตั้ง
+  const demoLink = new URLSearchParams(location.search).has('demo');
+  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   function setDemo(on) {
+    if (!on && demoLink && !installed) { location.replace(location.pathname); return; }
     S.demo(on ? Demo.build(daysBetween(addDays(today(), -6), today()), mergeBP) : null);
     weekOffset = 0; monthOffset = 0;
     rep.to = on ? today() : null; rep.from = on ? addDays(today(), -6) : null;
@@ -1452,6 +1456,19 @@
     </div></section>`;
   }
 
+  /* ---------- น้ำหนัก/น้ำตาล ของช่วงที่เลือก ---------- */
+  const ofKind = (ms, k) => ms.filter(m => m.kind === k);
+  const chg = (a, b, unit) => { const d = Math.round((b - a) * 10) / 10; return Math.abs(d) < 0.1 ? 'เท่าเดิม' : `${d > 0 ? 'เพิ่ม' : 'ลด'} ${r1(Math.abs(d))}${unit}`; };
+  const metricTxt = ms => ms.map(m => (m.kind === 'weight' ? `<b>น้ำหนัก</b> ${r1(m.value)} กก.` : `<b>น้ำตาล</b> ${m.value} mg/dL <small>${GLU_CTX[m.context] || ''}</small>`)).join(' · ');
+  function metricKpis(ms) {
+    const w = ofKind(ms, 'weight'), g = ofKind(ms, 'glucose'), fast = g.filter(m => m.context === 'fasting'), gs = fast.length ? fast : g;
+    if (!w.length && !g.length) return '';
+    return `<section class="card"><h2>น้ำหนักและน้ำตาล</h2><div class="kpis">
+      ${w.length ? `<div class="kpi"><span>น้ำหนักล่าสุด</span><b class="num">${r1(w[w.length - 1].value)}</b><small>กก.${w.length > 1 ? ` · ${chg(w[0].value, w[w.length - 1].value, ' กก.')}` : ''}</small></div>` : ''}
+      ${g.length ? `<div class="kpi"><span>น้ำตาลเฉลี่ย${fast.length ? ' (งดอาหาร)' : ''}</span><b class="num">${r0(avg(gs.map(m => m.value)))}</b><small>mg/dL · ต่ำสุด ${Math.min(...gs.map(m => m.value))} สูงสุด ${Math.max(...gs.map(m => m.value))}</small></div>` : ''}
+    </div></section>`;
+  }
+
   function viewWeek(el) {
     const end = addDays(today(), -7 * weekOffset), start = addDays(end, -6);
     const days = daysBetween(start, end);
@@ -1480,6 +1497,7 @@
         ${list.length ? overview(list, prevList, 'สัปดาห์ก่อน') : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${lifeKpis(sleeps, kDays, nDays)}
+      ${metricKpis(S.list('metrics', start, end))}
       ${list.length ? `
       <section class="card">
         <div class="card-head">
@@ -1508,6 +1526,7 @@
                   rs.length ? rs.map(r => `${bpVal(r)}${r.r2 ? `<small class="dr-two">ครั้ง 1: ${r.r1.sys}/${r.r1.dia}<br>ครั้ง 2: ${r.r2.sys}/${r.r2.dia}</small>` : ''}`).join('') : '<span class="dr-dash">–</span>'}</div>`;
               }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
               ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food"><b>การนอน</b> ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''} ${lvBadge(sleepVerdict(r.mins))}</div>`).join('')}
+              ${metricTxt(S.list('metrics', d, d)) ? `<div class="dr-food">${metricTxt(S.list('metrics', d, d))}</div>` : ''}
               ${ms.length ? `<div class="dr-food"><b>อาหาร</b> ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${ksTxt(dayKcal(ms, d), dayNa(ms, d))}` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
             </div>`;
           }).join('')}</div>
@@ -1701,6 +1720,38 @@
     return `<ul class="findings">${out.map(x => `<li>${x}</li>`).join('')}</ul>`;
   }
 
+  /** ข้อสรุปเรื่องอื่นนอกจากความดัน */
+  function lifeFindings(metrics, sleeps, kDays, nDays) {
+    const out = [], w = ofKind(metrics, 'weight'), g = ofKind(metrics, 'glucose').filter(m => m.context === 'fasting');
+    if (sleeps.length) out.push(`นอนเฉลี่ย <b>${fmtDur(Math.round(sleepAvg(sleeps)))}</b> ต่อคืน · น้อยกว่า 6 ชม. ${sleeps.filter(r => r.mins < 360).length} คืน`);
+    if (w.length) out.push(`น้ำหนักล่าสุด <b>${r1(w[w.length - 1].value)}</b> กก.${w.length > 1 ? ` (${chg(w[0].value, w[w.length - 1].value, ' กก.')} จากครั้งแรกของช่วงนี้)` : ''}`);
+    if (g.length) out.push(`น้ำตาลตอนงดอาหารเฉลี่ย <b>${r0(avg(g.map(m => m.value)))}</b> mg/dL (${Math.min(...g.map(m => m.value))}–${Math.max(...g.map(m => m.value))})`);
+    if (kDays.length) out.push(`กินเฉลี่ยประมาณ <b>${kc(avg(kDays))}</b> แคล/วัน${nDays.length ? ` / โซเดียม <b>${kc(avg(nDays))}</b> มก./วัน (เกิน ${kc(NA_LIMIT)} มก. ${nDays.filter(v => v > NA_LIMIT).length} จาก ${nDays.length} วัน)` : ''}`);
+    return out.length ? `<ul class="findings">${out.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+  }
+
+  /** ตารางรวมทุกเรื่อง วันละ 1 แถว (ช่วงไม่เกิน 31 วัน) */
+  function dailyTable(days, list, metrics, sleeps, meals) {
+    const bp = (d, p) => { const rs = list.filter(r => r.period === p && r.ts.startsWith(d)); return rs.length ? rs.map(bpVal).join('<br>') : '–'; };
+    const val = (d, k) => ofKind(metrics, k).filter(m => m.ts.startsWith(d)).map(m => (k === 'weight' ? r1(m.value) : m.value)).join(', ') || '–';
+    const rows = days.filter(d => [list, metrics, sleeps, meals].some(a => a.some(r => r.ts.startsWith(d)))).map(d => {
+      const sl = sleeps.filter(r => r.ts.startsWith(d)), k = dayKcal(meals, d), n = dayNa(meals, d);
+      return { d, bps: PERIOD_KEYS.map(p => bp(d, p)), sl: sl.length ? sl.map(r => `<span class="${r.mins < 360 ? 'na-high' : ''}">${fmtDur(r.mins)}</span>`).join('<br>') : '–',
+        w: val(d, 'weight'), g: val(d, 'glucose'), k: k != null ? kc(k) : '–', n: n ? `<span class="${n.mg > NA_LIMIT ? 'na-high' : ''}">${naNum(n)}</span>` : '–' };
+    });
+    if (!rows.length || days.length > 31) return '';
+    return `<h2>สรุปรวมรายวัน</h2>
+      <p class="small">ความดันเป็นค่าเฉลี่ยของรอบนั้น (mmHg) · ตัวสีแดงคือเกินเกณฑ์</p>
+      <div class="rep-table"><table class="report-table daily-table">
+        <thead><tr><th rowspan="2">วันที่</th><th colspan="3">ความดัน</th><th rowspan="2">การนอน</th><th rowspan="2">น้ำหนัก<br><small>กก.</small></th><th rowspan="2">น้ำตาล<br><small>mg/dL</small></th><th rowspan="2">แคลอรี่</th><th rowspan="2">โซเดียม<br><small>มก.</small></th></tr>
+          <tr>${PERIOD_KEYS.map(p => `<th>${PERIODS[p].th}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(r => `<tr><td>${fmtDay(r.d, { weekday: 'short', year: undefined })}</td>${r.bps.map(x => `<td class="num">${x}</td>`).join('')}<td>${r.sl}</td><td class="num">${r.w}</td><td class="num">${r.g}</td><td class="num">${r.k}</td><td class="num">${r.n}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <div class="rep-cards">${rows.map(r => `<div class="mc-day daily-card"><h3>${fmtDay(r.d, { weekday: 'long', year: undefined })}</h3>
+        <div class="dc-bp">${PERIOD_KEYS.map((p, i) => `<div><small>${PERIODS[p].th}</small>${r.bps[i]}</div>`).join('')}</div>
+        <p>นอน <b>${r.sl}</b> · น้ำหนัก <b>${r.w}</b> กก. · น้ำตาล <b>${r.g}</b><br><b>${r.k}</b> แคล / โซเดียม <b>${r.n}</b> มก.</p></div>`).join('')}</div>`;
+  }
+
   function reportSheet() {
     let { from, to } = rep;
     if (from > to) [from, to] = [to, from];
@@ -1736,6 +1787,8 @@
       <h2>สรุปภาพรวม</h2>
       ${overview(list)}
       ${findings(list, from, to)}
+      ${lifeFindings(metrics, sleeps, kDays, nDays)}
+      ${dailyTable(days, list, metrics, sleeps, meals)}
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
       <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list)}</div>
       <h2>กราฟค่าเฉลี่ยรายวัน</h2>
@@ -1765,11 +1818,11 @@
       ${metrics.length ? `
         <h2>น้ำหนักและน้ำตาลในเลือด</h2>
         <table class="report-table">
-          <thead><tr><th>วันที่</th><th>เวลา</th><th>รายการ</th><th>ค่า</th><th>หมายเหตุ</th></tr></thead>
-          <tbody>${metrics.map(m => `<tr><td>${fmtDay(m.ts.slice(0, 10), { weekday: 'short' })}</td><td>${timeOf(m.ts)}</td>
-            <td>${m.kind === 'weight' ? 'น้ำหนัก' : 'น้ำตาลในเลือด'}</td>
-            <td class="num">${m.kind === 'weight' ? `${r1(m.value)} กก.` : `${m.value} mg/dL`}</td>
-            <td>${m.context ? GLU_CTX[m.context] : ''}</td></tr>`).join('')}</tbody>
+          <thead><tr><th>วันที่</th><th>น้ำหนัก</th><th>น้ำตาลในเลือด</th></tr></thead>
+          <tbody>${days.filter(d => metrics.some(m => m.ts.startsWith(d))).map(d => {
+            const c = k => ofKind(metrics, k).filter(m => m.ts.startsWith(d)).map(m => `<b>${k === 'weight' ? `${r1(m.value)}</b> กก.` : `${m.value}</b> mg/dL`} <small>${m.context ? `${GLU_CTX[m.context]} ` : ''}${timeOf(m.ts)}</small>`).join('<br>') || '–';
+            return `<tr><td>${fmtDay(d, { weekday: 'short' })}</td><td>${c('weight')}</td><td>${c('glucose')}</td></tr>`;
+          }).join('')}</tbody>
         </table>` : ''}
       ${labs.length ? `
         <h2>ผลเจาะเลือด${labsOld ? ' <small>(ผลล่าสุดก่อนช่วงนี้)</small>' : ''}</h2>
@@ -1793,12 +1846,13 @@
       })() : ''}
       ${meals.length ? (() => {
         const mDays = days.filter(d => meals.some(m => m.ts.startsWith(d)));
+        const cols = MEAL_KEYS.filter(k => k !== 'snack' || meals.some(m => m.meal === 'snack'));
         const cell = (d, k) => meals.filter(m => m.ts.startsWith(d) && m.meal === k).map(m => mealLine(m)).join('<br>') || '<span class="muted">–</span>';
         return `<h2>อาหารที่กิน</h2>
         <p class="small">${kDays.length ? `แคลอรี่เฉลี่ยประมาณ <b>${kc(avg(kDays))}</b> แคล/วัน · ` : ''}${nDays.length ? `โซเดียมเฉลี่ยประมาณ <b>${kc(avg(nDays))}</b> มก./วัน (เกิน ${kc(NA_LIMIT)} มก. ${nDays.filter(v => v > NA_LIMIT).length} จาก ${nDays.length} วัน) · ` : ''}${Object.entries(TAGS).map(([k, v]) => `${v} ${meals.filter(m => m.tags.includes(k)).length} มื้อ`).join(' · ')} (จากทั้งหมด ${meals.length} มื้อ ใน ${mDays.length} วัน)</p>
         <div class="rep-table"><table class="report-table meal-table">
-          <thead><tr><th>วันที่</th>${MEAL_KEYS.map(k => `<th>${MEALS[k]}</th>`).join('')}<th>รวม<br><small>แคล / โซเดียม (มก.)</small></th></tr></thead>
-          <tbody>${mDays.map(d => `<tr><td>${fmtDay(d, { weekday: 'short' })}</td>${MEAL_KEYS.map(k => `<td>${cell(d, k)}</td>`).join('')}
+          <thead><tr><th>วันที่</th>${cols.map(k => `<th>${MEALS[k]}</th>`).join('')}<th>รวม<br><small>แคล / โซเดียม (มก.)</small></th></tr></thead>
+          <tbody>${mDays.map(d => `<tr><td>${fmtDay(d, { weekday: 'short' })}</td>${cols.map(k => `<td>${cell(d, k)}</td>`).join('')}
             <td class="num">${dayKcal(meals, d) != null ? `${kc(dayKcal(meals, d))} / <span class="${(dayNa(meals, d) || {}).mg > NA_LIMIT ? 'na-high' : ''}">${naNum(dayNa(meals, d))}</span>` : '–'}</td></tr>`).join('')}</tbody>
         </table></div>
         <div class="rep-cards meal-cards">${mDays.map(d => `<div class="mc-day">
@@ -1981,6 +2035,7 @@
   }
 
   /* ---------------- start ---------------- */
+  if (demoLink) { if (!/^#\/(summary|report)/.test(location.hash)) history.replaceState(null, '', '#/report'); setDemo(true); }
   render();
   checkReminders();
   setInterval(checkReminders, 30000);
