@@ -1318,3 +1318,8 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
 .qty button:disabled { opacity: .35; }
 .qty .qty-v { flex: 1 1 0; min-width: 0; padding: 0 4px; background: #fff; color: var(--ink); font: inherit; font-size: 1.1rem; font-weight: 700; line-height: 1.2; height: auto; align-self: stretch; text-decoration: underline dotted var(--ink-3); text-underline-offset: 5px; }
 @media (max-width: 400px) { html[data-fs="xl"] .qty button:not(.qty-v) { flex-basis: 52px; min-width: 52px; } html[data-fs="xl"] .qty .qty-v { font-size: 1rem; padding: 0; } }
+
+/* v1.19 */
+.ov-crisis { margin: 6px 0 0; font-weight: 700; color: var(--high); }
+.glu .al-val small { font-size: 1rem; font-weight: 600; }
+@media (max-width: 359px) { .second .lcd-top { font-size: .72em; gap: 2px; flex-wrap: wrap; } }

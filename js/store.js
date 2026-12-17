@@ -54,17 +54,21 @@ const Store = (() => {
     settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
   });
 
+  /** เก็บเฉพาะรายการที่มีวันเวลาถูกต้อง รายการที่เสียต้องไม่ทำให้ทั้งแอปเปิดไม่ได้ */
+  const good = a => (Array.isArray(a) ? a.filter(r => r && typeof r === 'object' && typeof r.ts === 'string' && /^\d{4}-\d\d-\d\d/.test(r.ts)) : []);
+  const count = d => COLLECTIONS.reduce((n, c) => n + (d && Array.isArray(d[c]) ? d[c].length : 0), 0);
+
   function normalize(d) {
     const base = fresh();
     if (!d || typeof d !== 'object') return base;
     const s = d.settings || {};
     return {
       version: 1,
-      bp: Array.isArray(d.bp) ? d.bp : [],
-      metrics: Array.isArray(d.metrics) ? d.metrics : [],
-      meals: Array.isArray(d.meals) ? d.meals : [],
-      sleep: Array.isArray(d.sleep) ? d.sleep : [],
-      labs: Array.isArray(d.labs) ? d.labs : [],
+      bp: good(d.bp).filter(r => r.sys > 0 && r.dia > 0),
+      metrics: good(d.metrics),
+      meals: good(d.meals).map(r => (Array.isArray(r.tags) ? r : { ...r, tags: [] })),
+      sleep: good(d.sleep),
+      labs: good(d.labs).filter(r => r.values),
       settings: {
         ...base.settings, ...s,
         thresholds: { ...base.settings.thresholds }, // มาตรฐานทางการแพทย์ แก้ไม่ได้
@@ -75,7 +79,13 @@ const Store = (() => {
 
   function load() {
     let raw = null;
-    try { raw = localStorage.getItem(KEY); return normalize(JSON.parse(raw)); }
+    try {
+      raw = localStorage.getItem(KEY);
+      const d = JSON.parse(raw), n = normalize(d);
+      if (count(n) < count(d)) localStorage.setItem(KEY + '.broken', raw); // มีรายการเสีย → เก็บต้นฉบับไว้
+      seen = raw;
+      return n;
+    }
     catch {
       // ข้อมูลอ่านไม่ได้: เก็บของเดิมแยกไว้ก่อน ไม่ให้การบันทึกครั้งต่อไปทับหาย
       try { if (raw) localStorage.setItem(KEY + '.broken', raw); } catch { /* ignore */ }
@@ -83,13 +93,24 @@ const Store = (() => {
     }
   }
 
+  let seen = null; // ข้อมูลในเครื่องครั้งล่าสุดที่หน้านี้รู้จัก
   let data = load();
   let real = null; // ระหว่างดูตัวอย่าง: ข้อมูลจริงพักไว้ตรงนี้ และไม่มีการบันทึกลงเครื่อง
   COLLECTIONS.forEach(sortColl);
 
+  /** เปิดแอปไว้สองหน้าต่าง: อ่านข้อมูลล่าสุดก่อนแก้ ไม่ให้ทับรายการของอีกหน้าต่าง → true = มีของใหม่ */
+  function sync() {
+    if (real) return false;
+    let raw; try { raw = localStorage.getItem(KEY); } catch { return false; }
+    if (raw === seen || !raw) return false;
+    try { data = normalize(JSON.parse(raw)); } catch { return false; }
+    seen = raw; COLLECTIONS.forEach(sortColl);
+    return true;
+  }
   function save() {
     if (real) return;
-    try { localStorage.setItem(KEY, JSON.stringify(data)); }
+    const raw = JSON.stringify(data);
+    try { localStorage.setItem(KEY, raw); seen = raw; }
     catch (e) { window.dispatchEvent(new Event('bplog-full')); throw e; } // พื้นที่เต็ม → app.js แจ้งผู้ใช้
   }
   function sortColl(c) { data[c].sort((a, b) => a.ts.localeCompare(b.ts)); }
@@ -107,23 +128,26 @@ const Store = (() => {
     },
     get(coll, id) { return data[coll].find(r => r.id === id); },
     uid,
+    sync,
     add(coll, rec) {
+      sync();
       const r = { id: uid(), ...rec };
       data[coll].push(r); sortColl(coll);
       try { save(); } catch (e) { data[coll] = data[coll].filter(x => x !== r); throw e; } // ไม่ค้างรายการที่เก็บไม่สำเร็จ
       return r;
     },
     update(coll, id, patch) {
+      sync();
       const r = data[coll].find(x => x.id === id);
       if (!r) return;
       const old = { ...r };
       Object.assign(r, patch); sortColl(coll);
       try { save(); } catch (e) { Object.assign(r, old); sortColl(coll); throw e; } // เก็บไม่สำเร็จ → คืนค่าเดิม
     },
-    remove(coll, id) { data[coll] = data[coll].filter(r => r.id !== id); save(); },
+    remove(coll, id) { sync(); data[coll] = data[coll].filter(r => r.id !== id); save(); },
 
     settings() { return data.settings; },
-    setSettings(patch) { data.settings = normalize({ ...data, settings: { ...data.settings, ...patch } }).settings; save(); },
+    setSettings(patch) { sync(); data.settings = normalize({ ...data, settings: { ...data.settings, ...patch } }).settings; save(); },
 
     exportJSON() { return JSON.stringify(data, null, 2); },
     importJSON(text) {

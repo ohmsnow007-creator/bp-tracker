@@ -2,7 +2,7 @@
    1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "อัปเดตตอนนี้"
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → ป๊อปอัป "อัปเดตเสร็จแล้ว" → กด "เริ่มใช้งาน" */
 (() => {
-  const APP_VERSION = '1.18.1';
+  const APP_VERSION = '1.19.0';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -52,13 +52,20 @@
     box.querySelector('[data-go]').addEventListener('click', async e => {
       const b = e.currentTarget;
       b.disabled = true; b.textContent = 'กำลังอัปเดต…';
+      if (!await fetchInfo()) { // เน็ตหลุดระหว่างรอ → ใช้ของเดิมต่อได้ ไม่โหลดหน้าใหม่
+        box.remove(); open = false;
+        const t = document.getElementById('toast');
+        if (t) { t.textContent = 'ไม่มีอินเทอร์เน็ต ใช้งานต่อได้ตามปกติ จะเตือนให้อัปเดตใหม่ภายหลัง'; t.className = 'toast show warn'; setTimeout(() => { t.className = 'toast'; }, 5000); }
+        return;
+      }
       sessionStorage.setItem('bplog.upTry.' + info.version, tries + 1);
       try {
         if (reg) {
           await Promise.race([reg.update(), new Promise(r => setTimeout(r, 4000))]);
           if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
         }
-        for (const k of await caches.keys()) if (k.startsWith('bplog-') && k !== 'bplog-fonts') await caches.delete(k);
+        // รอให้ไฟล์ชุดใหม่ลงเครื่องครบ (ไม่ลบชุดเดิมเอง ถ้าเน็ตหลุดกลางทางแอปต้องยังเปิดได้)
+        for (let i = 0; reg && i < 30 && !(await caches.has('bplog-' + info.version) && !reg.installing && !reg.waiting); i++) await new Promise(r => setTimeout(r, 400));
       } catch { /* ignore */ }
       // เปิดหน้าใหม่ด้วยที่อยู่ใหม่ → ได้ไฟล์ล่าสุดจากเว็บแน่นอน (ไม่ติดของเก่าที่เก็บไว้)
       location.replace(`./?u=${encodeURIComponent(info.version)}-${Date.now()}${location.hash}`);

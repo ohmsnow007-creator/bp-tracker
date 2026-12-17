@@ -72,10 +72,10 @@
   /** ตรวจค่าที่กรอก → ข้อความผิดพลาด หรือ '' */
   function bpError(sys, dia, pulse) {
     if (sys == null || dia == null) return 'กรุณากรอกค่าบนและค่าล่าง';
-    if (sys < 50 || sys > 280) return 'ค่าบนควรอยู่ระหว่าง 50–280';
-    if (dia < 30 || dia > 180) return 'ค่าล่างควรอยู่ระหว่าง 30–180';
+    if (sys < 50 || sys > 300) return 'ค่าบนควรอยู่ระหว่าง 50–300';
+    if (dia < 30 || dia > 200) return 'ค่าล่างควรอยู่ระหว่าง 30–200';
     if (dia >= sys) return 'ค่าล่างต้องน้อยกว่าค่าบน — ลองตรวจว่ากรอกสลับช่องหรือไม่';
-    if (pulse != null && (pulse < 30 || pulse > 220)) return 'ชีพจรควรอยู่ระหว่าง 30–220';
+    if (pulse != null && (pulse < 20 || pulse > 250)) return 'ชีพจรควรอยู่ระหว่าง 20–250';
     return '';
   }
   const isFuture = ts => new Date(ts) - Date.now() > 5 * 60000;
@@ -215,7 +215,7 @@
       <span class="lcd-th">${th}</span></label>`;
 
   const lcdTwo = `<div class="lcd" role="group" aria-label="ค่าครั้งที่ 2">
-      ${lcdField('sys2', 'SYS', 'ค่าบน', 'mmHg', '12')}${lcdField('dia2', 'DIA', 'ค่าล่าง', 'mmHg', '1')}${lcdField('pulse2', 'PULSE', 'ชีพจร', '/min', '1')}</div>`;
+      ${lcdField('sys2', 'SYS', 'ค่าบน', 'mmHg', '123')}${lcdField('dia2', 'DIA', 'ค่าล่าง', 'mmHg', '12')}${lcdField('pulse2', 'PULSE', 'ชีพจร', '/min', '1')}</div>`;
 
   /** กรองให้เหลือแต่ตัวเลข + กรอกครบแล้วเลื่อนไปช่องถัดไปเอง */
   function attachNumberInputs(inputs, { decimal = false, onChange = () => {} } = {}) {
@@ -391,8 +391,8 @@
         <form id="bpForm" novalidate autocomplete="off">
           ${rec && rec.r2 ? '<p class="lcd-round">ครั้งที่ 1</p>' : ''}
           <div class="lcd" role="group" aria-label="ค่าจากเครื่องวัด">
-            ${lcdField('sys', 'SYS', 'ค่าบน', 'mmHg', '12')}
-            ${lcdField('dia', 'DIA', 'ค่าล่าง', 'mmHg', '1')}
+            ${lcdField('sys', 'SYS', 'ค่าบน', 'mmHg', '123')}
+            ${lcdField('dia', 'DIA', 'ค่าล่าง', 'mmHg', '12')}
             ${lcdField('pulse', 'PULSE', 'ชีพจร', '/min', '1')}
           </div>
           ${rec && rec.r2 ? `<p class="lcd-round">ครั้งที่ 2 <small>(ลบค่าออกทั้งหมด = ใช้ครั้งแรกครั้งเดียว)</small></p>${lcdTwo}` : ''}
@@ -487,7 +487,7 @@
       const hasBP = sys != null || dia != null || pulse != null;
       if (!hasBP && w == null && g == null) return err('กรอกค่าความดัน หรือน้ำหนัก/น้ำตาล');
       if (w != null && (isNaN(w) || w < 20 || w > 300)) return err('น้ำหนักควรอยู่ระหว่าง 20–300 กก.');
-      if (g != null && (g < 20 || g > 600)) return err('น้ำตาลควรอยู่ระหว่าง 20–600 mg/dL');
+      if (g != null && (g < 20 || g > 600)) return err('น้ำตาลกรอกได้ 20–600 mg/dL · ถ้าเครื่องขึ้น LO หรือ HI ให้ติดต่อโรงพยาบาลทันที');
       if (!rec && !tsSet) f.ts.value = nowLocal(); // เปิดหน้าค้างไว้นาน → ใช้เวลาที่กดบันทึกจริง
       if (!f.ts.value) return err('กรุณาระบุวันและเวลา');
       if (isFuture(f.ts.value)) return err('วันและเวลาเลยเวลาปัจจุบัน ลองตรวจอีกครั้ง');
@@ -498,9 +498,11 @@
       if (!hasBP) {
         err(''); saveMetrics();
         const what = [w != null && `น้ำหนัก ${r1(w)} กก.`, g != null && `น้ำตาล ${g}`].filter(Boolean).join(' · ');
-        if (g != null && (g < 70 || g > 180)) toast(`บันทึกแล้ว · ${what}`, 'ok'); // ค่าน้ำตาลไม่ปกติ ไม่ขึ้นคำชม
+        render();
+        if (gluDanger(g)) await gluAlert(g);
+        else if (g != null && (g < 70 || g > 180)) toast(`บันทึกแล้ว · ${what}`, 'ok'); // ค่าน้ำตาลไม่ปกติ ไม่ขึ้นคำชม
         else cheer('heart', 'บันทึกแล้ว', what);
-        render(); return;
+        return;
       }
       const bad = bpError(sys, dia, pulse);
       if (bad) return err(bad);
@@ -535,11 +537,12 @@
         const saved = S.add('bp', data); // เก็บครั้งแรกไว้ก่อน เผื่อปิดแอประหว่างรอครั้งที่ 2
         saveMetrics();
         render();
-        secondReading(saved.id);
+        if (gluDanger(g)) await gluAlert(g); // น้ำตาลอันตราย ต้องเห็นก่อนเรื่องอื่น
+        secondReading(saved.id, gluDanger(g));
         return;
       }
       render();
-      if (edited && (isCrisis(edited) || (edited.r2 && isCrisis(edited.r2)))) bpAlert(edited, 'high'); // แก้เป็นค่าสูงอันตราย ต้องเตือนเหมือนตอนบันทึกใหม่
+      if (edited && anyCrisis(edited)) bpAlert(edited, 'high'); // แก้เป็นค่าสูงอันตราย ต้องเตือนเหมือนตอนบันทึกใหม่
     });
     f.addEventListener('click', e => { if (e.target.dataset.act === 'cancel') { bpEditing = null; render(); } });
 
@@ -559,7 +562,29 @@
   /* ---------- ป๊อปอัปเตือนเมื่อค่าเกินเกณฑ์ ---------- */
   const CRISIS = { sys: 180, dia: 110 }; // ความดันสูงวิกฤต (ค่ามาตรฐานทั่วไป)
   /** ชวนวัดครั้งที่ 2 (พัก 1 นาที) → เก็บทั้งสองครั้ง และใช้ค่าเฉลี่ย */
-  function secondReading(id) {
+  /* น้ำตาลต่ำ < 70 (ต้องรีบแก้) · สูงมาก ≥ 300 mg/dL */
+  const gluDanger = g => g != null && (g < 70 || g >= 300);
+  function gluAlert(g) {
+    return new Promise(resolve => {
+      const low = g < 70, box = document.createElement('div');
+      box.className = 'modal-back';
+      box.innerHTML = `<div class="modal alert glu crisis" role="alertdialog" aria-modal="true" aria-labelledby="gaTitle">
+          <div class="modal-icon">!</div>
+          <h2 id="gaTitle">${low ? 'น้ำตาลต่ำ' : 'น้ำตาลสูงมาก'}</h2>
+          <div class="al-val num">${g} <small>mg/dL</small></div>
+          ${low ? `<p>ถ้ารู้ตัวดีและกลืนได้ ให้<b>ดื่มน้ำหวานหรือน้ำผลไม้ครึ่งแก้วทันที</b> แล้ววัดซ้ำใน 15 นาที</p>
+            <p class="al-danger">ถ้า<b>ซึม สับสน กลืนไม่ได้ หรือไม่รู้สึกตัว</b> ห้ามป้อนอาหารหรือน้ำ โทร 1669 ทันที</p>`
+          : `<p>วัดซ้ำอีกครั้ง และ<b>ติดต่อแพทย์หรือโรงพยาบาลวันนี้</b></p>
+            <p class="al-danger">ถ้า<b>หายใจหอบ อาเจียน ปวดท้อง ซึม หรือสับสน</b> โทร 1669 ทันที</p>`}
+          <div class="modal-actions"><a class="btn danger-solid big" href="tel:1669">โทร 1669</a>
+            <button type="button" class="btn ghost big" data-close="ok">รับทราบ</button></div>
+        </div>`;
+      document.body.appendChild(box);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      box.addEventListener('click', e => { if (e.target.closest('[data-close]')) { box.remove(); resolve(); } });
+    });
+  }
+  function secondReading(id, calm = false) {
     const rec = S.get('bp', id); if (!rec || rec.r2) return;
     const first = { sys: rec.sys, dia: rec.dia, pulse: rec.pulse };
     const st = bpStatus(rec.sys, rec.dia), crisis = isCrisis(rec);
@@ -611,8 +636,9 @@
       clearInterval(iv); box.remove(); render();
       const r = S.get('bp', id); if (!r) return;
       const s = bpStatus(r.sys, r.dia);
-      if (s === 'normal' && !(r.r2 && isCrisis(r.r2))) {
-        if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `${r.r2 ? 'เฉลี่ย 2 ครั้ง ' : ''}<b class="num">${r.sys}/${r.dia}</b> ${statusBadge(s)}`);
+      if (s === 'normal' && !anyCrisis(r)) {
+        if (calm) toast('บันทึกความดันแล้ว', 'ok'); // น้ำตาลเพิ่งอันตราย ไม่ขึ้นคำชม
+        else if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `${r.r2 ? 'เฉลี่ย 2 ครั้ง ' : ''}<b class="num">${r.sys}/${r.dia}</b> ${statusBadge(s)}`);
       }
       else bpAlert(r, s === 'normal' ? 'high' : s);
     };
@@ -628,7 +654,7 @@
 
   function bpAlert(rec, st) {
     const { sys, dia } = rec, two = !!rec.r2;
-    const crisis = isCrisis(rec) || (two && isCrisis(rec.r2));
+    const crisis = anyCrisis(rec);
     const highs = S.list('bp', addDays(today(), -6), today()).filter(r => bpStatus(r.sys, r.dia) === 'high').length;
     const title = crisis ? 'ความดันสูงมาก' : st === 'high' ? 'ความดันสูงกว่าเกณฑ์' : 'ความดันต่ำกว่าเกณฑ์';
     const body = crisis
@@ -636,7 +662,8 @@
          <p class="al-danger">ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที</p>`
       : st === 'high'
         ? `<p>${two ? 'ทำใจสบายๆ แล้ววัดอีกครั้งตามเวลาปกติ' : 'นั่งพักนิ่งๆ แล้ววัดครั้งที่ 2'}</p>${highs >= 3 ? `<p class="al-note">สูงเกินเกณฑ์ ${highs} ครั้งใน 7 วัน ควรปรึกษาแพทย์</p>` : ''}`
-        : '<p>ถ้าหน้ามืดหรือเวียนหัว ให้นั่งหรือนอนพัก แล้ววัดซ้ำ</p>';
+        : `<p>ถ้าหน้ามืดหรือเวียนหัว ให้นั่งหรือนอนพัก แล้ววัดซ้ำ</p>
+          <p class="al-danger">ถ้า<b>ซึม สับสน ตัวเย็น เจ็บหน้าอก หรือหมดสติ</b> โทร 1669 ทันที</p>`;
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<div class="modal alert ${crisis ? 'crisis' : st}" role="alertdialog" aria-modal="true" aria-labelledby="alTitle">
@@ -949,9 +976,9 @@
       box.innerHTML = `<form class="modal own-food" role="dialog" aria-modal="true" aria-labelledby="akTitle" novalidate>
           <h2 id="akTitle">แก้แคลอรี่ / โซเดียม</h2>
           <p class="pk-sub">${esc(it.name)}</p>
-          <label class="field"><span>แคลอรี่ต่อ 1 ที่ <small>(ดูจากฉลากได้)</small></span>
+          <label class="field"><span>แคลอรี่ต่อ ${esc(qtyTxt(it.name, 1))} <small>(ดูจากฉลากได้)</small></span>
             <input name="kcal" type="text" inputmode="numeric" pattern="[0-9]*" value="${Math.round(it.kcal)}"></label>
-          <label class="field"><span>โซเดียมต่อ 1 ที่ มก. <small>(ไม่รู้ เว้นว่างได้)</small></span>
+          <label class="field"><span>โซเดียมต่อ ${esc(qtyTxt(it.name, 1))} มก. <small>(ไม่รู้ เว้นว่างได้)</small></span>
             <input name="na" type="text" inputmode="numeric" pattern="[0-9]*" value="${itemNa(it) != null ? Math.round(itemNa(it)) : ''}"></label>
           <p class="form-error" role="alert"></p>
           <div class="modal-actions">
@@ -1558,7 +1585,7 @@
   function statsTable(list, { showPeriods = true } = {}) {
     const rows = (showPeriods ? PERIOD_KEYS.map(p => [PERIODS[p].th, list.filter(r => r.period === p), p]) : [])
       .concat([['รวมทั้งหมด', list, null]]);
-    const cls = (v, hi, lo) => (v == null ? '' : v >= hi ? 'c-high' : v < lo ? 'c-low' : '');
+    const cls = (v, hi, lo) => (v == null ? '' : Math.round(v) >= hi ? 'c-high' : Math.round(v) < lo ? 'c-low' : '');
     const t = S.settings().thresholds;
     return `<div class="table-wrap"><table class="stats">
       <thead><tr><th>ช่วงเวลา</th><th>รอบ</th><th>เฉลี่ย<br><small>SYS/DIA</small></th><th>สูงสุด<br><small>SYS/DIA</small></th><th>ต่ำสุด<br><small>SYS/DIA</small></th><th>ชีพจร<br><small>เฉลี่ย</small></th><th>ผิดปกติ</th></tr></thead>
@@ -1580,18 +1607,19 @@
     const st = bpStatus(Math.round(s.sysAvg), Math.round(s.diaAvg));
     const cnt = k => list.filter(r => bpStatus(r.sys, r.dia) === k).length;
     const nN = cnt('normal'), nH = cnt('high'), nL = cnt('low');
+    const nC = list.filter(anyCrisis).length;
     const pct = n => (s.n ? Math.round((n / s.n) * 100) : 0);
     const verdict = st === 'high' ? 'ค่าเฉลี่ยสูงกว่าเกณฑ์ ควรปรึกษาแพทย์'
       : st === 'low' ? 'ค่าเฉลี่ยต่ำกว่าเกณฑ์ ควรปรึกษาแพทย์'
       : pct(nH + nL) >= 25 ? 'ค่าเฉลี่ยปกติ แต่ผิดปกติบ่อย ควรสังเกต'
-      : pct(nH + nL) > 0 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : 'อยู่ในเกณฑ์ปกติทุกรอบ';
+      : nH + nL > 0 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : 'อยู่ในเกณฑ์ปกติทุกรอบ';
     const p = prevList && prevList.length ? bpStats(prevList) : null;
     const dTxt = (cur, prev) => {
       const d = Math.round(cur - prev);
       if (Math.abs(d) < 1) return '<span class="delta same">≈ เท่าเดิม</span>';
       return `<span class="delta ${d < 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`;
     };
-    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(s.n && isCrisis({ sys: Math.round(s.sysAvg), dia: Math.round(s.diaAvg) }) ? 'danger' : st === 'high' ? 'heartHigh' : st === 'low' ? 'heartLow' : nH + nL ? 'heart' : 'yay')}</span>
+    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(nC ? 'danger' : st === 'high' ? 'heartHigh' : st === 'low' ? 'heartLow' : nH + nL ? 'heart' : 'yay')}</span>
         <div class="ov-main">
           <span class="ov-label">ความดันเฉลี่ย</span>
           <b class="ov-val num">${r0(s.sysAvg)}<span>/</span>${r0(s.diaAvg)}</b>
@@ -1600,6 +1628,7 @@
         <div class="ov-side">
           ${statusBadge(st)}
           <p class="ov-verdict">${verdict}</p>
+          ${nC ? `<p class="ov-crisis">มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
           ${p ? `<p class="ov-cmp">เทียบ${prevLabel} ${r0(p.sysAvg)}/${r0(p.diaAvg)} · ค่าบน ${dTxt(s.sysAvg, p.sysAvg)}</p>` : ''}
         </div>
       </div>
@@ -1618,7 +1647,7 @@
   /** แยกช่วงเวลาแบบแถวกะทัดรัด */
   function periodRows(list) {
     const t = S.settings().thresholds;
-    const c = (v, hi, lo) => (v == null ? '' : v >= hi ? 'c-high' : v < lo ? 'c-low' : '');
+    const c = (v, hi, lo) => (v == null ? '' : Math.round(v) >= hi ? 'c-high' : Math.round(v) < lo ? 'c-low' : '');
     return `<div class="prow-list">${PERIOD_KEYS.map(p => {
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
@@ -1634,7 +1663,7 @@
   /** สถิติแยกช่วงเวลาแบบการ์ด (ไม่ต้องเลื่อนซ้ายขวาบนมือถือ) */
   function statsCards(list) {
     const t = S.settings().thresholds;
-    const c = (v, hi, lo) => (v == null ? '' : v >= hi ? 'c-high' : v < lo ? 'c-low' : '');
+    const c = (v, hi, lo) => (v == null ? '' : Math.round(v) >= hi ? 'c-high' : Math.round(v) < lo ? 'c-low' : '');
     const pair = (a, b) => `<span class="${c(a, t.sysHigh, t.sysLow)}">${r0(a)}</span>/<span class="${c(b, t.diaHigh, t.diaLow)}">${r0(b)}</span>`;
     const rows = PERIOD_KEYS.map(p => [p, list.filter(r => r.period === p)]).concat([[null, list]]);
     return `<div class="stat-cards">${rows.map(([p, rs]) => {
@@ -1941,6 +1970,8 @@
     if (sleeps.length) out.push(`นอนเฉลี่ย <b>${fmtDur(Math.round(sleepAvg(sleeps)))}</b> ต่อคืน · น้อยกว่า 6 ชม. ${sleeps.filter(r => r.mins < 360).length} คืน`);
     if (w.length) out.push(`น้ำหนักล่าสุด <b>${r1(w[w.length - 1].value)}</b> กก.${w.length > 1 ? ` (${chg(w[0].value, w[w.length - 1].value, ' กก.')} จากครั้งแรกของช่วงนี้)` : ''}`);
     if (g.length) out.push(`น้ำตาลตอนงดอาหารเฉลี่ย <b>${r0(avg(g.map(m => m.value)))}</b> mg/dL (${Math.min(...g.map(m => m.value))}–${Math.max(...g.map(m => m.value))})`);
+    const gAll = ofKind(metrics, 'glucose').map(m => m.value), gLo = gAll.filter(v => v < 70).length, gHi = gAll.filter(v => v >= 300).length;
+    if (gLo || gHi) out.push(`<span class="c-high">${[gLo && `น้ำตาลต่ำกว่า 70 <b>${gLo}</b> ครั้ง`, gHi && `น้ำตาล 300 ขึ้นไป <b>${gHi}</b> ครั้ง`].filter(Boolean).join(' · ')}</span>`);
     if (kDays.length) out.push(`กินเฉลี่ยประมาณ <b>${kc(avg(kDays))}</b> แคล/วัน${nDays.length ? ` / โซเดียม <b>${kc(avg(nDays))}</b> มก./วัน (เกิน ${kc(NA_LIMIT)} มก. ${nDays.filter(v => v > NA_LIMIT).length} จาก ${nDays.length} วัน)` : ''}`);
     return out.length ? `<ul class="findings">${out.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
   }
@@ -1996,7 +2027,7 @@
           <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
           ${st.age ? `<div><dt>อายุ</dt><dd>${st.age} ปี</dd></div>` : ''}
           <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
-          <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg</dd></div>
+          <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg (ผู้ใหญ่)</dd></div>
         </dl>
       </header>
       ${!list.length ? empty('ไม่มีข้อมูลความดันในช่วงวันที่เลือก') : `
@@ -2088,7 +2119,7 @@
      โปรไฟล์ผู้ป่วย: ต้องกรอกก่อนเข้าใช้ครั้งแรก · แก้ได้ในตั้งค่า
      ========================================================= */
   const lastWeight = () => S.list('metrics').filter(m => m.kind === 'weight').pop();
-  const needProfile = () => { const st = S.settings(); return !S.isDemo() && !(st.name && st.age && lastWeight()); };
+  const needProfile = () => { const st = S.settings(); return !S.isDemo() && !(st.name && st.age); };
   const avatar = photo => (photo ? `<img src="${esc(photo)}" alt="รูปโปรไฟล์">`
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg>');
 
@@ -2308,7 +2339,7 @@
 
       <section class="card">
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
-        <p class="hint top">ตามมาตรฐานทางการแพทย์ สำหรับผู้ใหญ่</p>
+        <p class="hint top">ตามมาตรฐานทางการแพทย์ สำหรับผู้ใหญ่อายุ 18 ปีขึ้นไป<br>แพทย์อาจตั้งเป้าหมายต่างไปตามโรคของแต่ละคน</p>
         <ul class="bp-ref">
           <li class="low">${Mascot('heartLow')}<b>ต่ำ</b><span class="num">ต่ำกว่า ${t.sysLow}/${t.diaLow}</span></li>
           <li class="normal">${Mascot('heart')}<b>ปกติ</b><span class="num">${t.sysLow}–${t.sysHigh - 1} / ${t.diaLow}–${t.diaHigh - 1}</span></li>
@@ -2448,9 +2479,12 @@
   main.addEventListener('input', () => { dirty = true; });
   window.BPBusy = () => dirty || !!bpEditing || !!mealDraft.editing || mealDraft.items.length > 0 || !!$('.modal-back, .logo-zoom');
   window.addEventListener('bplog-full', () => setTimeout(() => toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้ ลองลบรูปหรือแอปที่ไม่ใช้', 'warn')));
+  // อีกหน้าต่างบันทึกข้อมูล → ใช้ข้อมูลล่าสุด
+  window.addEventListener('storage', e => { if (e.key === 'bplog.v1' && S.sync() && !window.BPBusy()) render(); });
   let hidAt = 0, hidDay = '';
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hidAt = Date.now(); hidDay = today(); return; }
+    if (S.sync() && !window.BPBusy()) render();
     // วันที่ เวลา และช่วงที่แนะนำบนจอเก่าแล้ว → วาดใหม่ (ถ้าไม่ได้กรอกค้างไว้)
     if (hidAt && (Date.now() - hidAt > 5 * 60000 || hidDay !== today()) && !window.BPBusy()) { resetDraft(); render(); }
     checkReminders();

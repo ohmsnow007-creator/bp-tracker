@@ -3,7 +3,7 @@
    - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
    - เปลี่ยนเวอร์ชัน: ผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.18.1';
+const VERSION = '1.19.0';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
@@ -32,6 +32,9 @@ self.addEventListener('activate', e => {
   })());
 });
 
+// หน้าที่เปิดจากไฟล์ในเครื่อง (ไม่มีเน็ต/เน็ตช้า) → ไฟล์ที่เหลือใช้ชุดในเครื่องด้วย ไม่ปนคนละเวอร์ชัน
+const localPages = new Set();
+
 const fromNet = async (req, key) => {
   const res = await fetch(req, { cache: 'no-store' });
   if (res.ok) { const c = await caches.open(CACHE); c.put(key, res.clone()); }
@@ -58,14 +61,18 @@ self.addEventListener('fetch', e => {
   const key = req.mode === 'navigate' ? 'index.html' : url.pathname.replace(/^.*\/bp-tracker\//, '').replace(/^\//, '') || 'index.html';
   e.respondWith((async () => {
     const cached = () => caches.match(key, { ignoreSearch: true }).then(h => h || caches.match(req, { ignoreSearch: true }));
+    const nav = req.mode === 'navigate';
+    if (!nav && localPages.has(e.clientId)) { const hit = await cached(); if (hit) return hit; }
     try {
       const res = await Promise.race([
         fromNet(req, key),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), nav ? 5000 : 20000)),
       ]);
+      if (!res.ok && res.status >= 500) throw new Error('server');
       return res;
     } catch {
       const hit = await cached();
+      if (hit && nav && e.resultingClientId) localPages.add(e.resultingClientId);
       return hit || fetch(req);
     }
   })());
