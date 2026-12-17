@@ -1089,7 +1089,7 @@ body.onboard { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   background: transparent; color: #fff; cursor: pointer; touch-action: none; outline: none; -webkit-tap-highlight-color: transparent;
 }
 .logo-zoom.full { background: #0279b8; }
-.lz-bg { position: absolute; width: 480px; height: 480px; margin: -240px 0 0 -240px; border-radius: 50%; background: #0279b8; will-change: transform; }
+.lz-bg { position: absolute; inset: 0; background: #0279b8; will-change: transform; }
 .lz-logo { position: relative; width: min(70vw, 46vh, 420px); aspect-ratio: 1; display: block; will-change: transform; }
 .lz-logo svg { width: 100%; height: 100%; display: block; }
 .lz-name { position: relative; font-size: 2.4rem; line-height: 1.2; white-space: nowrap; will-change: transform; }
@@ -1188,4 +1188,5 @@ html[data-fs="xl"] .sl-cell input { font-size: 1.15rem; }
 /* v1.16: หน้าโลโก้ตอนเปิดแอป */
 #splash { display: none; }
 html.boot #splash { display: flex; }
-html.logo-full .app-header { background: #0279b8; }
+/* แถบบนสีเดียวกับหน้าโลโก้ ซูมเข้า/ออกแล้วไม่เห็นสีตัดกัน */
+.app-header { background: #0279b8; }

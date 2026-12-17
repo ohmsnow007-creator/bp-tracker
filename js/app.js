@@ -2122,14 +2122,7 @@
   }
 
   /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ----------
-     ขยับเฉพาะ transform/opacity เพื่อให้ลื่นบนมือถือ: วงสีฟ้าขยายจากโลโก้ ส่วนโลโก้และชื่อลอยจากแถบบนมากลางจอ */
-  const themeMeta = $('meta[name=theme-color]'), themeColor = themeMeta.content;
-  /** โลโก้เต็มจออยู่ → แถบสถานะด้านบนเป็นสีฟ้าเดียวกัน */
-  function logoFull(z, on) {
-    z.classList.toggle('full', on);
-    document.documentElement.classList.toggle('logo-full', on);
-    themeMeta.content = on ? '#0279b8' : themeColor;
-  }
+     ขยับเฉพาะ transform/opacity เพื่อให้ลื่นบนมือถือ: แถบบนยืดลงมาเต็มจอ (สีเดียวกัน ไม่เห็นรอยต่อ) โลโก้และชื่อขยายจากแถบบนมากลางจอ และอยู่บนพื้นสีฟ้าตลอดทาง */
   /** boot = เพิ่งเปิดแอป: เริ่มที่โลโก้เต็มจอ ค้างไว้ครู่หนึ่ง แล้วค่อยๆ ซูมออกเข้าหน้าใช้งาน (แตะ = ข้าม) */
   function openLogo(boot = false) {
     if (!boot && $('.logo-zoom')) return;
@@ -2142,23 +2135,21 @@
     }
     const bg = $('.lz-bg', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const ms = boot ? (still ? 400 : 1700) : still ? 220 : 760, easing = boot ? 'cubic-bezier(.6, 0, .3, 1)' : 'cubic-bezier(.45, 0, .1, 1)';
+    const ms = boot ? (still ? 400 : 1700) : still ? 220 : 900, easing = 'cubic-bezier(.6, 0, .25, 1)';
 
     // ท่า "ย่อ" ของแต่ละชิ้น = ทับตำแหน่งเดิมในแถบบนพอดี
     const onto = (el, src) => {
       const a = src.getBoundingClientRect(), b = el.getBoundingClientRect();
       return `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})`;
     };
-    const o = bLogo.getBoundingClientRect(), x = o.left + o.width / 2, y = o.top + o.height / 2;
-    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 20;
-    bg.style.left = `${x}px`; bg.style.top = `${y}px`;
+    const up = bg.offsetHeight - $('.app-header').getBoundingClientRect().bottom;
     const parts = still ? [[z, { opacity: 0 }, { opacity: 1 }]] : [
-      [bg, { transform: 'scale(0)' }, { transform: `scale(${R / (bg.offsetWidth / 2)})` }],
+      [bg, { transform: `translate3d(0, ${-up}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
       [logo, { transform: onto(logo, bLogo) }, { transform: 'translate(0px, 0px) scale(1)' }],
       [name, { transform: onto(name, bName) }, { transform: 'translate(0px, 0px) scale(1)' }],
       ...(hint ? [[hint, { opacity: 0 }, { opacity: 1 }]] : []),
     ];
-    if (still) logoFull(z, true);
+    if (still) z.classList.add('full');
     let anims = [];
     const play = (steps, done) => {
       anims = steps.map(([el, from, to]) => el.animate([from, to], el === hint
@@ -2173,12 +2164,12 @@
     let closing = false;
     brand.classList.add('flying'); // ซ่อนตัวจริงระหว่างที่ตัวลอยแทนที่
     if (boot) {
-      logoFull(z, true);
+      z.classList.add('full');
       const go = () => {
         if (closing) return;
         closing = true;
-        logoFull(z, still);
-        play(parts.map(([el, from, to]) => [el, to, from]), () => { document.documentElement.classList.remove('boot', 'logo-full'); brand.classList.remove('flying'); z.remove(); });
+        z.classList.toggle('full', still);
+        play(parts.map(([el, from, to]) => [el, to, from]), () => { document.documentElement.classList.remove('boot'); brand.classList.remove('flying'); z.remove(); });
       };
       z.addEventListener('click', go);
       // รอให้หน้าใช้งานด้านหลังวาดเสร็จก่อน แล้วค่อยซูม จะได้ไม่กระตุก
@@ -2190,8 +2181,9 @@
       }, 1000);
       return;
     }
-    play(parts, () => { if (!closing) logoFull(z, true); });
+    play(parts, () => { if (!closing) z.classList.add('full'); });
     z.focus({ preventScroll: true });
+    let kb = false; // ปิดด้วยคีย์บอร์ด → คืนโฟกัสให้ปุ่ม (แตะจอไม่ต้อง จะได้ไม่มีกรอบขึ้น)
     const close = () => {
       if (closing) return;
       closing = true;
@@ -2200,13 +2192,13 @@
         const cs = getComputedStyle(el), k = Object.keys(from)[0];
         return [el, { [k]: cs[k] }, from];
       });
-      if (!still) logoFull(z, false);
+      if (!still) z.classList.remove('full');
       const old = anims;
-      play(now, () => { brand.classList.remove('flying'); logoFull(z, false); z.remove(); brand.focus({ preventScroll: true }); });
+      play(now, () => { brand.classList.remove('flying'); z.remove(); if (kb) brand.focus({ preventScroll: true }); });
       old.forEach(a => a.cancel());
     };
     z.addEventListener('click', close);
-    z.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    z.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') kb = true; if (e.key === 'Escape') close(); });
   }
   $('#brandBtn').addEventListener('click', () => openLogo());
 
