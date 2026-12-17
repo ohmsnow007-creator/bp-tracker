@@ -663,10 +663,9 @@
 
   function metricItem(m) {
     const isW = m.kind === 'weight';
-    return `<article class="item metric">
-      <div class="item-val num sm">${isW ? r1(m.value) : m.value}<small>${isW ? ' กก.' : ' mg/dL'}</small></div>
+    return `<article class="item metric has-art"><span class="item-art">${Mascot(isW ? 'scale' : 'drop')}</span>
+      <div class="item-val num sm">${isW ? r1(m.value) : m.value}<small>${isW ? ' กก.' : ' mg/dL'}</small> <span class="pchip" style="--c:${isW ? '#0e7490' : '#be185d'}">${isW ? 'น้ำหนัก' : 'น้ำตาล'}</span></div>
       <div class="item-body"><div class="item-meta">
-        <span class="pchip" style="--c:${isW ? '#0e7490' : '#be185d'}">${isW ? 'น้ำหนัก' : 'น้ำตาล'}</span>
         ${fmtDay(m.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(m.ts)}${m.context ? ` · ${GLU_CTX[m.context]}` : ''}
       </div></div>
       <div class="item-act"><button class="btn danger sm" data-delm="${m.id}">ลบ</button></div>
@@ -675,7 +674,8 @@
 
   function bpItem(r) {
     const st = bpStatus(r.sys, r.dia);
-    return `<article class="item ${st}">
+    return `<article class="item bp has-art ${st}">
+      <span class="item-art">${Mascot.scene(r.period)}</span>
       <div class="item-val num">${r.sys}<span class="sl">/</span>${r.dia}</div>
       <div class="item-body">
         <div class="item-meta">${periodChip(r.period)} ${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
@@ -759,6 +759,7 @@
      3. บันทึกการกิน (เมนู + แคลอรี่โดยประมาณ)
      ========================================================= */
   const MEAL_COLORS = { breakfast: '#0284c7', lunch: '#08873d', dinner: '#7c3aed', snack: '#be185d' };
+  const MEAL_ART = { breakfast: 'morning', lunch: 'noon', dinner: 'evening', snack: 'snack' };
   const MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'snack'];
   const mealDraft = { items: [], cat: '', editing: null, text: '', tags: null, ts: '', meal: null };
   const kc = n => Math.round(n).toLocaleString('th-TH');
@@ -942,6 +943,14 @@
     });
   }
 
+  /** มิเตอร์โซเดียมของวันนี้ เทียบกับปริมาณที่แนะนำต่อวัน */
+  const naMeter = n => {
+    const p = n.mg / NA_LIMIT, lv = p > 1 ? 'bad' : p >= 0.75 ? 'warn' : 'ok';
+    const msg = { ok: 'ยังไม่เกินที่แนะนำต่อวัน', warn: 'ใกล้ครบแล้ว มื้อต่อไปเลือกรสอ่อน', bad: 'เกินที่แนะนำแล้ว มื้อต่อไปลดน้ำซุป น้ำปลา และน้ำจิ้ม' }[lv];
+    return `<div class="na-meter ${lv}">${Mascot('salt')}<div><b>โซเดียม ${naNum(n)} จาก ${kc(NA_LIMIT)} มก.</b>
+      <div class="nm-bar"><i style="width:${Math.min(100, Math.round(p * 100))}%"></i></div><small>${msg}</small></div></div>`;
+  };
+
   function resetDraft() {
     const D = mealDraft;
     Object.assign(D, { items: [], editing: null, text: '', tags: null, ts: '', meal: null });
@@ -959,9 +968,9 @@
         <div class="card-head">
           <h1>${editRec ? 'แก้ไขมื้ออาหาร' : 'บันทึกการกิน'}</h1>
           ${editRec ? '' : `<div class="kcal-today" aria-label="วันนี้กินไปแล้ว"><small>วันนี้</small><b class="num">${todayK != null ? kc(todayK) : '–'}</b><small>แคล</small>
-            <span class="kt-na"><small>/ โซเดียม</small> <b class="num">${naNum(todayN)}</b> <small>มก.</small></span></div>`}
+            ${todayN ? '' : '<span class="kt-na"><small>/ โซเดียม</small> <b class="num">–</b> <small>มก.</small></span>'}</div>`}
         </div>
-        ${!editRec && todayN && todayN.mg > NA_LIMIT ? `<p class="na-warn">โซเดียมวันนี้เกิน ${kc(NA_LIMIT)} มก. ซึ่งเป็นปริมาณที่แนะนำต่อวันแล้ว มื้อต่อไปลดน้ำซุป น้ำปลา และน้ำจิ้ม</p>` : ''}
+        ${!editRec && todayN ? naMeter(todayN) : ''}
         <form id="mealForm" novalidate>
           <div class="meal-pills" role="radiogroup" aria-label="มื้อไหน" id="mealPills"></div>
           <div class="food-pick">
@@ -1007,7 +1016,7 @@
         const ms = todayMeals.filter(m => m.meal === k && m.id !== D.editing);
         const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0), nn = sumNa(ms.flatMap(m => m.items || []));
         return `<button type="button" role="radio" aria-checked="${D.meal === k}" class="mpill ${D.meal === k ? 'on' : ''}" data-meal="${k}" style="--c:${MEAL_COLORS[k]}">
-          <b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล${nn ? `<br>โซเดียม ${naNum(nn)}` : ''}` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></button>`;
+          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล${nn ? `<br>โซเดียม ${naNum(nn)}` : ''}` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></span></button>`;
       }).join('');
     };
 
@@ -1316,11 +1325,10 @@
     const list = S.list('sleep', addDays(today(), -13), today()).reverse();
     $('#slList', el).innerHTML = list.length ? list.map(r => {
       const v = sleepVerdict(r.mins);
-      return `<article class="item sleep">
-        <div class="item-val num sm">${(Math.round(r.mins / 6) / 10).toLocaleString('th-TH')}<small> ชม.</small></div>
+      return `<article class="item sleep has-art"><span class="item-art">${Mascot(r.quality ? SLEEP_Q[r.quality].art : v[0] === 'bad' ? 'moonPoor' : 'moonGood')}</span>
+        <div class="item-val num sm">${(Math.round(r.mins / 6) / 10).toLocaleString('th-TH')}<small> ชม.</small> ${r.quality ? `<span class="pchip" style="--c:${SLEEP_Q[r.quality].c}">${SLEEP_Q[r.quality].th}</span>` : ''}</div>
         <div class="item-body">
-          <div class="item-meta">${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${r.bed}–${r.wake} น.
-            ${r.quality ? `<span class="pchip" style="--c:${SLEEP_Q[r.quality].c}">${SLEEP_Q[r.quality].th}</span>` : ''}</div>
+          <div class="item-meta">${fmtDay(r.ts.slice(0, 10), { weekday: 'short', year: undefined })} · ${r.bed}–${r.wake}</div>
           <div class="sl-bar ${v[0]}"><i style="width:${Math.min(100, (r.mins / 600) * 100).toFixed(0)}%"></i></div>
         </div>
         <div class="item-act"><button class="btn danger sm" data-del="${r.id}">ลบ</button></div>
@@ -1483,7 +1491,7 @@
     if (!on && demoLink && !installed) { location.replace(location.pathname); return; }
     S.demo(on ? Demo.build(daysBetween(addDays(today(), -6), today()), mergeBP) : null);
     weekOffset = 0; monthOffset = 0;
-    rep.to = on ? today() : null; rep.from = on ? addDays(today(), -6) : null;
+    rep.days = on ? 7 : 30;
   }
   function bindDemo(el) {
     const b = $('[data-demo]', el);
@@ -1543,7 +1551,7 @@
       if (Math.abs(d) < 1) return '<span class="delta same">≈ เท่าเดิม</span>';
       return `<span class="delta ${d < 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`;
     };
-    return `<div class="ov ${st}">
+    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(st === 'high' ? 'heartHigh' : st === 'low' ? 'heartLow' : nH + nL ? 'heart' : 'yay')}</span>
         <div class="ov-main">
           <span class="ov-label">ความดันเฉลี่ย</span>
           <b class="ov-val num">${r0(s.sysAvg)}<span>/</span>${r0(s.diaAvg)}</b>
@@ -1574,7 +1582,7 @@
     return `<div class="prow-list">${PERIOD_KEYS.map(p => {
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
-        <div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
+        ${Mascot.scene(p)}<div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
         ${s.n ? `<div class="prow-avg num"><span class="${c(s.sysAvg, t.sysHigh, t.sysLow)}">${r0(s.sysAvg)}</span>/<span class="${c(s.diaAvg, t.diaHigh, t.diaLow)}">${r0(s.diaAvg)}</span><small>เฉลี่ย</small></div>
         <div class="prow-range num">${r0(s.sysMin)}–${r0(s.sysMax)}<small>ช่วงค่าบน</small></div>
         <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : '✓<small>ปกติ</small>'}</div>`
@@ -1610,10 +1618,10 @@
     if (!sleeps.length && !kDays.length) return '';
     const sa = sleepAvg(sleeps), short = sleeps.filter(r => r.mins < 360).length;
     return `<section class="card"><h2>${title}</h2><div class="kpis">
-      ${sleeps.length ? `<div class="kpi"><span>นอนเฉลี่ย</span><b class="num">${(Math.round(sa / 6) / 10).toLocaleString('th-TH')}</b><small>ชม./คืน (${sleeps.length} คืน)</small>
+      ${sleeps.length ? `<div class="kpi">${Mascot({ ok: 'moonGood', warn: 'moonOk', bad: 'moonPoor' }[sleepVerdict(sa)[0]])}<span>นอนเฉลี่ย</span><b class="num">${(Math.round(sa / 6) / 10).toLocaleString('th-TH')}</b><small>ชม./คืน (${sleeps.length} คืน)</small>
         ${lvBadge(sleepVerdict(sa))}${short ? `<small class="c-high">นอนน้อยกว่า 6 ชม. ${short} คืน</small>` : ''}</div>` : ''}
-      ${kDays.length ? `<div class="kpi"><span>แคลอรี่เฉลี่ย</span><b class="num">${kc(avg(kDays))}</b><small>แคล/วัน (${kDays.length} วันที่บันทึก)</small></div>` : ''}
-      ${nDays.length ? `<div class="kpi"><span>โซเดียมเฉลี่ย</span><b class="num">${kc(avg(nDays))}</b><small>มก./วัน (แนะนำไม่เกิน ${kc(NA_LIMIT)})</small>
+      ${kDays.length ? `<div class="kpi">${Mascot('apple')}<span>แคลอรี่เฉลี่ย</span><b class="num">${kc(avg(kDays))}</b><small>แคล/วัน (${kDays.length} วันที่บันทึก)</small></div>` : ''}
+      ${nDays.length ? `<div class="kpi">${Mascot('salt')}<span>โซเดียมเฉลี่ย</span><b class="num">${kc(avg(nDays))}</b><small>มก./วัน (แนะนำไม่เกิน ${kc(NA_LIMIT)})</small>
         ${nDays.some(v => v > NA_LIMIT) ? `<small class="c-high">เกิน ${nDays.filter(v => v > NA_LIMIT).length} จาก ${nDays.length} วัน</small>` : ''}</div>` : ''}
     </div></section>`;
   }
@@ -1626,8 +1634,8 @@
     const w = ofKind(ms, 'weight'), g = ofKind(ms, 'glucose'), fast = g.filter(m => m.context === 'fasting'), gs = fast.length ? fast : g;
     if (!w.length && !g.length) return '';
     return `<section class="card"><h2>น้ำหนักและน้ำตาล</h2><div class="kpis">
-      ${w.length ? `<div class="kpi"><span>น้ำหนักล่าสุด</span><b class="num">${r1(w[w.length - 1].value)}</b><small>กก.${w.length > 1 ? ` · ${chg(w[0].value, w[w.length - 1].value, ' กก.')}` : ''}</small></div>` : ''}
-      ${g.length ? `<div class="kpi"><span>น้ำตาลเฉลี่ย${fast.length ? ' (งดอาหาร)' : ''}</span><b class="num">${r0(avg(gs.map(m => m.value)))}</b><small>mg/dL · ต่ำสุด ${Math.min(...gs.map(m => m.value))} สูงสุด ${Math.max(...gs.map(m => m.value))}</small></div>` : ''}
+      ${w.length ? `<div class="kpi">${Mascot('scale')}<span>น้ำหนักล่าสุด</span><b class="num">${r1(w[w.length - 1].value)}</b><small>กก.${w.length > 1 ? ` · ${chg(w[0].value, w[w.length - 1].value, ' กก.')}` : ''}</small></div>` : ''}
+      ${g.length ? `<div class="kpi">${Mascot('drop')}<span>น้ำตาลเฉลี่ย${fast.length ? ' (งดอาหาร)' : ''}</span><b class="num">${r0(avg(gs.map(m => m.value)))}</b><small>mg/dL · ต่ำสุด ${Math.min(...gs.map(m => m.value))} สูงสุด ${Math.max(...gs.map(m => m.value))}</small></div>` : ''}
     </div></section>`;
   }
 
@@ -1645,6 +1653,7 @@
     }));
     const abnDays = days.filter(d => list.some(r => r.ts.startsWith(d) && isAbn(r)));
     const prevList = S.list('bp', addDays(start, -7), addDays(start, -1));
+    const weekMt = S.list('metrics', start, end);
     const sleeps = S.list('sleep', start, end);
     const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
     const nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
@@ -1659,7 +1668,7 @@
         ${list.length ? overview(list, prevList, 'สัปดาห์ก่อน') : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${lifeKpis(sleeps, kDays, nDays)}
-      ${metricKpis(S.list('metrics', start, end))}
+      ${metricKpis(weekMt)}
       ${list.length ? `
       <section class="card">
         <div class="card-head">
@@ -1672,9 +1681,10 @@
         ${Charts.legend(series, '<span><i class="ring"></i>ผิดปกติ</span>')}
         ${Charts.line({ width: chartW(), fontPx: chartFont(), xLabels: days.map(d => (chartW() < chartFont() * 32 ? String(toDate(d).getDate()) : fmtDayShort(d))), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
       </section>
-      <section class="card"><h2>แยกตามช่วงเวลา</h2>${periodRows(list)}</section>
+      <section class="card"><h2>แยกตามช่วงเวลา</h2>${periodRows(list)}</section>` : ''}
+      ${list.length || meals.length || sleeps.length || weekMt.length ? `
       <section class="card">
-        <div class="card-head"><h2>รายวัน <small>(ความดัน การนอน อาหาร)</small></h2>${abnDays.length ? `<span class="badge high">ผิดปกติ ${abnDays.length} วัน</span>` : '<span class="badge normal">ปกติทุกวัน</span>'}</div>
+        <div class="card-head"><h2>รายวัน <small>(ความดัน การนอน อาหาร)</small></h2>${!list.length ? '' : abnDays.length ? `<span class="badge high">ผิดปกติ ${abnDays.length} วัน</span>` : '<span class="badge normal">ปกติทุกวัน</span>'}</div>
         <div class="day-list">${days.slice().reverse().map(d => {
             const bad = abnDays.includes(d);
             const ms = meals.filter(m => m.ts.startsWith(d));
@@ -1711,9 +1721,10 @@
   function delta(cur, prev, unit = '', goodWhenDown = true) {
     if (cur == null || prev == null) return '<span class="delta muted">ไม่มีข้อมูลเดือนก่อน</span>';
     const d = Math.round((cur - prev) * 10) / 10;
-    if (Math.abs(d) < 0.5) return '<span class="delta same">≈ เท่าเดิม</span>';
+    const fine = goodWhenDown === null; // น้ำหนัก: ดูละเอียดถึง 0.1 และไม่ตัดสินว่าขึ้นหรือลงคือดี
+    if (Math.abs(d) < (fine ? 0.1 : 0.5)) return '<span class="delta same">≈ เท่าเดิม</span>';
     const good = goodWhenDown ? d < 0 : d > 0;
-    return `<span class="delta ${good ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}${unit} จากเดือนก่อน</span>`;
+    return `<span class="delta ${fine ? 'same' : good ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${fine ? r1(Math.abs(d)) : Math.abs(Math.round(d))}${unit} จากเดือนก่อน</span>`;
   }
 
   function viewMonth(el) {
@@ -1775,9 +1786,9 @@
       <section class="card"><h2>แยกตามช่วงเวลา</h2>${periodRows(list)}</section>` : ''}
 
       ${mt.length ? `<section class="card"><h2>น้ำหนักและน้ำตาล</h2><div class="kpis">
-        ${wAvg(mt) != null ? `<div class="kpi"><span>น้ำหนักเฉลี่ย</span><b class="num">${r1(wAvg(mt))}</b><small>กก.</small>${delta(wAvg(mt), wAvg(pmt), ' กก.')}</div>` : ''}
-        ${gAvg(mt) != null ? `<div class="kpi"><span>น้ำตาลขณะงดอาหาร</span><b class="num">${r0(gAvg(mt))}</b><small>mg/dL เฉลี่ย</small>${delta(gAvg(mt), gAvg(pmt), '')}</div>`
-          : gAny(mt) ? `<div class="kpi"><span>น้ำตาล</span><b class="num">${gAny(mt)}</b><small>ครั้งที่วัด</small></div>` : ''}
+        ${wAvg(mt) != null ? `<div class="kpi">${Mascot('scale')}<span>น้ำหนักเฉลี่ย</span><b class="num">${r1(wAvg(mt))}</b><small>กก.</small>${delta(wAvg(mt), wAvg(pmt), ' กก.', null)}</div>` : ''}
+        ${gAvg(mt) != null ? `<div class="kpi">${Mascot('drop')}<span>น้ำตาลขณะงดอาหาร</span><b class="num">${r0(gAvg(mt))}</b><small>mg/dL เฉลี่ย</small>${delta(gAvg(mt), gAvg(pmt), '')}</div>`
+          : gAny(mt) ? `<div class="kpi">${Mascot('drop')}<span>น้ำตาล</span><b class="num">${gAny(mt)}</b><small>ครั้งที่วัด</small></div>` : ''}
       </div></section>` : ''}
 
       ${lifeKpis(sleeps, kDays, nDays)}
@@ -1813,26 +1824,27 @@
   /* =========================================================
      6. รายงานสำหรับหมอ (พิมพ์ / บันทึกเป็น PDF)
      ========================================================= */
-  const rep = { from: null, to: null, metrics: true, labs: true, sleep: true, meals: true };
+  const rep = { from: null, to: null, days: 30, metrics: true, labs: true, sleep: true, meals: true };
 
   function viewReport(el) {
-    if (!rep.from) { rep.to = today(); rep.from = addDays(rep.to, -29); }
+    if (rep.days) { rep.to = today(); rep.from = addDays(rep.to, -(rep.days - 1)); } // เปิดแอปค้างข้ามวัน ช่วงต้องเลื่อนตามวันนี้
     el.innerHTML = `
       <section class="card no-print">
         <h1>รายงานสำหรับแพทย์</h1>
         <p class="hint top">เลือกช่วงวัน แล้วกดส่งออกเป็น PDF ไปให้แพทย์ดู</p>
         <div class="seg-tabs presets">
-          ${[7, 30, 90].map(n => `<button type="button" class="${rep.to === today() && rep.from === addDays(today(), -(n - 1)) ? 'on' : ''}" data-preset="${n}">${n} วัน</button>`).join('')}
+          ${[7, 30, 90].map(n => `<button type="button" class="${rep.days === n ? 'on' : ''}" data-preset="${n}">${n} วัน</button>`).join('')}
         </div>
         <div class="row2">
           <label class="field"><span>ตั้งแต่วันที่</span><input type="date" id="rFrom" value="${rep.from}"></label>
           <label class="field"><span>ถึงวันที่</span><input type="date" id="rTo" value="${rep.to}"></label>
         </div>
-        <div class="checks">
-          <label><input type="checkbox" id="rMetrics" ${rep.metrics ? 'checked' : ''}> รวมน้ำหนัก/น้ำตาล</label>
-          <label><input type="checkbox" id="rLabs" ${rep.labs ? 'checked' : ''}> รวมผลเจาะเลือด</label>
-          <label><input type="checkbox" id="rSleep" ${rep.sleep ? 'checked' : ''}> รวมการนอน</label>
-          <label><input type="checkbox" id="rMeals" ${rep.meals ? 'checked' : ''}> รวมอาหารที่กิน (เช้า กลางวัน เย็น ของว่าง)</label>
+        <p class="ck-label">ใส่อะไรในรายงานบ้าง <small>(นอกจากความดัน)</small></p>
+        <div class="checks tiles">
+          <label><input type="checkbox" id="rMetrics" ${rep.metrics ? 'checked' : ''}> ${Mascot('scale')}<span>น้ำหนัก น้ำตาล</span></label>
+          <label><input type="checkbox" id="rLabs" ${rep.labs ? 'checked' : ''}> ${Mascot('drop')}<span>ผลเจาะเลือด</span></label>
+          <label><input type="checkbox" id="rSleep" ${rep.sleep ? 'checked' : ''}> ${Mascot('moonGood')}<span>การนอน</span></label>
+          <label><input type="checkbox" id="rMeals" ${rep.meals ? 'checked' : ''}> ${Mascot('apple')}<span>อาหารที่กิน</span></label>
         </div>
         <div class="actions">
           <button class="btn primary big" id="printBtn">ส่งออก PDF / พิมพ์</button>
@@ -1845,14 +1857,15 @@
 
     bindDemo(el);
     const rerender = () => { $('#sheet', el).innerHTML = reportSheet(); };
-    $('#rFrom', el).addEventListener('change', e => { rep.from = e.target.value || rep.from; rerender(); });
-    $('#rTo', el).addEventListener('change', e => { rep.to = e.target.value || rep.to; rerender(); });
+    const custom = () => { rep.days = 0; $$('[data-preset]', el).forEach(b => b.classList.remove('on')); rerender(); };
+    $('#rFrom', el).addEventListener('change', e => { rep.from = e.target.value || rep.from; custom(); });
+    $('#rTo', el).addEventListener('change', e => { rep.to = e.target.value || rep.to; custom(); });
     $('#rMetrics', el).addEventListener('change', e => { rep.metrics = e.target.checked; rerender(); });
     $('#rMeals', el).addEventListener('change', e => { rep.meals = e.target.checked; rerender(); });
     $('#rLabs', el).addEventListener('change', e => { rep.labs = e.target.checked; rerender(); });
     $('#rSleep', el).addEventListener('change', e => { rep.sleep = e.target.checked; rerender(); });
     $$('[data-preset]', el).forEach(b => b.addEventListener('click', () => {
-      rep.to = today(); rep.from = addDays(rep.to, -(Number(b.dataset.preset) - 1)); viewReport(el);
+      rep.days = Number(b.dataset.preset); viewReport(el);
     }));
     $('#printBtn', el).addEventListener('click', () => {
       const old = document.title;
@@ -1949,9 +1962,10 @@
       ${!list.length ? empty('ไม่มีข้อมูลความดันในช่วงวันที่เลือก') : `
       <h2>สรุปภาพรวม</h2>
       ${overview(list)}
-      ${findings(list, from, to)}
+      ${findings(list, from, to)}`}
       ${lifeFindings(metrics, sleeps, kDays, nDays)}
       ${dailyTable(days, list, metrics, sleeps, meals)}
+      ${!list.length ? '' : `
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
       <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list)}</div>
       <h2>กราฟค่าเฉลี่ยรายวัน</h2>
@@ -2256,10 +2270,10 @@
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
         <p class="hint top">ตามมาตรฐานทางการแพทย์ สำหรับผู้ใหญ่</p>
         <ul class="bp-ref">
-          <li class="low"><b>ต่ำ</b><span class="num">ต่ำกว่า ${t.sysLow}/${t.diaLow}</span></li>
-          <li class="normal"><b>ปกติ</b><span class="num">${t.sysLow}–${t.sysHigh - 1} / ${t.diaLow}–${t.diaHigh - 1}</span></li>
-          <li class="high"><b>สูง</b><span class="num">${t.sysHigh}/${t.diaHigh} ขึ้นไป</span></li>
-          <li class="crisis"><b>สูงอันตราย</b><span class="num">${CRISIS.sys}/${CRISIS.dia} ขึ้นไป</span></li>
+          <li class="low">${Mascot('heartLow')}<b>ต่ำ</b><span class="num">ต่ำกว่า ${t.sysLow}/${t.diaLow}</span></li>
+          <li class="normal">${Mascot('heart')}<b>ปกติ</b><span class="num">${t.sysLow}–${t.sysHigh - 1} / ${t.diaLow}–${t.diaHigh - 1}</span></li>
+          <li class="high">${Mascot('heartHigh')}<b>สูง</b><span class="num">${t.sysHigh}/${t.diaHigh} ขึ้นไป</span></li>
+          <li class="crisis">${Mascot('heartHigh')}<b>สูงอันตราย</b><span class="num">${CRISIS.sys}/${CRISIS.dia} ขึ้นไป</span></li>
         </ul>
         <p class="hint">ถ้าค่าบนหรือค่าล่างตัวใดตัวหนึ่งเข้าเกณฑ์ ถือว่าอยู่ในกลุ่มนั้น</p>
       </section>
@@ -2268,7 +2282,7 @@
         <h2>เตือนเวลาวัดความดัน</h2>
         <label class="switch"><input type="checkbox" id="rmOn" ${rm.enabled ? 'checked' : ''}><span></span> เปิดการแจ้งเตือน</label>
         <div class="times">
-          ${PERIOD_KEYS.map(p => `<label class="time-row"><span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
+          ${PERIOD_KEYS.map(p => `<label class="time-row">${Mascot.scene(p)}<span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
         </div>
         <p class="hint">ให้เตือนแม้ปิดแอป: กด “เพิ่มเข้าปฏิทิน”</p>
         <div class="actions"><button class="btn ghost" id="icsBtn">เพิ่มเข้าปฏิทิน</button></div>

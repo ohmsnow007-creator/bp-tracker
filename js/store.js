@@ -116,7 +116,9 @@ const Store = (() => {
     update(coll, id, patch) {
       const r = data[coll].find(x => x.id === id);
       if (!r) return;
-      Object.assign(r, patch); sortColl(coll); save();
+      const old = { ...r };
+      Object.assign(r, patch); sortColl(coll);
+      try { save(); } catch (e) { Object.assign(r, old); sortColl(coll); throw e; } // เก็บไม่สำเร็จ → คืนค่าเดิม
     },
     remove(coll, id) { data[coll] = data[coll].filter(r => r.id !== id); save(); },
 

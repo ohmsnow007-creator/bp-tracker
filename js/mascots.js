@@ -33,6 +33,17 @@ const Mascot = (() => {
     moonGood: moonFace('#ffd84d', '#f2b927', face(60, 70, { eyes: 'shut' }), '<path class="ms-z" d="M8 34h10L8 46h10M20 14h7l-7 9h7" fill="none" stroke="#6d5bd0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
     moonOk: moonFace('#ffe38a', '#eac75a', face(60, 71, { eyes: 'half', mouth: 'flat' })),
     moonPoor: moonFace('#e9dcae', '#cfbd85', face(60, 69, { eyes: 'tired', mouth: 'sad' })),
+    // หมอหัวใจ กังวล / อ่อนแรง (ผลสูง / ต่ำ)
+    heartHigh: `${feet(50, 70, 104)}${heartBody(face(60, 56, { mouth: 'sad' }))}<path d="M100 22q8 10 0 15-8-5 0-15z" fill="#58c4f5" ${L}/>`,
+    heartLow: `${feet(50, 70, 104)}${heartBody(face(60, 56, { eyes: 'half', mouth: 'flat' }))}`,
+    // ตาชั่ง
+    scale: `${feet(46, 74, 100)}<path d="M22 72q-10 2-12 11" fill="none" ${L}/>${wave('M98 72q11-2 13-14', 98, 72)}
+      <rect x="20" y="22" width="80" height="80" rx="20" fill="#8fd3a8" ${L}/><path d="M36 50a24 20 0 0 1 48 0z" fill="#fff" ${L}/><path d="M60 49l7-11" stroke="#f0506a" stroke-width="4" stroke-linecap="round"/>
+      ${face(60, 69, { mouth: 'open' })}`,
+    // ขวดเกลือ
+    salt: `${feet(48, 72, 103)}<path d="M28 74q-10 2-13 12" fill="none" ${L}/>${wave('M92 70q10-2 13-14', 92, 70)}
+      <path d="M34 42h52l7 56a7 7 0 0 1-7 7H34a7 7 0 0 1-7-7z" fill="#e8f7ff" ${L}/><path d="M36 42q0-28 24-28t24 28z" fill="#9aa8b8" ${L}/>
+      <g fill="${INK}"><circle cx="50" cy="30" r="2.500"/><circle cx="60" cy="25" r="2.500"/><circle cx="70" cy="30" r="2.500"/></g>${face(60, 64, { mouth: 'open' })}`,
     // นาฬิกาปลุก เตือนให้วัด
     clock: `${feet(46, 74, 101)}<path d="M23 66q-10 2-13 12" fill="none" ${L}/>${wave('M97 66q11-2 14-14', 97, 66)}
       <path d="M60 22v-8M52 13h16" ${L}/><g class="ms-ring" style="transform-origin:60px 60px"><path d="M22 40a17 17 0 0 1 24-20zM98 40a17 17 0 0 0-24-20z" fill="#ff8fa3" ${L}/></g>
@@ -106,6 +117,9 @@ const Mascot = (() => {
       ${rays(60, 50, 36, 46, 0, 330, 30)}<circle cx="60" cy="50" r="30" fill="#ffc61a" ${L}/>
       <path d="M37 42h46" ${L}/><path d="M39 42h19v5a9 9 0 0 1-19 0zM62 42h19v5a9 9 0 0 1-19 0z" fill="${INK}" ${L}/><path d="M44 45l4 5M67 45l4 5" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/>
       <ellipse cx="39" cy="61" rx="4.500" ry="3" fill="#ff8f6b"/><ellipse cx="81" cy="61" rx="4.500" ry="3" fill="#ff8f6b"/><path d="M52 62q8 11 16 0z" fill="#b3263e" ${L}/>`,
+    snack: `<rect width="120" height="100" fill="#ffd9e6"/><circle cx="14" cy="18" r="5" fill="#fff"/><circle cx="106" cy="26" r="6" fill="#fff"/><circle cx="102" cy="88" r="5" fill="#fff"/>
+      <circle cx="60" cy="50" r="38" fill="#e8ab62" ${L}/><path d="M60 16a34 34 0 0 1 34 34q-1 9-8 6t-9 6-10 5-8 6-10-5-9-1-5-9-9-8A34 34 0 0 1 60 16z" fill="#ff7fa8" ${L}/>
+      <path d="M38 30l5 3M60 22v5M80 32l-5 4M86 48h-5" stroke="#fff" stroke-width="3.500" stroke-linecap="round"/>${face(60, 48, { gap: 12 })}`,
     evening: `<rect width="120" height="100" fill="#4b3f94"/><rect y="62" width="120" height="38" fill="#8a5fb8"/>${star(20, 22, 8)}${star(100, 20, 7)}${star(98, 56, 5)}${star(16, 56, 4)}
       <path d="M72 14a35 35 0 1 0 18 52A30 30 0 0 1 72 14z" fill="#ffe27a" ${L}/><path d="M39 50q4 4 8 0M57 52q4 4 8 0" fill="none" ${L}/><ellipse cx="38" cy="58" rx="4" ry="2.600" fill="#ff9d8a"/><ellipse cx="66" cy="60" rx="4" ry="2.600" fill="#ff9d8a"/><path d="M48 60q4 5 8 0" fill="none" ${L}/>
       <path d="M-4 104V88h14V78l9-7 9 7v10h56V76l11-8 11 8v12h18v16z" fill="#2d2763" ${L}/><path d="M16 82h6v6h-6zM92 80h6v6h-6z" fill="#ffe27a"/>`,
