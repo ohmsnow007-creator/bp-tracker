@@ -1088,13 +1088,15 @@ body.onboard { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   background: transparent; color: #fff; cursor: pointer; touch-action: none; outline: none; -webkit-tap-highlight-color: transparent;
 }
-.logo-zoom.full { background: #0279b8; }
 .lz-bg { position: absolute; inset: 0; background: #0279b8; will-change: transform; }
-.lz-logo { position: relative; width: min(70vw, 46vh, 420px); aspect-ratio: 1; display: block; will-change: transform; }
+.lz-logo { position: relative; width: min(70vw, 46vh, 420px); aspect-ratio: 1; display: block; will-change: opacity; }
+.lz-group { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; will-change: transform; }
+.lz-mini > * { position: absolute; margin: 0; white-space: nowrap; will-change: opacity; }
+.lz-mini { position: absolute; inset: 0; font-size: 1.05rem; font-weight: 700; }
+.lz-mini svg { width: 28px; height: 28px; }
 .lz-logo svg { width: 100%; height: 100%; display: block; }
-.lz-name { position: relative; font-size: 2.4rem; line-height: 1.2; white-space: nowrap; will-change: transform; }
+.lz-name { position: relative; font-size: 2.4rem; line-height: 1.2; white-space: nowrap; will-change: opacity; }
 .lz-hint { position: relative; font-size: 1.05rem; font-weight: 500; will-change: opacity; }
-.brand.flying > * { visibility: hidden; }
 
 /* v1.13: ปุ่มจำนวนอาหาร */
 .pk-item { padding: 12px; border-radius: 14px; gap: 10px; }

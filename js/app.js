@@ -2122,80 +2122,97 @@
   }
 
   /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ----------
-     ขยับเฉพาะ transform/opacity เพื่อให้ลื่นบนมือถือ: แถบบนยืดลงมาเต็มจอ (สีเดียวกัน ไม่เห็นรอยต่อ) โลโก้และชื่อขยายจากแถบบนมากลางจอ และอยู่บนพื้นสีฟ้าตลอดทาง */
-  /** boot = เพิ่งเปิดแอป: เริ่มที่โลโก้เต็มจอ ค้างไว้ครู่หนึ่ง แล้วค่อยๆ ซูมออกเข้าหน้าใช้งาน (แตะ = ข้าม) */
+     แถบบนยืดลงมาเต็มจอ (สีเดียวกัน) · โลโก้+ชื่อใหญ่ขยับเป็นก้อนเดียว เส้นทางเดียว · ชื่อเล็กบนแถบค่อยๆ จาง
+     ช่วงต้น/ท้ายสลับกับโลโก้ตัวจริงด้วยการจางทับกัน จึงไม่เห็นการกระโดด · ใช้เฉพาะ transform/opacity
+     boot = เพิ่งเปิดแอป: เริ่มที่โลโก้เต็มจอ ค้างไว้ครู่หนึ่ง แล้วค่อยๆ ซูมออกเข้าหน้าใช้งาน (แตะ = ข้าม) */
   function openLogo(boot = false) {
     if (!boot && $('.logo-zoom')) return;
     const brand = $('#brandBtn'), bLogo = $('svg', brand), bName = $('span', brand);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const z = boot ? $('#splash') : document.createElement('button');
     if (!boot) {
-    z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
-    z.innerHTML = `<i class="lz-bg"></i><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ</small>`;
-    document.body.append(z);
+      z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
+      z.innerHTML = `<i class="lz-bg"></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ</small>`;
+      document.body.append(z);
     }
-    const bg = $('.lz-bg', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const ms = boot ? (still ? 400 : 1700) : still ? 220 : 900, easing = 'cubic-bezier(.6, 0, .25, 1)';
+    const bg = $('.lz-bg', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
+    // สำเนาโลโก้+ชื่อเล็ก วางทับตัวจริงบนแถบบน
+    const mini = document.createElement('span');
+    mini.className = 'lz-mini'; mini.setAttribute('aria-hidden', 'true');
+    mini.innerHTML = bLogo.outerHTML + bName.outerHTML;
+    if (!still) bg.after(mini);
+    const mLogo = mini.firstChild, mName = mini.lastChild;
 
-    // ท่า "ย่อ" ของแต่ละชิ้น = ทับตำแหน่งเดิมในแถบบนพอดี
-    const onto = (el, src) => {
-      const a = src.getBoundingClientRect(), b = el.getBoundingClientRect();
-      return `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})`;
+    /* แต่ละชิ้น: [element, สมบัติ, ค่าตอนอยู่บนแถบ, ค่าตอนเต็มจอ, ช่วงเวลาตอนซูมเข้า, ช่วงเวลาตอนซูมออก] (ช่วงเวลา 0–1) */
+    let parts = [];
+    const measure = () => {
+      if (still) { parts = [[z, 'opacity', '0', '1', [0, 1], [0, 1]]]; return; }
+      const o = z.getBoundingClientRect();
+      [[mLogo, bLogo], [mName, bName]].forEach(([el, src]) => {
+        const r = src.getBoundingClientRect();
+        el.style.left = `${r.left - o.left}px`; el.style.top = `${r.top - o.top}px`;
+      });
+      const g = group.getBoundingClientRect(), l = logo.getBoundingClientRect(), h = bLogo.getBoundingClientRect();
+      const cx = l.left + l.width / 2, cy = l.top + l.height / 2;
+      group.style.transformOrigin = `${cx - g.left}px ${cy - g.top}px`;
+      const small = `translate(${h.left + h.width / 2 - cx}px, ${h.top + h.height / 2 - cy}px) scale(${h.width / l.width})`;
+      const up = o.height - $('.app-header').getBoundingClientRect().bottom;
+      parts = [
+        [bg, 'transform', `translate(0px, ${-up}px)`, 'translate(0px, 0px)', [0, 1], [0, 1]],
+        [group, 'transform', small, 'translate(0px, 0px) scale(1)', [0, 1], [0, 1]],
+        [logo, 'opacity', '0', '1', [0, 0.08], [0.9, 1]],
+        [mLogo, 'opacity', '1', '0', [0.04, 0.14], [0.8, 0.92]],
+        [mName, 'opacity', '1', '0', [0, 0.22], [0.6, 0.92]],
+        [name, 'opacity', '0', '1', [0.3, 0.75], [0, 0.4]],
+        ...(hint ? [[hint, 'opacity', '0', '1', [0.8, 1], [0, 0.15]]] : []),
+      ];
     };
-    const up = bg.offsetHeight - $('.app-header').getBoundingClientRect().bottom;
-    const parts = still ? [[z, { opacity: 0 }, { opacity: 1 }]] : [
-      [bg, { transform: `translate3d(0, ${-up}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-      [logo, { transform: onto(logo, bLogo) }, { transform: 'translate(0px, 0px) scale(1)' }],
-      [name, { transform: onto(name, bName) }, { transform: 'translate(0px, 0px) scale(1)' }],
-      ...(hint ? [[hint, { opacity: 0 }, { opacity: 1 }]] : []),
-    ];
-    if (still) z.classList.add('full');
+
     let anims = [];
-    const play = (steps, done) => {
-      anims = steps.map(([el, from, to]) => el.animate([from, to], el === hint
-        ? { duration: to.opacity ? 260 : 120, delay: to.opacity ? ms - 160 : 0, easing: 'ease-out', fill: 'both' }
-        : { duration: ms, easing, fill: 'both' }));
+    const play = (opening, ms, done) => {
+      // เริ่มจากค่าปัจจุบันเสมอ แตะกลางคันก็ต่อเนื่อง
+      const now = parts.map(([el, k, sm, full]) => (anims.length ? getComputedStyle(el)[k] : opening ? sm : full));
+      const old = anims, ease = opening ? 'cubic-bezier(.55, 0, .2, 1)' : 'cubic-bezier(.45, 0, .15, 1)';
+      anims = parts.map(([el, k, sm, full, tin, tout], i) => {
+        const [s, e] = opening ? tin : tout;
+        return el.animate([{ [k]: now[i] }, { [k]: opening ? full : sm }], { duration: ms * (e - s), delay: ms * s, easing: k === 'transform' ? ease : 'ease-in-out', fill: 'both' });
+      });
+      old.forEach(a => a.cancel());
       let ended = false;
       const end = () => { if (!ended) { ended = true; done(); } };
-      anims[0].onfinish = end;
-      setTimeout(end, ms + 150); // เผื่อเบราว์เซอร์ไม่แจ้งว่าแอนิเมชันจบ
+      anims[0].onfinish = () => requestAnimationFrame(end);
+      setTimeout(end, ms + 250); // เผื่อเบราว์เซอร์ไม่แจ้งว่าแอนิเมชันจบ
     };
+    const finish = () => { document.documentElement.classList.remove('boot'); z.remove(); };
 
-    let closing = false;
-    brand.classList.add('flying'); // ซ่อนตัวจริงระหว่างที่ตัวลอยแทนที่
+    let closing = false, opened = boot;
     if (boot) {
-      z.classList.add('full');
       const go = () => {
         if (closing) return;
         closing = true;
-        z.classList.toggle('full', still);
-        play(parts.map(([el, from, to]) => [el, to, from]), () => { document.documentElement.classList.remove('boot'); brand.classList.remove('flying'); z.remove(); });
+        measure(); // วัดตอนจะเริ่มจริง (ฟอนต์และขนาดจอนิ่งแล้ว) ไม่งั้นลงจอดคลาดตำแหน่ง
+        play(false, still ? 400 : 1500, finish);
       };
       z.addEventListener('click', go);
-      // รอให้หน้าใช้งานด้านหลังวาดเสร็จก่อน แล้วค่อยซูม จะได้ไม่กระตุก
-      setTimeout(() => {
+      // รอฟอนต์และหน้าใช้งานด้านหลังวาดเสร็จก่อน แล้วค่อยซูม
+      setTimeout(async () => {
+        setTimeout(go, 1200);
+        try { await document.fonts.ready; } catch { /* ignore */ }
         let last = 0, calm = 0;
-        const wait = t => { calm = last && t - last < 24 ? calm + 1 : 0; last = t; if (calm >= 3) go(); else if (!closing) requestAnimationFrame(wait); };
+        const wait = t => { calm = last && t - last < 24 ? calm + 1 : 0; last = t; if (calm >= 4) go(); else if (!closing) requestAnimationFrame(wait); };
         requestAnimationFrame(wait);
-        setTimeout(go, 800);
-      }, 1000);
+      }, 900);
       return;
     }
-    play(parts, () => { if (!closing) z.classList.add('full'); });
+    measure();
+    play(true, still ? 220 : 900, () => { opened = true; });
     z.focus({ preventScroll: true });
     let kb = false; // ปิดด้วยคีย์บอร์ด → คืนโฟกัสให้ปุ่ม (แตะจอไม่ต้อง จะได้ไม่มีกรอบขึ้น)
     const close = () => {
       if (closing) return;
       closing = true;
-      // เริ่มจากท่าปัจจุบัน แตะกลางคันก็ไม่กระตุก
-      const now = parts.map(([el, from]) => {
-        const cs = getComputedStyle(el), k = Object.keys(from)[0];
-        return [el, { [k]: cs[k] }, from];
-      });
-      if (!still) z.classList.remove('full');
-      const old = anims;
-      play(now, () => { brand.classList.remove('flying'); z.remove(); if (kb) brand.focus({ preventScroll: true }); });
-      old.forEach(a => a.cancel());
+      if (opened) measure();
+      play(false, still ? 220 : 950, () => { finish(); if (kb) brand.focus({ preventScroll: true }); });
     };
     z.addEventListener('click', close);
     z.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') kb = true; if (e.key === 'Escape') close(); });
