@@ -6,7 +6,7 @@
   const PERIOD_KEYS = ['morning', 'noon', 'evening'];
   const PERIODS = {
     morning: { th: 'เช้า', color: '#0284c7' },
-    noon: { th: 'กลางวัน', color: '#ea580c' },
+    noon: { th: 'กลางวัน', color: '#08873d' },
     evening: { th: 'เย็น', color: '#7c3aed' },
   };
   const MEALS = { breakfast: 'มื้อเช้า', lunch: 'มื้อกลางวัน', dinner: 'มื้อเย็น', snack: 'ของว่าง' };
@@ -225,6 +225,9 @@
     if (name === 'metrics') history.replaceState(null, '', '#/bp');
     if (S.isDemo() && view !== 'summary' && view !== 'report') setDemo(false);
     drawDemoBar();
+    const welcome = needProfile();
+    document.body.classList.toggle('onboard', welcome);
+    if (welcome) { $('#reminderBar').hidden = true; viewWelcome(main); return; }
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === view));
     routes[view](main, sub);
     updateReminderBar();
@@ -604,7 +607,7 @@
   /* =========================================================
      3. บันทึกการกิน (เมนู + แคลอรี่โดยประมาณ)
      ========================================================= */
-  const MEAL_COLORS = { breakfast: '#0284c7', lunch: '#ea580c', dinner: '#7c3aed', snack: '#be185d' };
+  const MEAL_COLORS = { breakfast: '#0284c7', lunch: '#08873d', dinner: '#7c3aed', snack: '#be185d' };
   const MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'snack'];
   const mealDraft = { items: [], cat: '', editing: null, text: '', tags: null, ts: '', meal: null };
   const kc = n => Math.round(n).toLocaleString('th-TH');
@@ -1779,6 +1782,7 @@
         </div>
         <dl>
           <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
+          ${st.age ? `<div><dt>อายุ</dt><dd>${ageNow(st)} ปี</dd></div>` : ''}
           <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
           <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg</dd></div>
         </dl>
@@ -1867,11 +1871,141 @@
   /* =========================================================
      7. ตั้งค่า
      ========================================================= */
+  /* =========================================================
+     โปรไฟล์ผู้ป่วย: ต้องกรอกก่อนเข้าใช้ครั้งแรก · แก้ได้ในตั้งค่า
+     ========================================================= */
+  const ageNow = st => {
+    if (!st.age) return null;
+    const a = st.ageAt || today(), b = today();
+    return st.age + Math.max(0, +b.slice(0, 4) - +a.slice(0, 4) - (b.slice(5) < a.slice(5) ? 1 : 0));
+  };
+  const lastWeight = () => S.list('metrics').filter(m => m.kind === 'weight').pop();
+  const needProfile = () => { const st = S.settings(); return !S.isDemo() && !(st.name && st.age && lastWeight()); };
+  const avatar = photo => (photo ? `<img src="${esc(photo)}" alt="รูปโปรไฟล์">`
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg>');
+
+  /** ตัดรูปเป็นสี่เหลี่ยมจัตุรัสตรงกลาง ย่อเหลือ 320px → data URL */
+  function squarePhoto(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const n = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
+        c.width = c.height = 320;
+        c.getContext('2d').drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, 320, 320);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('เปิดรูปไม่ได้')); };
+      img.src = url;
+    });
+  }
+
+  const profileForm = btn => {
+    const st = S.settings(), w = lastWeight();
+    return `<form id="pfForm" novalidate>
+      <div class="pf-photo"><div class="avatar big" id="pfAvatar">${avatar(st.photo)}</div>
+        <div class="pf-btns">
+          <label class="btn ghost">ถ่ายรูป<input type="file" accept="image/*" capture="user" data-photo></label>
+          <label class="btn ghost">เลือกรูป<input type="file" accept="image/*" data-photo></label>
+          <button type="button" class="btn ghost" id="pfDel" ${st.photo ? '' : 'hidden'}>ลบรูป</button>
+        </div></div>
+      <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
+      <div class="pf-two">
+        <label class="field"><span>อายุ <small>(ปี)</small></span><input name="age" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${ageNow(st) || ''}" placeholder="เช่น 60"></label>
+        <label class="field"><span>น้ำหนัก <small>(กก.)</small></span><input name="weight" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="${w ? w.value : ''}" placeholder="เช่น 65"></label>
+      </div>
+      <p class="pf-err" id="pfErr" role="alert" hidden></p>
+      <button class="btn primary big" type="submit">${btn}</button>
+    </form>`;
+  };
+
+  function bindProfile(el, done) {
+    const f = $('#pfForm', el), err = $('#pfErr', el);
+    let photo = S.settings().photo;
+    const show = () => { $('#pfAvatar', el).innerHTML = avatar(photo); $('#pfDel', el).hidden = !photo; };
+    $$('[data-photo]', el).forEach(i => i.addEventListener('change', async () => {
+      const file = i.files[0]; i.value = '';
+      if (!file) return;
+      try { photo = await squarePhoto(file); show(); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
+    }));
+    $('#pfDel', el).addEventListener('click', () => { photo = ''; show(); });
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const name = f.name.value.trim(), age = num(f.age.value), w = num(f.weight.value.replace(',', '.'));
+      const bad = !name ? ['name', 'กรุณาใส่ชื่อผู้ป่วย']
+        : !(Number.isInteger(age) && age >= 1 && age <= 120) ? ['age', 'กรุณาใส่อายุเป็นตัวเลข 1–120 ปี']
+        : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : null;
+      err.hidden = !bad;
+      if (bad) { err.textContent = bad[1]; f.elements[bad[0]].focus(); return; }
+      const st = S.settings(), patch = { name, photo };
+      if (age !== ageNow(st)) Object.assign(patch, { age, ageAt: today() });
+      try { S.setSettings(patch); }
+      catch { S.setSettings({ photo: st.photo }); toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้', 'warn'); return; }
+      const last = lastWeight();
+      if (last && last.ts.startsWith(today())) { if (last.value !== w) S.update('metrics', last.id, { value: w }); }
+      else if (!last || last.value !== w) S.add('metrics', { ts: nowLocal(), kind: 'weight', value: w, note: '' });
+      done();
+    });
+  }
+
+  function viewWelcome(el) {
+    el.innerHTML = `<section class="card welcome">
+        <h1>ข้อมูลผู้ป่วย</h1>
+        <p class="hint top">กรอกครั้งเดียวก่อนเริ่มใช้ แก้ไขได้ในตั้งค่า<br>ข้อมูลและรูปเก็บในเครื่องนี้เท่านั้น</p>
+        ${profileForm('เริ่มใช้งาน')}
+      </section>`;
+    bindProfile(el, () => { render(); window.scrollTo(0, 0); toast('บันทึกข้อมูลแล้ว', 'ok'); });
+  }
+
+  /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ---------- */
+  function openLogo() {
+    if ($('.logo-zoom')) return;
+    const brand = $('#brandBtn'), from = $('svg', brand).getBoundingClientRect();
+    const x = from.left + from.width / 2, y = from.top + from.height / 2;
+    const z = document.createElement('button');
+    z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
+    z.innerHTML = `<span class="lz-logo">${$('svg', brand).outerHTML}</span><span class="lz-text"><b>LEK Health</b><small>แตะที่ไหนก็ได้เพื่อกลับ</small></span>`;
+    document.body.append(z);
+    const logo = $('.lz-logo', z), text = $('.lz-text', z), to = logo.getBoundingClientRect();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const o = { duration: still ? 220 : 620, easing: 'cubic-bezier(.7, 0, .2, 1)', fill: 'both' };
+    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 20;
+    main.style.transformOrigin = `50% ${window.scrollY}px`;
+    const anims = still ? [z.animate({ opacity: [0, 1] }, o)] : [
+      z.animate({ clipPath: [`circle(${from.width / 2}px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, o),
+      logo.animate({ transform: [`translate(${x - to.left - to.width / 2}px, ${y - to.top - to.height / 2}px) scale(${from.width / to.width})`, 'none'] }, o),
+      text.animate({ opacity: [0, 0, 1], transform: ['translateY(24px)', 'translateY(24px)', 'none'] }, o),
+      main.animate({ transform: ['none', 'scale(1.25)'] }, o),
+    ];
+    z.focus({ preventScroll: true });
+    let closing = false;
+    const close = () => {
+      if (closing) return;
+      closing = true;
+      anims.forEach(a => a.reverse());
+      const end = () => {
+        if (!z.isConnected) return;
+        anims.forEach(a => a.cancel()); z.remove(); main.style.transformOrigin = ''; brand.focus({ preventScroll: true });
+      };
+      anims[0].onfinish = end;
+      setTimeout(end, o.duration + 120); // เผื่อเบราว์เซอร์ไม่แจ้งว่าแอนิเมชันจบ
+    };
+    z.addEventListener('click', close);
+    z.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  }
+  $('#brandBtn').addEventListener('click', openLogo);
+
   function viewSettings(el) {
     const st = S.settings(), t = st.thresholds, rm = st.reminders;
     const ui = uiPrefs();
     el.innerHTML = `
       <h1>ตั้งค่า</h1>
+      <section class="card">
+        <h2>ข้อมูลผู้ป่วย</h2>
+        <p class="hint top">ชื่อและอายุแสดงในรายงาน · เก็บในเครื่องนี้เท่านั้น</p>
+        ${profileForm('บันทึกข้อมูล')}
+      </section>
+
       <section class="card">
         <h2>ขนาดตัวอักษรและปุ่ม</h2>
         <p class="hint top">ใช้เฉพาะเครื่องนี้</p>
@@ -1889,11 +2023,6 @@
           <span class="btn primary">ปุ่มตัวอย่าง</span>
         </div>
         <div class="actions"><button class="btn ghost" type="button" id="uiReset">คืนค่ามาตรฐาน</button></div>
-      </section>
-
-      <section class="card">
-        <label class="field"><span>ชื่อผู้ป่วย <small>(แสดงในรายงาน)</small></span>
-          <input id="sName" type="text" maxlength="80" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
       </section>
 
       <section class="card">
@@ -1924,7 +2053,7 @@
     }));
     $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
 
-    $('#sName', el).addEventListener('change', e => { S.setSettings({ name: e.target.value.trim() }); toast('บันทึกชื่อแล้ว', 'ok'); });
+    bindProfile(el, () => toast('บันทึกข้อมูลแล้ว', 'ok'));
 
 
     $('#rmOn', el).addEventListener('change', async e => {
@@ -2000,7 +2129,7 @@
     $('#rbLater', bar).addEventListener('click', () => { sessionStorage.setItem(snoozeKey, '1'); bar.hidden = true; });
   }
   function checkReminders() {
-    if (S.isDemo()) return;
+    if (S.isDemo() || needProfile()) return;
     updateReminderBar();
     const due = dueReminders(); if (!due.length) return;
     let sent = {};
