@@ -39,7 +39,7 @@
   const r1 = v => (v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('th-TH'));
   const num = v => (v === '' || v == null ? null : Number(v));
 
-  const PERIOD_HOURS = { morning: '04:00–10:59 น.', noon: '11:00–15:59 น.', evening: '16:00 น. เป็นต้นไป' }; // ตรงกับ suggestPeriod
+  const PERIOD_HOURS = { morning: '04:00–10:59 น.', noon: '11:00–15:59 น.', evening: 'ตั้งแต่ 16:00 น.' }; // ตรงกับ suggestPeriod
   function suggestPeriod(ts) {
     const h = Number(ts.slice(11, 13));
     if (h >= 4 && h < 11) return 'morning';
@@ -335,7 +335,24 @@
     const icon = !same && !still && $('.app-nav a.active svg');
     if (icon) icon.animate([{ transform: 'scale(.75)' }, { transform: 'scale(1.18)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
   }
-  window.addEventListener('hashchange', () => { const from = at; render(); at = place(); window.scrollTo(0, 0); slideIn(from, at); });
+  let pageUrl = location.hash || '#/bp';
+  window.addEventListener('hashchange', () => {
+    // ปุ่มย้อนกลับของเครื่องตอนมีป๊อปอัปเปิดอยู่ → ปิดป๊อปอัป อยู่หน้าเดิม ค่าที่กรอกไม่หาย
+    const pop = $('.modal-back');
+    if (pop) {
+      history.pushState(null, '', pageUrl);
+      const no = $('[data-k=""], [data-ax=back]', pop); if (no) no.click();
+      return;
+    }
+    const from = at; render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
+  });
+  /* แตะเบิ้ล: แตะครั้งที่สองไปโดนป๊อปอัปที่เพิ่งเปิด → ไม่นับ (กันเลือก/ปิดโดยไม่ตั้งใจ) */
+  const popAt = new WeakMap();
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('modal-back')) popAt.set(n, performance.now()); }))).observe(document.body, { childList: true });
+  document.addEventListener('click', e => {
+    const pop = e.isTrusted && e.target.closest && e.target.closest('.modal-back');
+    if (pop && performance.now() - (popAt.get(pop) || -1e4) < 350) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   let lastWinW = window.innerWidth;
   window.addEventListener('resize', () => {
     clearTimeout(render._r);
@@ -460,6 +477,7 @@
 
     f.addEventListener('submit', async e => {
       e.preventDefault();
+      if ($('.modal-back')) return; // กดบันทึกซ้ำ → ไม่เปิดป๊อปอัปซ้อน ไม่บันทึกสองรายการ
       const sys = num(f.sys.value), dia = num(f.dia.value), pulse = num(f.pulse.value);
       const err = msg => { $('#bpErr', el).textContent = msg; };
       const w = rec ? null : num(f.weight.value), g = rec ? null : num(f.glucose.value);
