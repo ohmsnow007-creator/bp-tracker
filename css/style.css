@@ -1011,3 +1011,37 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .day-group .day-kcal, .mc-day .day-kcal { float: none; }
 .meal-table .mk { white-space: normal; }
 @media (max-width: 560px) { .pk-item .pk-name { flex: 1 1 100%; } }
+
+/* v1.10: รายการเมนูไม่ล้นกรอบ (Safari บีบแถวเหลือ min-height) */
+.food-res { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-auto-rows: max-content; max-height: 420px; }
+.food-opt { height: auto; overflow-wrap: anywhere; }
+.food-opt .fo-fl { color: var(--low); }
+body.kb-open .app-nav { display: none !important; }
+
+/* วัดครั้งที่ 2 */
+.lcd-round { margin: 12px 0 6px; font-weight: 700; }
+.lcd-round small { font-weight: 500; color: var(--ink-3); }
+.sr-first { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; padding: 10px; border-radius: 12px; background: var(--bg); }
+.sr-first b { font-size: 1.6rem; }
+.sr-first small { color: var(--ink-3); }
+.modal .sr-timer { padding: 10px; border-radius: 12px; background: var(--low-soft); color: var(--low); font-weight: 700; }
+.modal .sr-timer.go { background: var(--primary-soft); color: var(--primary); }
+.sr-res { margin-top: 10px; font-weight: 600; }
+.sr-res b { font-size: 1.3rem; }
+.two-line { font-size: .9rem; margin-top: 4px; color: var(--ink-2); }
+b.num.high { color: var(--high); } b.num.low { color: var(--low); }
+.dr-two { font-size: .75rem; line-height: 1.35; color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pair-box { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; break-inside: avoid; }
+.pair-box h3 { margin: 0 0 8px; font-size: 1rem; }
+.pair-box h3 small { font-weight: 500; color: var(--ink-3); }
+.pair-box p { margin: 8px 0 0; font-size: .9rem; color: var(--ink-2); }
+.pb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr)); gap: 8px; }
+.pb-cell { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 10px; background: var(--bg); text-align: center; }
+.pb-cell span { font-size: .82rem; font-weight: 600; color: var(--ink-2); }
+.pb-cell b { font-size: 1.25rem; }
+.pb-cell.fin { background: var(--primary-soft); }
+.sheet-brand { margin: 0; font-weight: 700; color: var(--primary); }
+.demo-open { text-align: center; margin: 14px 0 0; }
+.demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 auto; max-width: 880px; padding: 10px 16px; background: #fef3c7; color: #78350f; }
+.demo-bar .btn { background: #fff; }
+.sheet .bp-table td, .sheet .bp-table th, .sheet .sleep-table td, .sheet .sleep-table th { overflow-wrap: normal; padding-left: 3px; padding-right: 3px; }

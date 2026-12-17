@@ -62,6 +62,40 @@
   }
   const isAbn = r => bpStatus(r.sys, r.dia) !== 'normal';
 
+  /* ---------- วัด 2 ครั้งต่อรอบ: sys/dia/pulse ของรายการ = ค่าเฉลี่ย, r1/r2 = ค่าแต่ละครั้ง ---------- */
+  function mergeBP(a, b) {
+    if (!b) return { ...a, r1: undefined, r2: undefined };
+    const m = (x, y) => Math.round((x + y) / 2);
+    return { sys: m(a.sys, b.sys), dia: m(a.dia, b.dia), pulse: a.pulse && b.pulse ? m(a.pulse, b.pulse) : a.pulse || b.pulse || null, r1: a, r2: b };
+  }
+  /** ตรวจค่าที่กรอก → ข้อความผิดพลาด หรือ '' */
+  function bpError(sys, dia, pulse) {
+    if (sys == null || dia == null) return 'กรุณากรอกค่าบนและค่าล่าง';
+    if (sys < 50 || sys > 280) return 'ค่าบนควรอยู่ระหว่าง 50–280';
+    if (dia < 30 || dia > 180) return 'ค่าล่างควรอยู่ระหว่าง 30–180';
+    if (dia >= sys) return 'ค่าล่างต้องน้อยกว่าค่าบน — ลองตรวจว่ากรอกสลับช่องหรือไม่';
+    if (pulse != null && (pulse < 30 || pulse > 220)) return 'ชีพจรควรอยู่ระหว่าง 30–220';
+    return '';
+  }
+  const isCrisis = r => r.sys >= CRISIS.sys || r.dia >= CRISIS.dia;
+  const anyCrisis = r => [r, r.r1, r.r2].some(x => x && isCrisis(x));
+  const bpVal = x => `<b class="num ${bpStatus(x.sys, x.dia)}">${x.sys}/${x.dia}</b>`;
+
+  /** เทียบครั้งที่ 1 กับครั้งที่ 2 ของช่วงที่เลือก */
+  function pairBox(list) {
+    const ps = list.filter(r => r.r2); if (!ps.length) return '';
+    const one = rs => { const s = bpStats(rs); return { sys: Math.round(s.sysAvg), dia: Math.round(s.diaAvg) }; };
+    const a = one(ps.map(r => r.r1)), b = one(ps.map(r => r.r2)), fin = one(ps);
+    const ds = b.sys - a.sys, dd = b.dia - a.dia;
+    const sg = v => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
+    const cell = (label, x, cls = '') => `<div class="pb-cell ${cls}"><span>${label}</span>${bpVal(x)}</div>`;
+    return `<div class="pair-box">
+        <h3>วัดรอบละ 2 ครั้ง <small>(${ps.length} จาก ${list.length} รอบ)</small></h3>
+        <div class="pb-grid">${cell('ครั้งที่ 1', a)}${cell('ครั้งที่ 2', b)}${cell('เฉลี่ย 2 ครั้ง', fin, 'fin')}</div>
+        <p>ครั้งที่ 2 ${ds < 0 ? 'ต่ำกว่า' : ds > 0 ? 'สูงกว่า' : 'เท่ากับ'}ครั้งแรก: ค่าบน <b>${sg(ds)}</b> · ค่าล่าง <b>${sg(dd)}</b> mmHg<br>ผลสูง/ปกติ และกราฟ ใช้ค่าเฉลี่ยของ 2 ครั้ง</p>
+      </div>`;
+  }
+
   function bpStats(list) {
     const s = list.map(r => r.sys), d = list.map(r => r.dia), p = list.map(r => r.pulse).filter(v => v);
     return {
@@ -131,6 +165,9 @@
         enterkeyhint="next" data-three="${three}" placeholder="–" aria-label="${th} (${code})">
       <span class="lcd-th">${th}</span></label>`;
 
+  const lcdTwo = `<div class="lcd" role="group" aria-label="ค่าครั้งที่ 2">
+      ${lcdField('sys2', 'SYS', 'ค่าบน', 'mmHg', '12')}${lcdField('dia2', 'DIA', 'ค่าล่าง', 'mmHg', '1')}${lcdField('pulse2', 'PULSE', 'ชีพจร', '/min', '1')}</div>`;
+
   /** กรองให้เหลือแต่ตัวเลข + กรอกครบแล้วเลื่อนไปช่องถัดไปเอง */
   function attachNumberInputs(inputs, { decimal = false, onChange = () => {} } = {}) {
     inputs.forEach((i, idx) => {
@@ -186,6 +223,8 @@
     const [name, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
     const view = routes[name] ? name : 'bp';
     if (name === 'metrics') history.replaceState(null, '', '#/bp');
+    if (S.isDemo() && view !== 'summary' && view !== 'report') setDemo(false);
+    drawDemoBar();
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === view));
     routes[view](main, sub);
     updateReminderBar();
@@ -227,11 +266,13 @@
         </div>
         ${!rec && lateList.length ? `<p class="late-note" role="status">ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(', ')} · แตะเพื่อวัดเลย</p>` : ''}
         <form id="bpForm" novalidate autocomplete="off">
+          ${rec && rec.r2 ? '<p class="lcd-round">ครั้งที่ 1</p>' : ''}
           <div class="lcd" role="group" aria-label="ค่าจากเครื่องวัด">
             ${lcdField('sys', 'SYS', 'ค่าบน', 'mmHg', '12')}
             ${lcdField('dia', 'DIA', 'ค่าล่าง', 'mmHg', '1')}
             ${lcdField('pulse', 'PULSE', 'ชีพจร', '/min', '1')}
           </div>
+          ${rec && rec.r2 ? `<p class="lcd-round">ครั้งที่ 2 <small>(ลบค่าออกทั้งหมด = ใช้ครั้งแรกครั้งเดียว)</small></p>${lcdTwo}` : ''}
           <p class="lcd-hint">กรอกตามหน้าจอเครื่องวัด เรียงจากซ้ายไปขวา</p>
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
 
@@ -271,20 +312,27 @@
     let picked = null; // ช่วงที่แตะจากปุ่มด้านบน
 
     if (rec) {
-      f.sys.value = rec.sys; f.dia.value = rec.dia; f.pulse.value = rec.pulse ?? '';
+      const a = rec.r1 || rec;
+      f.sys.value = a.sys; f.dia.value = a.dia; f.pulse.value = a.pulse ?? '';
+      if (rec.r2) {
+        f.sys2.value = rec.r2.sys; f.dia2.value = rec.r2.dia; f.pulse2.value = rec.r2.pulse ?? '';
+        attachNumberInputs([f.sys2, f.dia2, f.pulse2], { onChange: () => live() });
+      }
       f.ts.value = rec.ts; f.note.value = rec.note || '';
     } else {
       f.ts.value = nowLocal();
     }
 
     const live = () => {
-      const st = bpStatus(num(f.sys.value), num(f.dia.value));
+      const two = f.sys2 && f.sys2.value && f.dia2.value;
+      const cur = mergeBP({ sys: num(f.sys.value), dia: num(f.dia.value) }, two ? { sys: num(f.sys2.value), dia: num(f.dia2.value) } : null);
+      const st = bpStatus(cur.sys, cur.dia);
       const box = $('#liveStatus', el);
       if (!st || !f.sys.value || !f.dia.value) { box.innerHTML = ''; box.className = 'live-status'; return; }
       const t = S.settings().thresholds;
       const msg = { high: `สูงกว่าเกณฑ์ (≥ ${t.sysHigh}/${t.diaHigh})`, low: `ต่ำกว่าเกณฑ์ (< ${t.sysLow}/${t.diaLow})`, normal: 'อยู่ในเกณฑ์ปกติ' }[st];
       box.className = `live-status ${st}`;
-      box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
+      box.innerHTML = `${statusBadge(st)} <span>${two ? `เฉลี่ย ${cur.sys}/${cur.dia} · ` : ''}${msg}</span>`;
     };
     attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
     if (!rec) {
@@ -320,12 +368,14 @@
         toast(`บันทึกแล้ว${w != null ? ` · น้ำหนัก ${r1(w)} กก.` : ''}${g != null ? ` · น้ำตาล ${g}` : ''}`, 'ok');
         render(); return;
       }
-      if (sys == null || dia == null) return err('กรุณากรอกค่าบนและค่าล่าง');
-      if (sys < 50 || sys > 280) return err('ค่าบนควรอยู่ระหว่าง 50–280');
-      if (dia < 30 || dia > 180) return err('ค่าล่างควรอยู่ระหว่าง 30–180');
-      if (dia >= sys) return err('ค่าล่างต้องน้อยกว่าค่าบน — ลองตรวจว่ากรอกสลับช่องหรือไม่');
-      if (pulse != null && (pulse < 30 || pulse > 220)) return err('ชีพจรควรอยู่ระหว่าง 30–220');
-      if (!f.ts.value) return err('กรุณาระบุวันและเวลา');
+      const bad = bpError(sys, dia, pulse);
+      if (bad) return err(bad);
+      let second = null;
+      if (f.sys2 && (f.sys2.value || f.dia2.value || f.pulse2.value)) {
+        second = { sys: num(f.sys2.value), dia: num(f.dia2.value), pulse: num(f.pulse2.value) };
+        const bad2 = bpError(second.sys, second.dia, second.pulse);
+        if (bad2) return err(`ครั้งที่ 2: ${bad2}`);
+      }
       err('');
       const period = await choose({
         title: 'วัดช่วงไหน?',
@@ -334,14 +384,14 @@
         suggested: rec ? rec.period : picked || suggestPeriod(f.ts.value),
       });
       if (!period) return;
-      const data = { ts: f.ts.value, period, sys, dia, pulse, note: f.note.value.trim() };
+      const data = { ts: f.ts.value, period, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
       if (bpEditing) { S.update('bp', bpEditing, data); bpEditing = null; toast('แก้ไขเรียบร้อย', 'ok'); }
       else {
-        S.add('bp', data);
+        const saved = S.add('bp', data); // เก็บครั้งแรกไว้ก่อน เผื่อปิดแอประหว่างรอครั้งที่ 2
         saveMetrics();
-        const st = bpStatus(sys, dia);
-        if (st === 'normal') toast(`บันทึกแล้ว · ${sys}/${dia} ${statusBadge(st)}`, 'ok');
-        else setTimeout(() => bpAlert(sys, dia, st), 50);
+        render();
+        secondReading(saved.id);
+        return;
       }
       render();
     });
@@ -354,6 +404,7 @@
     $('#bpList', el).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.delm && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.delm); render(); return; }
+      if (b.dataset.second) { secondReading(b.dataset.second); return; }
       if (b.dataset.edit) { bpEditing = b.dataset.edit; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
     });
@@ -361,15 +412,77 @@
 
   /* ---------- ป๊อปอัปเตือนเมื่อค่าเกินเกณฑ์ ---------- */
   const CRISIS = { sys: 180, dia: 110 }; // ความดันสูงวิกฤต (ค่ามาตรฐานทั่วไป)
-  function bpAlert(sys, dia, st) {
-    const crisis = sys >= CRISIS.sys || dia >= CRISIS.dia;
+  /** ชวนวัดครั้งที่ 2 (พัก 1 นาที) → เก็บทั้งสองครั้ง และใช้ค่าเฉลี่ย */
+  function secondReading(id) {
+    const rec = S.get('bp', id); if (!rec || rec.r2) return;
+    const first = { sys: rec.sys, dia: rec.dia, pulse: rec.pulse };
+    const st = bpStatus(rec.sys, rec.dia), crisis = isCrisis(rec);
+    // นับถอยหลังเฉพาะตอนเพิ่งวัด (ไม่ใช่กรอกย้อนหลัง)
+    const fresh = Math.abs(new Date(rec.ts) - Date.now()) < 10 * 60000;
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = `<form class="modal second" role="dialog" aria-modal="true" aria-labelledby="srTitle" novalidate autocomplete="off">
+        <h2 id="srTitle">วัดครั้งที่ 2 ไหม?</h2>
+        <div class="sr-first"><span>ครั้งที่ 1 <small>บันทึกแล้ว</small></span><b class="num">${rec.sys}/${rec.dia}</b>${statusBadge(st)}</div>
+        ${crisis ? '<p class="al-danger">ความดันสูงมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที ไม่ต้องรอวัดซ้ำ</p><a class="btn danger-solid big" href="tel:1669">โทร 1669</a>' : ''}
+        <p class="sr-why">ครั้งแรกมักสูงกว่าปกติ วัด 2 ครั้งแล้วเฉลี่ยจะแม่นกว่า</p>
+        ${fresh ? '<p class="sr-timer" role="status"></p>' : ''}
+        <p class="lcd-round">ครั้งที่ 2</p>
+        ${lcdTwo}
+        <div class="sr-res" aria-live="polite"></div>
+        <p class="form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn primary big" type="submit">บันทึกครั้งที่ 2</button>
+          <button class="btn ghost big" type="button" data-skip>ไม่วัด ใช้ครั้งแรก</button>
+        </div></form>`;
+    document.body.appendChild(box);
+    const f = $('form', box);
+    const read = () => ({ sys: num(f.sys2.value), dia: num(f.dia2.value), pulse: num(f.pulse2.value) });
+    attachNumberInputs([f.sys2, f.dia2, f.pulse2], { onChange: () => {
+      const x = read(), r = $('.sr-res', f);
+      if (bpError(x.sys, x.dia, null)) { r.innerHTML = ''; return; }
+      const m = mergeBP(first, x);
+      r.innerHTML = `เฉลี่ย 2 ครั้ง <b class="num">${m.sys}/${m.dia}</b> ${statusBadge(bpStatus(m.sys, m.dia))}`;
+    } });
+    let iv = 0;
+    if (fresh) {
+      const end = Date.now() + 60000, tm = $('.sr-timer', f);
+      const tick = () => {
+        const left = Math.ceil((end - Date.now()) / 1000);
+        if (left > 0) { tm.textContent = `นั่งพักนิ่งๆ 1 นาที · เหลือ ${left} วินาที`; return; }
+        clearInterval(iv);
+        tm.textContent = '✓ ครบ 1 นาทีแล้ว วัดครั้งที่ 2 ได้เลย'; tm.classList.add('go');
+        if (navigator.vibrate) navigator.vibrate(300);
+      };
+      tick(); iv = setInterval(tick, 500);
+    }
+    const finish = () => {
+      clearInterval(iv); box.remove(); render();
+      const r = S.get('bp', id); if (!r) return;
+      const s = bpStatus(r.sys, r.dia);
+      if (s === 'normal' && !(r.r2 && isCrisis(r.r2))) toast(`บันทึกแล้ว · ${r.r2 ? 'เฉลี่ย 2 ครั้ง ' : ''}${r.sys}/${r.dia} ${statusBadge(s)}`, 'ok');
+      else bpAlert(r, s === 'normal' ? 'high' : s);
+    };
+    $('[data-skip]', f).addEventListener('click', finish);
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const x = read(), bad = bpError(x.sys, x.dia, x.pulse);
+      $('.form-error', f).textContent = bad; if (bad) return;
+      S.update('bp', id, mergeBP(first, x));
+      finish();
+    });
+  }
+
+  function bpAlert(rec, st) {
+    const { sys, dia } = rec, two = !!rec.r2;
+    const crisis = isCrisis(rec) || (two && isCrisis(rec.r2));
     const highs = S.list('bp', addDays(today(), -6), today()).filter(r => bpStatus(r.sys, r.dia) === 'high').length;
     const title = crisis ? 'ความดันสูงมาก' : st === 'high' ? 'ความดันสูงกว่าเกณฑ์' : 'ความดันต่ำกว่าเกณฑ์';
     const body = crisis
       ? `<p>นั่งพัก 5 นาที แล้ววัดซ้ำ</p>
          <p class="al-danger">ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที</p>`
       : st === 'high'
-        ? `<p>นั่งพักนิ่งๆ 5 นาที แล้ววัดซ้ำ</p>${highs >= 3 ? `<p class="al-note">สูงเกินเกณฑ์ ${highs} ครั้งใน 7 วัน ควรปรึกษาแพทย์</p>` : ''}`
+        ? `<p>${two ? 'ทำใจสบายๆ แล้ววัดอีกครั้งตามเวลาปกติ' : 'นั่งพักนิ่งๆ แล้ววัดครั้งที่ 2'}</p>${highs >= 3 ? `<p class="al-note">สูงเกินเกณฑ์ ${highs} ครั้งใน 7 วัน ควรปรึกษาแพทย์</p>` : ''}`
         : '<p>ถ้าหน้ามืดหรือเวียนหัว ให้นั่งหรือนอนพัก แล้ววัดซ้ำ</p>';
     const box = document.createElement('div');
     box.className = 'modal-back';
@@ -377,11 +490,12 @@
         <div class="modal-icon">${st === 'low' ? '▼' : '!'}</div>
         <h2 id="alTitle">${title}</h2>
         <div class="al-val num">${sys}/${dia}</div>
+        ${two ? `<p class="al-two">เฉลี่ยจากครั้งที่ 1 ${rec.r1.sys}/${rec.r1.dia} และครั้งที่ 2 ${rec.r2.sys}/${rec.r2.dia}</p>` : ''}
         ${body}
         <div class="modal-actions">
           ${crisis ? '<a class="btn danger-solid big" href="tel:1669">โทร 1669</a>' : ''}
-          <button class="btn primary big" data-close="again">วัดซ้ำ</button>
-          <button class="btn ghost big" data-close="ok">ตกลง</button>
+          ${two ? '' : '<button class="btn primary big" data-close="again">วัดครั้งที่ 2</button>'}
+          <button class="btn ${two ? 'primary' : 'ghost'} big" data-close="ok">ตกลง</button>
         </div>
       </div>`;
     document.body.appendChild(box);
@@ -389,7 +503,7 @@
     box.addEventListener('click', e => {
       const b = e.target.closest('[data-close]'); if (!b) return;
       box.remove();
-      if (b.dataset.close === 'again') { window.scrollTo({ top: 0, behavior: 'smooth' }); const f = $('#bpForm'); if (f) f.sys.focus(); }
+      if (b.dataset.close === 'again') secondReading(rec.id);
     });
   }
 
@@ -411,10 +525,12 @@
       <div class="item-val num">${r.sys}<span class="sl">/</span>${r.dia}</div>
       <div class="item-body">
         <div class="item-meta">${periodChip(r.period)} ${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
+        ${r.r2 ? `<div class="two-line">เฉลี่ยจาก ครั้งที่ 1 ${bpVal(r.r1)} · ครั้งที่ 2 ${bpVal(r.r2)}</div>` : ''}
         ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
       </div>
       ${statusBadge(st)}
       <div class="item-act">
+        ${!r.r2 && r.ts.startsWith(today()) ? `<button class="btn ghost sm" data-second="${r.id}">+ ครั้งที่ 2</button>` : ''}
         <button class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>
         <button class="btn danger sm" data-del="${r.id}">ลบ</button>
       </div>
@@ -756,7 +872,7 @@
         ${D.items.some(it => itemNa(it) == null) ? '<small class="pt-note">มีเมนูที่ไม่ทราบโซเดียม ยอดจริงอาจสูงกว่านี้</small>' : ''}</div>` : '';
     };
     const opts = (list, from = 0) => list.map((x, i) => `
-      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${foodKs(x)}${flagTxt(x)}</small></button>`).join('');
+      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${foodKs(x)}</small>${flagTxt(x) ? `<small class="fo-fl">${flagTxt(x).slice(3)}</small>` : ''}</button>`).join('');
     const drawRes = () => {
       const raw = $('#foodQ', el).value.trim();
       const box = $('#foodRes', el);
@@ -1191,8 +1307,31 @@
         <a href="#/summary/week" class="${mode === 'week' ? 'active' : ''}" role="tab">รายสัปดาห์</a>
         <a href="#/summary/month" class="${mode === 'month' ? 'active' : ''}" role="tab">รายเดือน</a>
       </div>
-      <div id="sumBody"></div>`;
+      <div id="sumBody"></div>${demoBtn()}`;
+    bindDemo(el);
     (mode === 'week' ? viewWeek : viewMonth)($('#sumBody', el));
+  }
+
+  /* ---------- ตัวอย่าง 7 วัน: ดูได้เฉพาะหน้าสรุป/รายงาน ออกแล้วกลับเป็นข้อมูลจริง ---------- */
+  const demoBtn = () => (S.isDemo() ? '' : '<p class="demo-open no-print"><button type="button" class="btn ghost" data-demo>ดูตัวอย่าง 7 วัน</button></p>');
+  function setDemo(on) {
+    S.demo(on ? Demo.build(daysBetween(addDays(today(), -6), today()), mergeBP) : null);
+    weekOffset = 0; monthOffset = 0;
+    rep.to = on ? today() : null; rep.from = on ? addDays(today(), -6) : null;
+  }
+  function bindDemo(el) {
+    const b = $('[data-demo]', el);
+    if (b) b.addEventListener('click', () => { setDemo(true); render(); window.scrollTo(0, 0); });
+  }
+  function drawDemoBar() {
+    let bar = $('#demoBar');
+    if (!S.isDemo()) { if (bar) bar.remove(); return; }
+    if (bar) return;
+    bar = document.createElement('div');
+    bar.id = 'demoBar'; bar.className = 'demo-bar no-print';
+    bar.innerHTML = '<span><b>กำลังดูตัวอย่าง</b> ข้อมูลสมมติ ไม่ใช่ของคุณ</span><button type="button" class="btn">ออก</button>';
+    $('button', bar).addEventListener('click', () => { setDemo(false); render(); window.scrollTo(0, 0); });
+    main.before(bar);
   }
 
   function refLines(metric) {
@@ -1208,7 +1347,7 @@
     const cls = (v, hi, lo) => (v == null ? '' : v >= hi ? 'c-high' : v < lo ? 'c-low' : '');
     const t = S.settings().thresholds;
     return `<div class="table-wrap"><table class="stats">
-      <thead><tr><th>ช่วงเวลา</th><th>ครั้ง</th><th>เฉลี่ย<br><small>SYS/DIA</small></th><th>สูงสุด<br><small>SYS/DIA</small></th><th>ต่ำสุด<br><small>SYS/DIA</small></th><th>ชีพจร<br><small>เฉลี่ย</small></th><th>ผิดปกติ</th></tr></thead>
+      <thead><tr><th>ช่วงเวลา</th><th>รอบ</th><th>เฉลี่ย<br><small>SYS/DIA</small></th><th>สูงสุด<br><small>SYS/DIA</small></th><th>ต่ำสุด<br><small>SYS/DIA</small></th><th>ชีพจร<br><small>เฉลี่ย</small></th><th>ผิดปกติ</th></tr></thead>
       <tbody>${rows.map(([name, rs, p]) => {
         const s = bpStats(rs);
         return `<tr class="${p ? '' : 'total'}">
@@ -1231,7 +1370,7 @@
     const verdict = st === 'high' ? 'ค่าเฉลี่ยสูงกว่าเกณฑ์ ควรปรึกษาแพทย์'
       : st === 'low' ? 'ค่าเฉลี่ยต่ำกว่าเกณฑ์ ควรปรึกษาแพทย์'
       : pct(nH + nL) >= 25 ? 'ค่าเฉลี่ยปกติ แต่ผิดปกติบ่อย ควรสังเกต'
-      : pct(nH + nL) > 0 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : 'อยู่ในเกณฑ์ปกติทุกครั้ง';
+      : pct(nH + nL) > 0 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : 'อยู่ในเกณฑ์ปกติทุกรอบ';
     const p = prevList && prevList.length ? bpStats(prevList) : null;
     const dTxt = (cur, prev) => {
       const d = Math.round(cur - prev);
@@ -1240,7 +1379,7 @@
     };
     return `<div class="ov ${st}">
         <div class="ov-main">
-          <span class="ov-label">ค่าเฉลี่ย</span>
+          <span class="ov-label">ความดันเฉลี่ย</span>
           <b class="ov-val num">${r0(s.sysAvg)}<span>/</span>${r0(s.diaAvg)}</b>
           <span class="ov-unit">mmHg${s.pulseAvg ? ` · ชีพจร ${r0(s.pulseAvg)}` : ''}</span>
         </div>
@@ -1257,8 +1396,9 @@
         <span class="normal"><i></i>ปกติ <b>${nN}</b> <small>(${pct(nN)}%)</small></span>
         <span class="high"><i></i>สูง <b>${nH}</b> <small>(${pct(nH)}%)</small></span>
         <span class="low"><i></i>ต่ำ <b>${nL}</b> <small>(${pct(nL)}%)</small></span>
-        <span class="tot">วัดทั้งหมด <b>${s.n}</b> ครั้ง</span>
-      </div>`;
+        <span class="tot">วัดทั้งหมด <b>${s.n}</b> รอบ</span>
+      </div>
+      ${pairBox(list)}`;
   }
 
   /** แยกช่วงเวลาแบบแถวกะทัดรัด */
@@ -1268,7 +1408,7 @@
     return `<div class="prow-list">${PERIOD_KEYS.map(p => {
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
-        <div class="prow-name">${PERIODS[p].th}<small>${s.n} ครั้ง</small></div>
+        <div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
         ${s.n ? `<div class="prow-avg num"><span class="${c(s.sysAvg, t.sysHigh, t.sysLow)}">${r0(s.sysAvg)}</span>/<span class="${c(s.diaAvg, t.diaHigh, t.diaLow)}">${r0(s.diaAvg)}</span><small>เฉลี่ย</small></div>
         <div class="prow-range num">${r0(s.sysMin)}–${r0(s.sysMax)}<small>ช่วงค่าบน</small></div>
         <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : '✓<small>ปกติ</small>'}</div>`
@@ -1354,7 +1494,7 @@
       </section>
       <section class="card"><h2>แยกตามช่วงเวลา</h2>${periodRows(list)}</section>
       <section class="card">
-        <div class="card-head"><h2>รายวัน</h2>${abnDays.length ? `<span class="badge high">ผิดปกติ ${abnDays.length} วัน</span>` : '<span class="badge normal">ปกติทุกวัน</span>'}</div>
+        <div class="card-head"><h2>รายวัน <small>(ความดัน การนอน อาหาร)</small></h2>${abnDays.length ? `<span class="badge high">ผิดปกติ ${abnDays.length} วัน</span>` : '<span class="badge normal">ปกติทุกวัน</span>'}</div>
         <div class="day-list">${days.slice().reverse().map(d => {
             const bad = abnDays.includes(d);
             const ms = meals.filter(m => m.ts.startsWith(d));
@@ -1365,10 +1505,10 @@
               ${any ? `<div class="dr-cells">${PERIOD_KEYS.map(p => {
                 const rs = at(d, p);
                 return `<div class="dr-cell ${rs.some(isAbn) ? 'abn' : ''}"><span class="dr-p">${PERIODS[p].th}</span>${
-                  rs.length ? rs.map(r => `<b class="num ${bpStatus(r.sys, r.dia)}">${r.sys}/${r.dia}</b>`).join('') : '<span class="dr-dash">–</span>'}</div>`;
+                  rs.length ? rs.map(r => `${bpVal(r)}${r.r2 ? `<small class="dr-two">ครั้ง 1: ${r.r1.sys}/${r.r1.dia}<br>ครั้ง 2: ${r.r2.sys}/${r.r2.dia}</small>` : ''}`).join('') : '<span class="dr-dash">–</span>'}</div>`;
               }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
-              ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food">นอน ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''}</div>`).join('')}
-              ${ms.length ? `<div class="dr-food">อาหาร ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${ksTxt(dayKcal(ms, d), dayNa(ms, d))}` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
+              ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food"><b>การนอน</b> ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''} ${lvBadge(sleepVerdict(r.mins))}</div>`).join('')}
+              ${ms.length ? `<div class="dr-food"><b>อาหาร</b> ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${ksTxt(dayKcal(ms, d), dayNa(ms, d))}` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
             </div>`;
           }).join('')}</div>
       </section>` : ''}`;
@@ -1517,10 +1657,12 @@
           <button class="btn primary big" id="printBtn">ส่งออก PDF / พิมพ์</button>
         </div>
         <p class="hint">เลือก <b>“บันทึกเป็น PDF”</b> ในหน้าต่างพิมพ์</p>
+        ${demoBtn()}
       </section>
       <h2 class="sheet-title no-print">ตัวอย่างรายงาน</h2>
       <div class="sheet" id="sheet">${reportSheet()}</div>`;
 
+    bindDemo(el);
     const rerender = () => { $('#sheet', el).innerHTML = reportSheet(); };
     $('#rFrom', el).addEventListener('change', e => { rep.from = e.target.value || rep.from; rerender(); });
     $('#rTo', el).addEventListener('change', e => { rep.to = e.target.value || rep.to; rerender(); });
@@ -1554,8 +1696,8 @@
     }
     const days = new Set(list.map(r => r.ts.slice(0, 10))).size, total = daysBetween(from, to).length;
     out.push(`วัด <b>${days}</b> จาก ${total} วัน (${Math.round((days / total) * 100)}%)`);
-    const crisis = list.filter(r => r.sys >= CRISIS.sys || r.dia >= CRISIS.dia).length;
-    if (crisis) out.push(`<span class="c-high">พบค่าสูงอันตราย (≥ ${CRISIS.sys}/${CRISIS.dia}) <b>${crisis}</b> ครั้ง</span>`);
+    const crisis = list.filter(anyCrisis).length;
+    if (crisis) out.push(`<span class="c-high">พบค่าสูงอันตราย (≥ ${CRISIS.sys}/${CRISIS.dia}) <b>${crisis}</b> รอบ</span>`);
     return `<ul class="findings">${out.map(x => `<li>${x}</li>`).join('')}</ul>`;
   }
 
@@ -1580,6 +1722,7 @@
     return `
       <header class="sheet-head">
         <div>
+          <p class="sheet-brand">LEK Health${S.isDemo() ? ' · ตัวอย่าง ข้อมูลสมมติ' : ''}</p>
           <h1>รายงานสุขภาพ (วัดที่บ้าน)</h1>
           <p>ช่วงวันที่ <b>${fmtDay(from, { month: 'long', year: 'numeric' })} – ${fmtDay(to, { month: 'long', year: 'numeric' })}</b> (${days.length} วัน)</p>
         </div>
@@ -1607,14 +1750,16 @@
         refLines: [{ y: t.sysHigh, label: `SYS ${t.sysHigh}`, color: C_HIGH }, { y: t.diaHigh, label: `DIA ${t.diaHigh}`, color: C_HIGH }],
       })}
       <h2>ค่าความดันทั้งหมด</h2>
-      <table class="report-table">
-        <thead><tr><th>วันที่</th><th>เวลา</th><th>ช่วง</th><th>SYS</th><th>DIA</th><th>ชีพจร</th><th>ผล</th><th>หมายเหตุ</th></tr></thead>
+      <p class="small">หน่วย mmHg (ค่าบน/ค่าล่าง) · รอบที่วัด 2 ครั้ง ใช้ค่าเฉลี่ยตัดสินผล</p>
+      <table class="report-table bp-table">
+        <thead><tr><th>วันที่</th><th>ครั้งที่<br>1</th><th>ครั้งที่<br>2</th><th>เฉลี่ย<br><small>(ใช้ค่านี้)</small></th><th>ชีพจร</th><th>ผล</th></tr></thead>
         <tbody>${list.map(r => {
           const stt = bpStatus(r.sys, r.dia);
           return `<tr class="${stt}">
-            <td>${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })}</td><td>${timeOf(r.ts)}</td><td>${PERIODS[r.period].th}</td>
-            <td class="num">${r.sys}</td><td class="num">${r.dia}</td><td class="num">${r.pulse ?? '–'}</td>
-            <td>${stt === 'normal' ? 'ปกติ' : `<b>${STATUS[stt].mark} ${STATUS[stt].th}</b>`}</td><td>${esc(r.note)}</td></tr>`;
+            <td>${fmtDay(r.ts.slice(0, 10), { year: undefined })}<br><small>${PERIODS[r.period].th} ${timeOf(r.ts)}</small></td>
+            <td class="num">${(r.r1 || r).sys}/<wbr>${(r.r1 || r).dia}</td><td class="num">${r.r2 ? `${r.r2.sys}/<wbr>${r.r2.dia}` : '–'}</td>
+            <td class="num"><b>${r.sys}/<wbr>${r.dia}</b></td><td class="num">${r.pulse ?? '–'}</td>
+            <td>${stt === 'normal' ? 'ปกติ' : `<b>${STATUS[stt].mark} ${STATUS[stt].th}</b>`}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td></tr>`;
         }).join('')}</tbody>
       </table>`}
       ${metrics.length ? `
@@ -1639,7 +1784,12 @@
         return `<h2>การนอน</h2>
         <p>เฉลี่ย <b>${fmtDur(Math.round(sa))}</b> ต่อคืน (${sleeps.length} คืน) · สั้นสุด ${fmtDur(Math.min(...sleeps.map(r => r.mins)))} ·
           นอนน้อยกว่า 6 ชม. <b>${sleeps.filter(r => r.mins < 360).length}</b> คืน
-          ${qc('good') + qc('ok') + qc('poor') ? ` · ${Object.entries(SLEEP_Q).map(([k, v]) => `${v.th} ${qc(k)}`).join(' / ')}` : ''}</p>`;
+          ${qc('good') + qc('ok') + qc('poor') ? ` · ${Object.entries(SLEEP_Q).map(([k, v]) => `${v.th} ${qc(k)}`).join(' / ')}` : ''}</p>
+        <table class="report-table sleep-table">
+          <thead><tr><th>วันที่ตื่น</th><th>เข้านอน</th><th>ตื่น</th><th>นอนรวม</th><th>ผล</th></tr></thead>
+          <tbody>${sleeps.map(r => { const v = sleepVerdict(r.mins); return `<tr class="${v[0] === 'bad' ? 'high' : ''}"><td>${fmtDay(r.ts.slice(0, 10), { year: undefined })}</td><td class="num">${r.bed}</td><td class="num">${r.wake}</td>
+            <td class="num">${fmtDur(r.mins)}</td><td>${v[1]}${r.quality ? `<br><small>${SLEEP_Q[r.quality].th}</small>` : ''}</td></tr>`; }).join('')}</tbody>
+        </table>`;
       })() : ''}
       ${meals.length ? (() => {
         const mDays = days.filter(d => meals.some(m => m.ts.startsWith(d)));
@@ -1796,6 +1946,7 @@
     $('#rbLater', bar).addEventListener('click', () => { sessionStorage.setItem(snoozeKey, '1'); bar.hidden = true; });
   }
   function checkReminders() {
+    if (S.isDemo()) return;
     updateReminderBar();
     const due = dueReminders(); if (!due.length) return;
     let sent = {};
@@ -1813,6 +1964,20 @@
     const keep = addDays(today(), -3);
     Object.keys(sent).forEach(k => { if (k.slice(0, 10) < keep) delete sent[k]; });
     localStorage.setItem(NOTI_KEY, JSON.stringify(sent));
+  }
+
+  /* iPhone: หลังปิดคีย์บอร์ด แถบเมนูล่างค้างลอยกลางจอ → ซ่อนตอนพิมพ์ แล้ววางตำแหน่งใหม่ตอนคีย์บอร์ดปิด */
+  const vv = window.visualViewport;
+  if (vv) {
+    const typing = () => /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
+    const sync = () => {
+      const on = typing() && window.innerHeight - vv.height * vv.scale > 120;
+      const was = document.body.classList.contains('kb-open');
+      document.body.classList.toggle('kb-open', on);
+      if (was && !on) requestAnimationFrame(() => { const y = window.scrollY; window.scrollTo(0, y + 1); window.scrollTo(0, y); });
+    };
+    vv.addEventListener('resize', sync);
+    document.addEventListener('focusout', () => setTimeout(sync, 150));
   }
 
   /* ---------------- start ---------------- */

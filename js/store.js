@@ -8,7 +8,8 @@
      bp: [                         // บันทึกความดันโลหิต
        { id, ts: "YYYY-MM-DDTHH:mm",  // เวลาท้องถิ่น (ไม่มี timezone)
          period: "morning"|"noon"|"evening",
-         sys: 128, dia: 82, pulse: 72|null, note: "" }
+         sys: 128, dia: 82, pulse: 72|null, note: "",        // วัด 2 ครั้ง → ค่าเฉลี่ยของทั้งสองครั้ง
+         r1: { sys, dia, pulse }, r2: { sys, dia, pulse } }  // มีเฉพาะรอบที่วัดครบ 2 ครั้ง
      ],
      metrics: [                    // น้ำหนัก / น้ำตาลในเลือด (ไม่บังคับ)
        { id, ts, kind: "weight", value: 68.5, note: "" },          // kg
@@ -76,9 +77,10 @@ const Store = (() => {
   }
 
   let data = load();
+  let real = null; // ระหว่างดูตัวอย่าง: ข้อมูลจริงพักไว้ตรงนี้ และไม่มีการบันทึกลงเครื่อง
   COLLECTIONS.forEach(sortColl);
 
-  function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
+  function save() { if (real) return; localStorage.setItem(KEY, JSON.stringify(data)); }
   function sortColl(c) { data[c].sort((a, b) => a.ts.localeCompare(b.ts)); }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -115,6 +117,13 @@ const Store = (() => {
       if (!d || !Array.isArray(d.bp)) throw new Error('ไฟล์ไม่ใช่ข้อมูลสำรองของแอปนี้');
       data = normalize(d); COLLECTIONS.forEach(sortColl); save();
     },
+    /** ดูข้อมูลตัวอย่าง (ส่ง null = กลับไปใช้ข้อมูลจริง) */
+    demo(d) {
+      if (d) { real = real || data; data = normalize(d); COLLECTIONS.forEach(sortColl); }
+      else if (real) { data = real; real = null; }
+    },
+    isDemo() { return !!real; },
+
     clearAll() { data = fresh(); save(); },
     isEmpty() { return COLLECTIONS.every(c => data[c].length === 0); },
   };
