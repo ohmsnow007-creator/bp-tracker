@@ -78,6 +78,7 @@
     if (pulse != null && (pulse < 30 || pulse > 220)) return 'ชีพจรควรอยู่ระหว่าง 30–220';
     return '';
   }
+  const isFuture = ts => new Date(ts) - Date.now() > 5 * 60000;
   const isCrisis = r => r.sys >= CRISIS.sys || r.dia >= CRISIS.dia;
   const anyCrisis = r => [r, r.r1, r.r2].some(x => x && isCrisis(x));
   const bpVal = x => `<b class="num ${bpStatus(x.sys, x.dia)}">${x.sys}/${x.dia}</b>`;
@@ -167,6 +168,29 @@
     toast._t = setTimeout(() => (t.className = 'toast'), 4000);
   }
 
+  /* ---------- ตัวการ์ตูนชมตอนบันทึกสำเร็จ: เด้งกลางจอแล้วหายเอง แตะเพื่อปิด ไม่บังการกดปุ่มอื่น ---------- */
+  function cheer(who, title, sub = '', { extra = '', ms = 2800, big = false } = {}) {
+    const c = $('#cheer');
+    clearTimeout(cheer._t);
+    $('#toast').className = 'toast';
+    c.innerHTML = `<div class="ch-card ${big ? 'big' : ''}">${Mascot(who)}<b>${title}</b>${sub ? `<span class="ch-sub">${sub}</span>` : ''}${extra}</div>`;
+    c.classList.add('on');
+    const close = () => { c.classList.remove('on'); cheer._t = setTimeout(() => { c.innerHTML = ''; }, 250); };
+    c.firstChild.addEventListener('click', () => { clearTimeout(cheer._t); close(); });
+    cheer._t = setTimeout(close, ms);
+  }
+  /** วัดครบเช้า กลางวัน เย็นของวันนี้ → ฉลอง (วันละครั้ง) */
+  function dayParty() {
+    const done = new Set(S.list('bp', today(), today()).map(r => r.period));
+    if (S.isDemo() || !PERIOD_KEYS.every(p => done.has(p)) || localStorage.getItem('bplog.party') === today()) return false;
+    try { localStorage.setItem('bplog.party', today()); } catch { /* ignore */ }
+    cheer('yay', 'วัดครบทั้งวันแล้ว <span style="white-space:nowrap">เก่งมาก!</span>', 'พรุ่งนี้มาวัดด้วยกันอีกนะ', {
+      ms: 5000, big: true,
+      extra: `<span class="ch-day">${PERIOD_KEYS.map(p => `<i style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<small>✓ ${PERIODS[p].th}</small></i>`).join('')}</span>`,
+    });
+    return true;
+  }
+
   function download(name, text, type) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -244,7 +268,9 @@
   const main = $('#app');
   const routes = { bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings };
 
+  let dirty = false; // มีค่าที่กรอกไว้แต่ยังไม่บันทึก
   function render() {
+    dirty = false;
     const [name, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
     const view = routes[name] ? name : 'bp';
     if (name === 'metrics') history.replaceState(null, '', '#/bp');
@@ -391,7 +417,8 @@
     const f = $('#bpForm', el);
     let picked = null; // ช่วงที่แตะจากปุ่มด้านบน
     let chosen = null; // เลือกช่วงแล้ว แต่กลับไปกรอกน้ำหนัก/น้ำตาล → กดบันทึกอีกครั้งไม่ต้องเลือกซ้ำ
-    f.ts.addEventListener('change', () => { chosen = null; });
+    let tsSet = false; // ผู้ใช้แก้เวลาเอง
+    f.ts.addEventListener('change', () => { chosen = null; tsSet = true; });
 
     if (rec) {
       const a = rec.r1 || rec;
@@ -440,14 +467,18 @@
       if (!hasBP && w == null && g == null) return err('กรอกค่าความดัน หรือน้ำหนัก/น้ำตาล');
       if (w != null && (isNaN(w) || w < 20 || w > 300)) return err('น้ำหนักควรอยู่ระหว่าง 20–300 กก.');
       if (g != null && (g < 20 || g > 600)) return err('น้ำตาลควรอยู่ระหว่าง 20–600 mg/dL');
+      if (!rec && !tsSet) f.ts.value = nowLocal(); // เปิดหน้าค้างไว้นาน → ใช้เวลาที่กดบันทึกจริง
       if (!f.ts.value) return err('กรุณาระบุวันและเวลา');
+      if (isFuture(f.ts.value)) return err('วันและเวลาเลยเวลาปัจจุบัน ลองตรวจอีกครั้ง');
       const saveMetrics = () => {
         if (w != null) S.add('metrics', { ts: f.ts.value, kind: 'weight', value: w, note: '' });
         if (g != null) S.add('metrics', { ts: f.ts.value, kind: 'glucose', value: g, context: f.context.value, note: '' });
       };
       if (!hasBP) {
         err(''); saveMetrics();
-        toast(`บันทึกแล้ว${w != null ? ` · น้ำหนัก ${r1(w)} กก.` : ''}${g != null ? ` · น้ำตาล ${g}` : ''}`, 'ok');
+        const what = [w != null && `น้ำหนัก ${r1(w)} กก.`, g != null && `น้ำตาล ${g}`].filter(Boolean).join(' · ');
+        if (g != null && (g < 70 || g > 180)) toast(`บันทึกแล้ว · ${what}`, 'ok'); // ค่าน้ำตาลไม่ปกติ ไม่ขึ้นคำชม
+        else cheer('heart', 'บันทึกแล้ว', what);
         render(); return;
       }
       const bad = bpError(sys, dia, pulse);
@@ -477,7 +508,8 @@
         return;
       }
       const data = { ts: f.ts.value, period, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
-      if (bpEditing) { S.update('bp', bpEditing, data); bpEditing = null; toast('แก้ไขเรียบร้อย', 'ok'); }
+      let edited = null;
+      if (bpEditing) { S.update('bp', bpEditing, data); edited = S.get('bp', bpEditing); bpEditing = null; toast('แก้ไขเรียบร้อย', 'ok'); }
       else {
         const saved = S.add('bp', data); // เก็บครั้งแรกไว้ก่อน เผื่อปิดแอประหว่างรอครั้งที่ 2
         saveMetrics();
@@ -486,6 +518,7 @@
         return;
       }
       render();
+      if (edited && (isCrisis(edited) || (edited.r2 && isCrisis(edited.r2)))) bpAlert(edited, 'high'); // แก้เป็นค่าสูงอันตราย ต้องเตือนเหมือนตอนบันทึกใหม่
     });
     f.addEventListener('click', e => { if (e.target.dataset.act === 'cancel') { bpEditing = null; render(); } });
 
@@ -514,12 +547,13 @@
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<form class="modal second" role="dialog" aria-modal="true" aria-labelledby="srTitle" novalidate autocomplete="off">
-        ${crisis ? '' : `<div class="sr-pal">${Mascot('heart')}</div>`}
+        ${crisis ? '' : `<div class="sr-pal ${fresh ? 'breathing' : ''}">${Mascot('heart')}</div>`}
         <h2 id="srTitle">วัดครั้งที่ 2 ไหม?</h2>
         <div class="sr-first"><span>ครั้งที่ 1 <small>บันทึกแล้ว</small></span><b class="num">${rec.sys}/${rec.dia}</b>${statusBadge(st)}</div>
         ${crisis ? '<p class="al-danger">ความดันสูงมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> โทร 1669 ทันที ไม่ต้องรอวัดซ้ำ</p><a class="btn danger-solid big" href="tel:1669">โทร 1669</a>' : ''}
         <p class="sr-why">ครั้งแรกมักสูงกว่าปกติ วัด 2 ครั้งแล้วเฉลี่ยจะแม่นกว่า</p>
-        ${fresh ? '<p class="sr-timer" role="status"></p>' : ''}
+        ${fresh && !crisis ? '<p class="sr-breath" aria-hidden="true"><span>หายใจเข้า</span><span>หายใจออก</span></p>' : ''}
+        ${fresh ? '<p class="sr-timer"></p>' : ''}
         <p class="lcd-round">ครั้งที่ 2</p>
         ${lcdTwo}
         <div class="sr-res" aria-live="polite"></div>
@@ -544,7 +578,10 @@
         const left = Math.ceil((end - Date.now()) / 1000);
         if (left > 0) { tm.textContent = `นั่งพักนิ่งๆ 1 นาที · เหลือ ${left} วินาที`; return; }
         clearInterval(iv);
-        tm.textContent = '✓ ครบ 1 นาทีแล้ว วัดครั้งที่ 2 ได้เลย'; tm.classList.add('go');
+        tm.textContent = '✓ ครบ 1 นาทีแล้ว วัดครั้งที่ 2 ได้เลย'; tm.classList.add('go'); tm.setAttribute('role', 'status');
+        const pal = $('.breathing', f), br = $('.sr-breath', f);
+        if (pal) { pal.classList.remove('breathing'); pal.innerHTML = Mascot('yay'); }
+        if (br) br.remove();
         if (navigator.vibrate) navigator.vibrate(300);
       };
       tick(); iv = setInterval(tick, 500);
@@ -553,7 +590,9 @@
       clearInterval(iv); box.remove(); render();
       const r = S.get('bp', id); if (!r) return;
       const s = bpStatus(r.sys, r.dia);
-      if (s === 'normal' && !(r.r2 && isCrisis(r.r2))) toast(`บันทึกแล้ว · ${r.r2 ? 'เฉลี่ย 2 ครั้ง ' : ''}${r.sys}/${r.dia} ${statusBadge(s)}`, 'ok');
+      if (s === 'normal' && !(r.r2 && isCrisis(r.r2))) {
+        if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `${r.r2 ? 'เฉลี่ย 2 ครั้ง ' : ''}<b class="num">${r.sys}/${r.dia}</b> ${statusBadge(s)}`);
+      }
       else bpAlert(r, s === 'normal' ? 'high' : s);
     };
     $('[data-skip]', f).addEventListener('click', finish);
@@ -597,6 +636,7 @@
       const b = e.target.closest('[data-close]'); if (!b) return;
       box.remove();
       if (b.dataset.close === 'again') secondReading(rec.id);
+      else if (!crisis) dayParty();
     });
   }
 
@@ -1070,7 +1110,8 @@
         $('.form-error', f).textContent = 'เลือกเมนู หรือเลือกรสชาติอย่างน้อย 1 อย่าง'; return;
       }
       $('.form-error', f).textContent = '';
-      const ts = f.ts.value || nowLocal();
+      const ts = D.ts || nowLocal();
+      if (isFuture(ts)) { $('.form-error', f).textContent = 'วันและเวลาเลยเวลาปัจจุบัน ลองตรวจอีกครั้ง'; return; }
       const meal = D.meal;
       const id = editRec ? editRec.id : S.uid();
       const items = D.items.map(it => ({ ...it, na: itemNa(it) })), sum = Math.round(total());
@@ -1079,7 +1120,9 @@
       if (editRec) S.update('meals', id, rec); else S.add('meals', { id, ...rec });
       const wasEdit = !!editRec;
       resetDraft();
-      toast(`${wasEdit ? 'แก้ไขแล้ว' : `บันทึก${MEALS[meal]}แล้ว`}${items.length ? ` · ${ksTxt(sum, sumNa(items))}` : ''}`, 'ok');
+      const ks = items.length ? ksTxt(sum, sumNa(items)) : '';
+      if (wasEdit) toast(`แก้ไขแล้ว${ks ? ` · ${ks}` : ''}`, 'ok');
+      else cheer('apple', `บันทึก${MEALS[meal]}แล้ว`, ks);
       render();
     });
     // เก็บข้อความที่พิมพ์ไว้ ถ้าเปลี่ยนหน้าแล้วกลับมา
@@ -1138,7 +1181,7 @@
   /* =========================================================
      3b. การนอน และ ผลเจาะเลือด
      ========================================================= */
-  const SLEEP_Q = { good: { th: 'หลับดี', c: '#16a34a' }, ok: { th: 'พอใช้', c: '#d97706' }, poor: { th: 'หลับไม่ดี', c: '#dc2626' } };
+  const SLEEP_Q = { good: { th: 'หลับดี', c: '#16a34a', art: 'moonGood' }, ok: { th: 'พอใช้', c: '#d97706', art: 'moonOk' }, poor: { th: 'หลับไม่ดี', c: '#dc2626', art: 'moonPoor' } };
   const hm2min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const sleepMins = (bed, wake) => { let d = hm2min(wake) - hm2min(bed); if (d <= 0) d += 1440; return d; };
   const fmtDur = m => `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ''}`;
@@ -1204,8 +1247,8 @@
             <label class="sl-cell"><span>☀️ ตื่นนอน</span><input name="wake" type="time" required></label>
           </div>
           <div id="slLive" class="sl-live" aria-live="polite"></div>
-          <fieldset class="seg three"><legend>คุณภาพการนอน <small>(ไม่บังคับ)</small></legend>
-            ${Object.entries(SLEEP_Q).map(([k, v]) => `<label><input type="radio" name="quality" value="${k}"><span>${v.th}</span></label>`).join('')}
+          <fieldset class="seg three sl-q"><legend>คุณภาพการนอน <small>(ไม่บังคับ)</small></legend>
+            ${Object.entries(SLEEP_Q).map(([k, v]) => `<label><input type="radio" name="quality" value="${k}"><span>${Mascot(v.art)}<b>${v.th}</b></span></label>`).join('')}
           </fieldset>
           <label class="field"><span>ตื่นนอนวันที่</span><input name="date" type="date" required></label>
           <p class="form-error" role="alert"></p>
@@ -1236,13 +1279,16 @@
       const err = $('.form-error', f);
       if (!f.bed.value || !f.wake.value || !f.date.value) { err.textContent = 'กรุณาระบุเวลาเข้านอน เวลาตื่น และวันที่'; return; }
       const mins = sleepMins(f.bed.value, f.wake.value);
+      if (isFuture(`${f.date.value}T${f.wake.value}`)) { err.textContent = 'เวลาตื่นเลยเวลาปัจจุบัน ลองตรวจวันที่และเวลาอีกครั้ง'; return; }
       if (mins > 16 * 60) { err.textContent = 'นอนเกิน 16 ชั่วโมง ลองตรวจเวลาอีกครั้ง'; return; }
       err.textContent = '';
       const q = $('input[name=quality]:checked', f);
       const rec = { ts: `${f.date.value}T${f.wake.value}`, bed: f.bed.value, wake: f.wake.value, mins, quality: q ? q.value : null };
       const ex = S.list('sleep', f.date.value, f.date.value)[0];
+      if (ex && !q) rec.quality = ex.quality; // แก้แค่เวลา ไม่ลบคุณภาพการนอนที่เคยเลือก
       if (ex) S.update('sleep', ex.id, rec); else S.add('sleep', rec);
-      toast(`${ex ? 'แก้ไข' : 'บันทึก'}แล้ว · นอน ${fmtDur(mins)}`, 'ok');
+      const low = rec.quality === 'poor' || mins < 360;
+      cheer(low ? 'moonPoor' : rec.quality === 'ok' ? 'moonOk' : 'moonGood', `${ex ? 'แก้ไข' : 'บันทึก'}แล้ว · นอน ${fmtDur(mins)}`, mins < 360 ? 'คืนนี้ลองเข้านอนเร็วขึ้นนะ' : low ? 'คืนนี้ขอให้หลับสบายขึ้นนะ' : 'พักผ่อนดี ความดันก็ดี');
       render();
     });
 
@@ -1373,12 +1419,14 @@
       }
       if (!Object.keys(values).length) { err.textContent = 'กรอกผลอย่างน้อย 1 ค่า'; return; }
       if (!f.date.value) { err.textContent = 'กรุณาระบุวันที่ตรวจ'; return; }
+      if (f.date.value > today()) { err.textContent = 'วันที่ตรวจเลยวันนี้ ลองตรวจอีกครั้ง'; return; }
       err.textContent = '';
       const ex = S.list('labs', f.date.value, f.date.value)[0];
       if (ex) S.update('labs', ex.id, { values: { ...ex.values, ...values }, note: f.note.value.trim() || ex.note });
       else S.add('labs', { ts: `${f.date.value}T00:00`, values, note: f.note.value.trim() });
       const bad = LABS.filter(L => values[L.k] != null && L.rule(values[L.k]) === 'bad');
-      toast(bad.length ? `บันทึกแล้ว · ${bad.map(L => L.code).join(', ')} ผิดปกติ ควรปรึกษาแพทย์` : 'บันทึกผลเลือดแล้ว', bad.length ? 'warn' : 'ok');
+      if (bad.length) toast(`บันทึกแล้ว · ${bad.map(L => L.code).join(', ')} ผิดปกติ ควรปรึกษาแพทย์`, 'warn');
+      else cheer('drop', 'บันทึกผลเลือดแล้ว', 'อย่าลืมเอาไปให้หมอดูนะ');
       render();
     });
 
@@ -2283,6 +2331,20 @@
     vv.addEventListener('resize', sync);
     document.addEventListener('focusout', () => setTimeout(sync, 150));
   }
+
+  /* ---------------- กรอกค้างอยู่ไหม / กลับมาเปิดแอปหลังพักไว้นาน ---------------- */
+  main.addEventListener('input', () => { dirty = true; });
+  window.BPBusy = () => dirty || !!bpEditing || !!mealDraft.editing || mealDraft.items.length > 0 || !!$('.modal-back, .logo-zoom');
+  window.addEventListener('bplog-full', () => setTimeout(() => toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้ ลองลบรูปหรือแอปที่ไม่ใช้', 'warn')));
+  let hidAt = 0, hidDay = '';
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hidAt = Date.now(); hidDay = today(); return; }
+    // วันที่ เวลา และช่วงที่แนะนำบนจอเก่าแล้ว → วาดใหม่ (ถ้าไม่ได้กรอกค้างไว้)
+    if (hidAt && (Date.now() - hidAt > 5 * 60000 || hidDay !== today()) && !window.BPBusy()) { resetDraft(); render(); }
+    checkReminders();
+  });
+  // ขอให้เบราว์เซอร์ไม่ล้างข้อมูลเองเมื่อพื้นที่เหลือน้อย
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   /* ---------------- start ---------------- */
   if (demoLink) { if (!/^#\/(summary|report)/.test(location.hash)) history.replaceState(null, '', '#/report'); setDemo(true); }

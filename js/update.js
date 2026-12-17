@@ -2,7 +2,7 @@
    1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "อัปเดตตอนนี้"
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → ป๊อปอัป "อัปเดตเสร็จแล้ว" → กด "เริ่มใช้งาน" */
 (() => {
-  const APP_VERSION = '1.14.1';
+  const APP_VERSION = '1.15.0';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -31,6 +31,8 @@
     if (open || !navigator.onLine) return false;
     const info = await fetchInfo();
     if (open || !info || !info.version || info.version === APP_VERSION) return false;
+    // กำลังกรอกข้อมูลหรือมีป๊อปอัปเปิดอยู่ → รอก่อน ไม่เด้งทับให้ค่าที่กรอกหาย
+    if (window.BPBusy && window.BPBusy()) { clearTimeout(check._t); check._t = setTimeout(check, 30000); return false; }
     if (reg) reg.update().catch(() => {}); // เริ่มโหลดไฟล์ใหม่รอไว้เลย
     showUpdate(info);
     return true;
@@ -39,7 +41,7 @@
   function showUpdate(info) {
     open = true;
     const tries = Number(sessionStorage.getItem('bplog.upTry.' + info.version) || 0);
-    const box = modal(`<div class="modal-icon">⬆︎</div>
+    const box = modal(`<div class="sr-pal up-pal">${Mascot('gift')}</div>
       <h2>มีเวอร์ชันใหม่</h2>
       <p class="up-ver">เวอร์ชัน <b>${esc(info.version)}</b> <span>(ตอนนี้ ${APP_VERSION})</span></p>
       ${notesHTML(info)}
@@ -71,7 +73,7 @@
     const info = await fetchInfo();
     const same = info && info.version === APP_VERSION;
     open = true;
-    const box = modal(`<div class="modal-icon">✓</div>
+    const box = modal(`<div class="sr-pal up-pal">${Mascot('yay')}</div>
       <h2>อัปเดตเสร็จแล้ว</h2>
       <p class="up-ver">ตอนนี้เป็นเวอร์ชัน <b>${APP_VERSION}</b></p>
       ${same ? notesHTML(info) : ''}

@@ -74,15 +74,24 @@ const Store = (() => {
   }
 
   function load() {
-    try { return normalize(JSON.parse(localStorage.getItem(KEY))); }
-    catch { return fresh(); }
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); return normalize(JSON.parse(raw)); }
+    catch {
+      // ข้อมูลอ่านไม่ได้: เก็บของเดิมแยกไว้ก่อน ไม่ให้การบันทึกครั้งต่อไปทับหาย
+      try { if (raw) localStorage.setItem(KEY + '.broken', raw); } catch { /* ignore */ }
+      return fresh();
+    }
   }
 
   let data = load();
   let real = null; // ระหว่างดูตัวอย่าง: ข้อมูลจริงพักไว้ตรงนี้ และไม่มีการบันทึกลงเครื่อง
   COLLECTIONS.forEach(sortColl);
 
-  function save() { if (real) return; localStorage.setItem(KEY, JSON.stringify(data)); }
+  function save() {
+    if (real) return;
+    try { localStorage.setItem(KEY, JSON.stringify(data)); }
+    catch (e) { window.dispatchEvent(new Event('bplog-full')); throw e; } // พื้นที่เต็ม → app.js แจ้งผู้ใช้
+  }
   function sortColl(c) { data[c].sort((a, b) => a.ts.localeCompare(b.ts)); }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -100,7 +109,8 @@ const Store = (() => {
     uid,
     add(coll, rec) {
       const r = { id: uid(), ...rec };
-      data[coll].push(r); sortColl(coll); save();
+      data[coll].push(r); sortColl(coll);
+      try { save(); } catch (e) { data[coll] = data[coll].filter(x => x !== r); throw e; } // ไม่ค้างรายการที่เก็บไม่สำเร็จ
       return r;
     },
     update(coll, id, patch) {

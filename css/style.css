@@ -1142,3 +1142,41 @@ html[data-fs="xl"] .lcd-top { flex-direction: column; align-items: flex-start; g
 html[data-fs="xl"] .pk-art .scene { width: 88px; }
 html[data-fs="xl"] .pk-art { gap: 10px; }
 .modal.ask p { margin: 0; color: var(--ink-2); }
+
+/* v1.15: คุณภาพการนอน · ตัวการ์ตูนชม · หายใจตาม · อัปเดต */
+.sl-q span { flex-direction: column; gap: 4px; padding: 8px 4px; }
+.sl-q .mascot { width: 62px; height: 60px; }
+.seg.sl-q input:checked + span::before { content: none; }
+.seg.sl-q input:checked + span b::before { content: "✓ "; }
+.cheer { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s; }
+.cheer.on { visibility: visible; opacity: 1; }
+.ch-card { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 340px; padding: 20px 24px; border-radius: 26px; background: #fff; border: 3px solid #bfe6ee; box-shadow: 0 16px 48px rgba(11, 31, 38, .28); text-align: center; cursor: pointer; pointer-events: none; }
+.cheer.on .ch-card { pointer-events: auto; animation: ch-pop .42s cubic-bezier(.3, 1.5, .5, 1) backwards; }
+.ch-card .mascot { width: 116px; height: 112px; margin: 6px 0 4px; }
+.ch-card.big .mascot { width: 148px; height: 143px; }
+.ch-card > b { font-size: 1.3rem; line-height: 1.3; }
+.ch-sub { color: var(--ink-2); line-height: 1.5; }
+.ch-sub b { color: var(--ink); font-size: 1.15rem; }
+.ch-day { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 8px; }
+.ch-day i { font-style: normal; border-radius: 14px; overflow: hidden; border: 2px solid var(--c); }
+.ch-day .scene { display: block; width: 100%; height: 52px; }
+.ch-day small { display: block; padding: 3px 2px; font-size: .82rem; font-weight: 700; color: var(--c); white-space: nowrap; }
+.ms-star { animation: ms-star .7s ease-in-out infinite alternate; }
+.sr-pal.breathing { margin: 4px 0 8px; }
+.sr-pal.breathing .mascot { width: 92px; height: 89px; animation: breath 5s ease-in-out infinite; }
+.sr-pal.breathing .ms-wave { animation: none; }
+.modal .sr-breath { display: grid; margin: 6px 0; font-size: 1.15rem; font-weight: 700; color: var(--primary); }
+.sr-breath span { grid-area: 1 / 1; animation: br-in 5s linear infinite; }
+.sr-breath span + span { animation-name: br-out; }
+.up-pal { margin: 0 0 4px; }
+.up-pal .mascot { width: 112px; height: 108px; }
+@keyframes ch-pop { from { transform: translateY(24px) scale(.6); opacity: 0; } }
+@keyframes ms-star { from { transform: scale(.6) rotate(-12deg); } to { transform: scale(1.1) rotate(12deg); } }
+@keyframes breath { 0%, 100% { transform: scale(.84); } 50% { transform: scale(1.08); } }
+@keyframes br-in { 0%, 46% { opacity: 1; } 50%, 96% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes br-out { 0%, 46% { opacity: 0; } 50%, 96% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ms-star, .ch-card, .cheer.on .ch-card, .sr-pal.breathing .mascot { animation: none !important; } }
+/* เวลาแบบ 12 ชั่วโมง (AM/PM) ไม่ให้โดนตัด: ซ่อนไอคอนนาฬิกา แต่ยังแตะได้ทั้งช่อง */
+.sl-cell { position: relative; }
+.sl-cell input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+html[data-fs="xl"] .sl-cell input { font-size: 1.15rem; }

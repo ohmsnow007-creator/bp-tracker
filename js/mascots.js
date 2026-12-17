@@ -5,19 +5,41 @@ const Mascot = (() => {
 
   /** หน้า: ตา แก้ม ปาก · cx,cy = กลางหน้า */
   const face = (cx, cy, { mouth = 'smile', eyes = 'open', gap = 13, cheek = '#ff8fa3' } = {}) => {
-    const eye = x => (eyes === 'shut'
-      ? `<path d="M${x - 5} ${cy}q5 5 10 0" fill="none" ${L}/>`
+    const eye = x => (eyes === 'shut' ? `<path d="M${x - 5} ${cy}q5 5 10 0" fill="none" ${L}/>`
+      : eyes === 'happy' ? `<path d="M${x - 5.5} ${cy + 2}q5.500-8 11 0" fill="none" ${L}/>`
+      : eyes === 'half' || eyes === 'tired' ? `<path d="M${x - 5} ${cy}a5 5.500 0 0 0 10 0z" fill="${INK}"/><path d="M${x - 7} ${cy}h14" ${L}/>${eyes === 'tired' ? `<path d="M${x - 6} ${cy + 10}q6 4 12 0" fill="none" stroke="#8d7bb0" stroke-width="3" stroke-linecap="round"/>` : ''}`
       : `<ellipse cx="${x}" cy="${cy}" rx="4.6" ry="5.6" fill="${INK}"/><circle cx="${x + 1.6}" cy="${cy - 2.2}" r="1.8" fill="#fff"/>`);
     const m = mouth === 'open'
       ? `<path d="M${cx - 6} ${cy + 7}h12q-1 9-6 9t-6-9z" fill="#b3263e" ${L}/>`
+      : mouth === 'flat' ? `<path d="M${cx - 5} ${cy + 12}h10" ${L}/>`
+      : mouth === 'sad' ? `<path d="M${cx - 6} ${cy + 18}q6-7 12 0" fill="none" ${L}/>`
       : `<path d="M${cx - 5} ${cy + 8}q5 6 10 0" fill="none" ${L}/>`;
-    return `${eye(cx - gap)}${eye(cx + gap)}<ellipse cx="${cx - gap - 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/><ellipse cx="${cx + gap + 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/>${m}`;
+    return `${eye(cx - gap)}${eye(cx + gap)}${eyes === 'tired' ? m : ''}${eyes === 'tired' ? '' : `<ellipse cx="${cx - gap - 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/><ellipse cx="${cx + gap + 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/>${m}`}`;
   };
   const feet = (a, b, y) => `<path d="M${a} ${y}v7h-6M${b} ${y}v7h6" fill="none" ${L}/>`;
   const plus = (x, y, r, c) => `<path d="M${x - r} ${y}h${2 * r}M${x} ${y - r}v${2 * r}" stroke="${c}" stroke-width="${r * 0.9}" stroke-linecap="round"/>`;
   const wave = (d, ox, oy) => `<path class="ms-wave" style="transform-origin:${ox}px ${oy}px" d="${d}" fill="none" ${L}/>`;
 
+  const stars = pts => pts.map(([x, y, r], i) => `<path class="ms-star" style="transform-origin:${x}px ${y}px;animation-delay:${i * 0.12}s" d="M${x} ${y - r}l${r * 0.3} ${r * 0.7} ${r * 0.7} ${r * 0.3}-${r * 0.7} ${r * 0.3}-${r * 0.3} ${r * 0.7}-${r * 0.3}-${r * 0.7}-${r * 0.7}-${r * 0.3} ${r * 0.7}-${r * 0.3}z" fill="#ffc928" stroke="#e09a00" stroke-width="1.500" stroke-linejoin="round"/>`).join('');
+  const heartBody = f => `<path d="M60 107C28 88 15 68 16 50 17 31 43 23 60 41 77 23 103 31 104 50c1 18-12 38-44 57z" fill="#ff6b81" ${L}/>
+      <path d="M27 50q1-9 10-12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+      <path d="M40 35q-3-20 20-20t20 20q-20-8-40 0z" fill="#fff" ${L}/>${plus(60, 24, 4.5, '#0e9aa7')}${f}`;
+  // พระจันทร์ 3 หน้า: หลับดี / พอใช้ / หลับไม่ดี
+  const moonFace = (color, spot, f, extra = '') => `<circle cx="60" cy="66" r="40" fill="${color}" ${L}/><circle cx="36" cy="88" r="4" fill="${spot}"/><circle cx="85" cy="90" r="4" fill="${spot}"/>
+      <path d="M23 50Q32 12 70 14q28 3 36 30-10-8-20-8 9 8 10 15-38-14-73-1z" fill="#8b7cf6" ${L}/><path d="M21 55q38-16 78 0" fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><path d="M21 55q38-16 78 0" fill="none" stroke="#fff" stroke-width="7.500" stroke-linecap="round"/>
+      <circle cx="107" cy="47" r="7" fill="#fff" ${L}/>${f}${extra}`;
+
   const ART = {
+    moonGood: moonFace('#ffd84d', '#f2b927', face(60, 70, { eyes: 'shut' }), '<path class="ms-z" d="M8 34h10L8 46h10M20 14h7l-7 9h7" fill="none" stroke="#6d5bd0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
+    moonOk: moonFace('#ffe38a', '#eac75a', face(60, 71, { eyes: 'half', mouth: 'flat' })),
+    moonPoor: moonFace('#e9dcae', '#cfbd85', face(60, 69, { eyes: 'tired', mouth: 'sad' })),
+    // หมอหัวใจดีใจ ชูแขนสองข้าง มีดาวรอบตัว
+    yay: `${feet(50, 70, 104)}<path d="M19 60Q5 52 6 34M101 60q14-8 13-26" fill="none" ${L}/>${heartBody(face(60, 57, { mouth: 'open', eyes: 'happy', cheek: '#ffc2cc' }))}
+      ${stars([[14, 16, 9], [106, 15, 9], [4, 84, 6], [116, 82, 6]])}`,
+    // หมอหัวใจถือของขวัญ
+    gift: `${feet(50, 70, 108)}${heartBody(face(60, 52, { mouth: 'smile', eyes: 'happy', cheek: '#ffc2cc' }))}
+      <rect x="36" y="78" width="48" height="32" rx="4" fill="#ffd23f" ${L}/><rect x="32" y="70" width="56" height="12" rx="4" fill="#ffe27a" ${L}/><path d="M60 70v40" stroke="#0e9aa7" stroke-width="7"/>
+      <path d="M60 70q-16-2-13-10 5-6 13 10 8-16 13-10 3 8-13 10z" fill="#19b5c4" ${L}/><path d="M18 64q-2 22 16 30M102 64q2 22-16 30" fill="none" ${L}/>${stars([[12, 18, 8], [108, 16, 8]])}`,
     // หมอหัวใจ: หมวกหมอ + หูฟัง
     heart: `${feet(50, 70, 104)}<path d="M19 66q-11 2-12 13" fill="none" ${L}/>${wave('M101 64q12-3 12-17', 101, 64)}
       <path d="M60 107C28 88 15 68 16 50 17 31 43 23 60 41 77 23 103 31 104 50c1 18-12 38-44 57z" fill="#ff6b81" ${L}/>
