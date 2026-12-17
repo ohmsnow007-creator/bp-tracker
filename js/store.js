@@ -29,7 +29,7 @@
      ],
      settings: {
        name: "",                   // ชื่อผู้ป่วย (ใช้ในรายงาน)
-       age: 62, ageAt: "YYYY-MM-DD", // อายุ ณ วันที่กรอก (แอปบวกเพิ่มให้เองทุกปี) · น้ำหนักเก็บใน metrics
+       age: 62,                    // อายุตามที่กรอก · น้ำหนักเก็บใน metrics
        photo: "data:image/jpeg…",   // รูปโปรไฟล์ 320px (ไม่บังคับ)
        thresholds: { sysHigh:140, diaHigh:90, sysLow:90, diaLow:60 },
        reminders: { enabled:false, morning:"07:00", noon:"12:00", evening:"19:00" }
@@ -44,7 +44,7 @@ const Store = (() => {
   const COLLECTIONS = ['bp', 'metrics', 'meals', 'sleep', 'labs'];
 
   const DEFAULT_SETTINGS = {
-    name: '', age: null, ageAt: '', photo: '',
+    name: '', age: null, photo: '',
     thresholds: { sysHigh: 140, diaHigh: 90, sysLow: 90, diaLow: 60 },
     reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
   };

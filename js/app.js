@@ -1782,7 +1782,7 @@
         </div>
         <dl>
           <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
-          ${st.age ? `<div><dt>อายุ</dt><dd>${ageNow(st)} ปี</dd></div>` : ''}
+          ${st.age ? `<div><dt>อายุ</dt><dd>${st.age} ปี</dd></div>` : ''}
           <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
           <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg</dd></div>
         </dl>
@@ -1874,11 +1874,6 @@
   /* =========================================================
      โปรไฟล์ผู้ป่วย: ต้องกรอกก่อนเข้าใช้ครั้งแรก · แก้ได้ในตั้งค่า
      ========================================================= */
-  const ageNow = st => {
-    if (!st.age) return null;
-    const a = st.ageAt || today(), b = today();
-    return st.age + Math.max(0, +b.slice(0, 4) - +a.slice(0, 4) - (b.slice(5) < a.slice(5) ? 1 : 0));
-  };
   const lastWeight = () => S.list('metrics').filter(m => m.kind === 'weight').pop();
   const needProfile = () => { const st = S.settings(); return !S.isDemo() && !(st.name && st.age && lastWeight()); };
   const avatar = photo => (photo ? `<img src="${esc(photo)}" alt="รูปโปรไฟล์">`
@@ -1911,7 +1906,7 @@
         </div></div>
       <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
       <div class="pf-two">
-        <label class="field"><span>อายุ <small>(ปี)</small></span><input name="age" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${ageNow(st) || ''}" placeholder="เช่น 60"></label>
+        <label class="field"><span>อายุ <small>(ปี)</small></span><input name="age" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${st.age || ''}" placeholder="เช่น 60"></label>
         <label class="field"><span>น้ำหนัก <small>(กก.)</small></span><input name="weight" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="${w ? w.value : ''}" placeholder="เช่น 65"></label>
       </div>
       <p class="pf-err" id="pfErr" role="alert" hidden></p>
@@ -1937,8 +1932,7 @@
         : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : null;
       err.hidden = !bad;
       if (bad) { err.textContent = bad[1]; f.elements[bad[0]].focus(); return; }
-      const st = S.settings(), patch = { name, photo };
-      if (age !== ageNow(st)) Object.assign(patch, { age, ageAt: today() });
+      const st = S.settings(), patch = { name, age, photo };
       try { S.setSettings(patch); }
       catch { S.setSettings({ photo: st.photo }); toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้', 'warn'); return; }
       const last = lastWeight();
@@ -1957,38 +1951,61 @@
     bindProfile(el, () => { render(); window.scrollTo(0, 0); toast('บันทึกข้อมูลแล้ว', 'ok'); });
   }
 
-  /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ---------- */
+  /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ----------
+     ขยับเฉพาะ transform/opacity เพื่อให้ลื่นบนมือถือ: วงสีฟ้าขยายจากโลโก้ ส่วนโลโก้และชื่อลอยจากแถบบนมากลางจอ */
   function openLogo() {
     if ($('.logo-zoom')) return;
-    const brand = $('#brandBtn'), from = $('svg', brand).getBoundingClientRect();
-    const x = from.left + from.width / 2, y = from.top + from.height / 2;
+    const brand = $('#brandBtn'), bLogo = $('svg', brand), bName = $('span', brand);
     const z = document.createElement('button');
     z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
-    z.innerHTML = `<span class="lz-logo">${$('svg', brand).outerHTML}</span><span class="lz-text"><b>LEK Health</b><small>แตะที่ไหนก็ได้เพื่อกลับ</small></span>`;
+    z.innerHTML = `<i class="lz-bg"></i><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ</small>`;
     document.body.append(z);
-    const logo = $('.lz-logo', z), text = $('.lz-text', z), to = logo.getBoundingClientRect();
+    const bg = $('.lz-bg', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const o = { duration: still ? 220 : 620, easing: 'cubic-bezier(.7, 0, .2, 1)', fill: 'both' };
+    const ms = still ? 220 : 760, easing = 'cubic-bezier(.45, 0, .1, 1)';
+
+    // ท่า "ย่อ" ของแต่ละชิ้น = ทับตำแหน่งเดิมในแถบบนพอดี
+    const onto = (el, src) => {
+      const a = src.getBoundingClientRect(), b = el.getBoundingClientRect();
+      return `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})`;
+    };
+    const o = bLogo.getBoundingClientRect(), x = o.left + o.width / 2, y = o.top + o.height / 2;
     const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 20;
-    main.style.transformOrigin = `50% ${window.scrollY}px`;
-    const anims = still ? [z.animate({ opacity: [0, 1] }, o)] : [
-      z.animate({ clipPath: [`circle(${from.width / 2}px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, o),
-      logo.animate({ transform: [`translate(${x - to.left - to.width / 2}px, ${y - to.top - to.height / 2}px) scale(${from.width / to.width})`, 'none'] }, o),
-      text.animate({ opacity: [0, 0, 1], transform: ['translateY(24px)', 'translateY(24px)', 'none'] }, o),
-      main.animate({ transform: ['none', 'scale(1.25)'] }, o),
+    bg.style.left = `${x}px`; bg.style.top = `${y}px`;
+    const parts = still ? [[z, { opacity: 0 }, { opacity: 1 }]] : [
+      [bg, { transform: 'scale(0)' }, { transform: `scale(${R / (bg.offsetWidth / 2)})` }],
+      [logo, { transform: onto(logo, bLogo) }, { transform: 'translate(0px, 0px) scale(1)' }],
+      [name, { transform: onto(name, bName) }, { transform: 'translate(0px, 0px) scale(1)' }],
+      [hint, { opacity: 0 }, { opacity: 1 }],
     ];
-    z.focus({ preventScroll: true });
+    if (still) z.classList.add('full');
+    let anims = [];
+    const play = (steps, done) => {
+      anims = steps.map(([el, from, to]) => el.animate([from, to], el === hint
+        ? { duration: to.opacity ? 260 : 120, delay: to.opacity ? ms - 160 : 0, easing: 'ease-out', fill: 'both' }
+        : { duration: ms, easing, fill: 'both' }));
+      let ended = false;
+      const end = () => { if (!ended) { ended = true; done(); } };
+      anims[0].onfinish = end;
+      setTimeout(end, ms + 150); // เผื่อเบราว์เซอร์ไม่แจ้งว่าแอนิเมชันจบ
+    };
+
     let closing = false;
+    brand.classList.add('flying'); // ซ่อนตัวจริงระหว่างที่ตัวลอยแทนที่
+    play(parts, () => { if (!closing) z.classList.add('full'); });
+    z.focus({ preventScroll: true });
     const close = () => {
       if (closing) return;
       closing = true;
-      anims.forEach(a => a.reverse());
-      const end = () => {
-        if (!z.isConnected) return;
-        anims.forEach(a => a.cancel()); z.remove(); main.style.transformOrigin = ''; brand.focus({ preventScroll: true });
-      };
-      anims[0].onfinish = end;
-      setTimeout(end, o.duration + 120); // เผื่อเบราว์เซอร์ไม่แจ้งว่าแอนิเมชันจบ
+      // เริ่มจากท่าปัจจุบัน แตะกลางคันก็ไม่กระตุก
+      const now = parts.map(([el, from]) => {
+        const cs = getComputedStyle(el), k = Object.keys(from)[0];
+        return [el, { [k]: cs[k] }, from];
+      });
+      if (!still) z.classList.remove('full');
+      const old = anims;
+      play(now, () => { brand.classList.remove('flying'); z.remove(); brand.focus({ preventScroll: true }); });
+      old.forEach(a => a.cancel());
     };
     z.addEventListener('click', close);
     z.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
