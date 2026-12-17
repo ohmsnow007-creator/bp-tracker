@@ -8,6 +8,7 @@ const Mascot = (() => {
     const eye = x => (eyes === 'shut' ? `<path d="M${x - 5} ${cy}q5 5 10 0" fill="none" ${L}/>`
       : eyes === 'happy' ? `<path d="M${x - 5.5} ${cy + 2}q5.500-8 11 0" fill="none" ${L}/>`
       : eyes === 'half' || eyes === 'tired' ? `<path d="M${x - 5} ${cy}a5 5.500 0 0 0 10 0z" fill="${INK}"/><path d="M${x - 7} ${cy}h14" ${L}/>${eyes === 'tired' ? `<path d="M${x - 6} ${cy + 10}q6 4 12 0" fill="none" stroke="#8d7bb0" stroke-width="3" stroke-linecap="round"/>` : ''}`
+      : eyes === 'weak' ? `<ellipse cx="${x}" cy="${cy + 1}" rx="4.2" ry="4.6" fill="${INK}"/><circle cx="${x + 1.5}" cy="${cy - 1}" r="1.6" fill="#fff"/><path d="M${x - 5} ${cy - (x < cx ? 7 : 11)}L${x + 5} ${cy - (x < cx ? 11 : 7)}" fill="none" ${L}/>`
       : `<ellipse cx="${x}" cy="${cy}" rx="4.6" ry="5.6" fill="${INK}"/><circle cx="${x + 1.6}" cy="${cy - 2.2}" r="1.8" fill="#fff"/>`);
     const m = mouth === 'open'
       ? `<path d="M${cx - 6} ${cy + 7}h12q-1 9-6 9t-6-9z" fill="#b3263e" ${L}/>`
@@ -35,7 +36,7 @@ const Mascot = (() => {
     moonPoor: moonFace('#e9dcae', '#cfbd85', face(60, 69, { eyes: 'tired', mouth: 'sad' })),
     // หมอหัวใจ กังวล / อ่อนแรง (ผลสูง / ต่ำ)
     heartHigh: `${feet(50, 70, 104)}${heartBody(face(60, 56, { mouth: 'sad' }))}<path d="M100 22q8 10 0 15-8-5 0-15z" fill="#58c4f5" ${L}/>`,
-    heartLow: `${feet(50, 70, 104)}${heartBody(face(60, 56, { eyes: 'half', mouth: 'flat' }))}`,
+    heartLow: `${feet(50, 70, 104)}${heartBody(face(60, 58, { eyes: 'weak', mouth: 'flat' }))}`,
     // ป้ายเตือนตกใจ มีไซเรนบนหัว (สูงอันตราย)
     danger: `${feet(46, 74, 105)}<g class="ms-ring" style="transform-origin:60px 70px"><path d="M27 76Q13 70 10 54M93 76q14-6 17-22" fill="none" ${L}/>
       <path d="M53 31q7-11 14 0l36 64q5 10-6 10H23q-11 0-6-10z" fill="#ffd23f" ${L}/>
@@ -87,6 +88,17 @@ const Mascot = (() => {
       <path d="M60 12C50 34 24 50 24 74a36 33 0 0 0 72 0C96 50 70 34 60 12z" fill="#f0506a" ${L}/><path d="M34 72q1-12 10-20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
       ${face(60, 72, { mouth: 'open', cheek: '#ffb3c0' })}
       <g class="ms-wave" style="transform-origin:95px 72px"><path d="M101 34v27a6.500 6.500 0 0 0 13 0V34" fill="#fff" ${L}/><path d="M102.500 50h10v11a5 5 0 0 1-10 0z" fill="#f0506a"/><path d="M98 34h19" ${L}/></g>`,
+    // หยดเลือดอ่อนเพลีย ถือน้ำหวาน (น้ำตาลต่ำ)
+    dropLow: `${feet(44, 64, 104)}<path d="M19 78q-9 4-9 13" fill="none" ${L}/>
+      <path d="M54 12C44 34 18 50 18 74a36 33 0 0 0 72 0C90 50 64 34 54 12z" fill="#f58a9c" ${L}/><path d="M28 72q1-12 10-20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+      ${face(54, 70, { eyes: 'weak', mouth: 'flat', cheek: '#ffc9d2' })}
+      <path d="M103 58l6-22h8" fill="none" stroke="#19b5c4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M86 56h30l-4 36a4 4 0 0 1-4 4H94a4 4 0 0 1-4-4z" fill="#fff" ${L}/><path d="M89 67h24l-3 25H92z" fill="#ffb020"/><path d="M84 82q6-5 12-1" fill="none" ${L}/>`,
+    // หยดเลือดกังวล เหงื่อตก ข้างก้อนน้ำตาล (น้ำตาลสูงมาก)
+    dropHigh: `${feet(44, 64, 104)}<path d="M19 76q-11 0-13-10" fill="none" ${L}/>
+      <path d="M54 12C44 34 18 50 18 74a36 33 0 0 0 72 0C90 50 64 34 54 12z" fill="#f0506a" ${L}/><path d="M28 72q1-12 10-20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+      ${face(54, 68, { mouth: 'sad', cheek: '#ffb3c0' })}<path d="M84 28q8 10 0 15-8-5 0-15z" fill="#58c4f5" ${L}/>
+      <g fill="#fff" ${L}><rect x="80" y="91" width="18" height="18" rx="4"/><rect x="99" y="91" width="18" height="18" rx="4"/><rect x="90" y="72" width="18" height="18" rx="4"/></g>`,
     // แคปซูลยา + แว่นขยาย
     pill: `${feet(49, 71, 103)}<path d="M30 70q-11 2-13 12" fill="none" ${L}/>
       <path d="M60 10a30 30 0 0 1 30 30v22H30V40a30 30 0 0 1 30-30z" fill="#38b6e8" ${L}/><path d="M30 62h60v13a30 30 0 0 1-60 0z" fill="#fff" ${L}/>

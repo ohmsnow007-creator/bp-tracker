@@ -570,7 +570,7 @@
       const low = g < 70, box = document.createElement('div');
       box.className = 'modal-back';
       box.innerHTML = `<div class="modal alert glu crisis" role="alertdialog" aria-modal="true" aria-labelledby="gaTitle">
-          <div class="modal-icon">!</div>
+          <div class="al-pal">${Mascot(low ? 'dropLow' : 'dropHigh')}</div>
           <h2 id="gaTitle">${low ? 'น้ำตาลต่ำกว่าปกติ' : 'น้ำตาลสูงกว่าปกติมาก'}</h2>
           <div class="al-val num">${g} <small>mg/dL</small></div>
           ${low ? `<p>ถ้ารู้ตัวดีและกลืนได้ ให้<b>ดื่มน้ำหวานหรือน้ำผลไม้ครึ่งแก้ว</b> แล้ววัดซ้ำใน 15 นาที</p>
@@ -594,7 +594,7 @@
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<form class="modal second" role="dialog" aria-modal="true" aria-labelledby="srTitle" novalidate autocomplete="off">
-        ${crisis ? '' : `<div class="sr-pal ${fresh ? 'breathing' : ''}">${Mascot('heart')}</div>`}
+        <div class="sr-pal ${crisis ? 'small' : fresh ? 'breathing' : ''}">${Mascot(crisis ? 'danger' : 'heart')}</div>
         <h2 id="srTitle">วัดครั้งที่ 2 ไหม?</h2>
         <div class="sr-first"><span>ครั้งที่ 1 <small>บันทึกแล้ว</small></span><b class="num">${rec.sys}/${rec.dia}</b>${statusBadge(st)}</div>
         ${crisis ? `<p class="al-danger">ความดันสูงกว่าปกติมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> ไม่ต้องรอวัดซ้ำ แนะนำให้โทร ${TEL}</p>` : ''}
@@ -668,7 +668,7 @@
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<div class="modal alert ${crisis ? 'crisis' : st}" role="alertdialog" aria-modal="true" aria-labelledby="alTitle">
-        <div class="modal-icon">${st === 'low' ? '▼' : '!'}</div>
+        <div class="al-pal">${Mascot(crisis ? 'danger' : st === 'low' ? 'heartLow' : 'heartHigh')}</div>
         <h2 id="alTitle">${title}</h2>
         <div class="al-val num">${sys}/${dia}</div>
         ${two ? `<p class="al-two">เฉลี่ยจากครั้งที่ 1 ${rec.r1.sys}/${rec.r1.dia} และครั้งที่ 2 ${rec.r2.sys}/${rec.r2.dia}</p>` : ''}
