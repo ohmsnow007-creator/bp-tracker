@@ -998,3 +998,16 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
   font: inherit; align-self: flex-start; font-size: .85rem; font-weight: 600; color: var(--primary); background: none; border: 0;
   padding: 4px 0; cursor: pointer; text-decoration: underline dotted; min-height: 32px;
 }
+
+/* v1.9: โซเดียมคู่กับแคลอรี่ */
+.kcal-today { flex-wrap: wrap; justify-content: flex-end; }
+.kt-na { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.na-high { color: var(--c-high, #b91c1c); font-weight: 700; }
+.na-warn { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-weight: 600; }
+.pt-v { white-space: nowrap; }
+.pt-note { display: block; color: var(--ink-3); }
+.pk-kcal { text-align: left; }
+.day-group h3, .mc-day h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.day-group .day-kcal, .mc-day .day-kcal { float: none; }
+.meal-table .mk { white-space: normal; }
+@media (max-width: 560px) { .pk-item .pk-name { flex: 1 1 100%; } }

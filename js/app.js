@@ -496,6 +496,20 @@
     const ms = meals.filter(m => m.ts.startsWith(d) && m.kcal != null);
     return ms.length ? ms.reduce((a, m) => a + m.kcal, 0) : null;
   };
+  /* โซเดียม (มก.): บันทึกเก่าที่ยังไม่มีค่า ใช้ค่าจากตารางตามชื่อเมนู · ไม่รู้ = null */
+  const itemNa = it => (it.na != null ? it.na : (FOOD_NA[it.name] != null ? FOOD_NA[it.name] : null));
+  /** รวมโซเดียม → { mg, part } · part = มีเมนูที่ไม่รู้ค่า ยอดจริงอาจสูงกว่านี้ · null = ไม่รู้เลย */
+  const sumNa = items => {
+    const known = items.filter(it => itemNa(it) != null);
+    return known.length ? { mg: known.reduce((a, it) => a + itemNa(it) * it.qty, 0), part: known.length < items.length } : null;
+  };
+  const mealNa = m => sumNa(m.items || []);
+  const dayNa = (meals, d) => sumNa(meals.filter(m => m.ts.startsWith(d)).flatMap(m => m.items || []));
+  const naNum = n => (n ? `${kc(n.mg)}${n.part ? '+' : ''}` : '–');
+  /** "580 แคล / โซเดียม 1,200 มก." */
+  const ksTxt = (kcal, n) => `${kc(kcal)} แคล / โซเดียม ${n ? `${naNum(n)} มก.` : 'ไม่ทราบ'}`;
+  const foodKs = x => ksTxt(x.kcal, sumNa([{ ...x, qty: 1 }]));
+  const dayKsHtml = (k, n) => `<span class="day-kcal">${kc(k)} แคล / <span class="${n && n.mg > NA_LIMIT ? 'na-high' : ''}">โซเดียม ${naNum(n)}${n ? ' มก.' : ''}</span></span>`;
 
   /* ---------- ค้นหาเมนู: ตรงตัว → ใกล้เคียง (พิมพ์ผิดก็หาเจอ) ---------- */
   /** ตัดวรรณยุกต์ การันต์ ช่องว่าง วงเล็บ ออก เพื่อให้พิมพ์ผิดเล็กน้อยยังเจอ */
@@ -539,7 +553,7 @@
     S.list('meals', addDays(today(), -120)).forEach(m => (m.items || []).forEach(it => {
       if (meal && m.meal !== meal) return;
       const c = cnt.get(it.name) || { name: it.name, kcal: it.kcal, salty: !!it.salty, n: 0 };
-      c.n++; c.kcal = it.kcal; c.edited = !!it.edited;   // ใช้ค่าแคลอรี่ล่าสุดที่ผู้ใช้กรอก
+      c.n++; c.kcal = it.kcal; c.na = itemNa(it); c.edited = !!it.edited;   // ใช้ค่าล่าสุดที่ผู้ใช้กรอก
       cnt.set(it.name, c);
     }));
     return [...cnt.values()].sort((a, b) => b.n - a.n);
@@ -550,9 +564,12 @@
       return { ...x, keys, key: [fnorm(x.name), ...keys.slice(1)].join('|') };
     };
     const hist = foodHistory();
-    const mine = new Map(hist.filter(h => h.edited).map(h => [h.name, h.kcal]));
+    const mine = new Map(hist.filter(h => h.edited).map(h => [h.name, h]));
     const base = FOODS.map(([name, kcal, cat, salty, alias]) =>
-      withKey({ name, kcal: mine.has(name) ? mine.get(name) : kcal, cat, alias, ...foodFlags(name, salty), ...(mine.has(name) ? { edited: true } : {}) }));
+      {
+      const my = mine.get(name), na = my ? my.na : FOOD_NA[name];
+      return withKey({ name, kcal: my ? my.kcal : kcal, na, cat, alias, ...foodFlags(name, salty || na >= 800), ...(my ? { edited: true } : {}) });
+    });
     const known = new Set(base.map(f => f.name));
     return base.concat(hist.filter(h => !known.has(h.name)).map(h => withKey({ ...h, cat: 'mine' })));
   }
@@ -566,6 +583,8 @@
           <label class="field"><span>ชื่อเมนู</span><input name="fname" type="text" maxlength="60" placeholder="เช่น แกงฮังเล"></label>
           <label class="field"><span>แคลอรี่ <small>(ถ้าไม่รู้ เว้นว่างได้)</small></span>
             <input name="kcal" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="เช่น 400"></label>
+          <label class="field"><span>โซเดียม มก. <small>(ถ้าไม่รู้ เว้นว่างได้)</small></span>
+            <input name="na" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="เช่น 900"></label>
           <p class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button class="btn primary big" type="submit">เพิ่ม</button>
@@ -583,7 +602,9 @@
         if (!n) { $('.form-error', f).textContent = 'พิมพ์ชื่อเมนู'; return; }
         const kcal = k === '' ? 0 : Number(k);
         if (kcal > 3000) { $('.form-error', f).textContent = 'แคลอรี่ควรไม่เกิน 3,000'; return; }
-        done({ name: n, kcal, salty: false });
+        const ns = f.na.value.replace(/\D/g, ''), na = ns === '' ? null : Number(ns);
+        if (na > 10000) { $('.form-error', f).textContent = 'โซเดียมควรไม่เกิน 10,000 มก.'; return; }
+        done({ name: n, kcal, na, salty: na >= 800 });
       });
     });
   }
@@ -608,7 +629,7 @@
   /** ข้อความสรุปมื้อ: เมนู · โน้ต (แคล) */
   const mealLine = (m, withTags = true) => {
     const what = [itemsText(m), esc(m.text)].filter(Boolean).join(' · ') || (m.photo ? 'มีรูป ไม่ได้ระบุเมนู' : '–');
-    return `${what}${m.kcal != null ? ` <small class="mk">(${kc(m.kcal)} แคล)</small>` : ''}${withTags && m.tags.length ? ` ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join(' ')}` : ''}`;
+    return `${what}${m.kcal != null ? ` <small class="mk">(${ksTxt(m.kcal, mealNa(m))})</small>` : ''}${withTags && m.tags.length ? ` ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join(' ')}` : ''}`;
   };
 
   const FLAG_TH = { salty: 'เค็ม', sweet: 'หวาน', oily: 'มัน', spicy: 'เผ็ด' };
@@ -618,16 +639,18 @@
     return t.length ? ` · ${t.join(' ')}` : '';
   };
 
-  /** แก้แคลอรี่ต่อ 1 ที่ (เช่น ดูจากฉลาก) */
+  /** แก้แคลอรี่และโซเดียมต่อ 1 ที่ (เช่น ดูจากฉลาก) → { kcal, na } */
   function askKcal(it) {
     return new Promise(resolve => {
       const box = document.createElement('div');
       box.className = 'modal-back';
       box.innerHTML = `<form class="modal own-food" role="dialog" aria-modal="true" aria-labelledby="akTitle" novalidate>
-          <h2 id="akTitle">แก้แคลอรี่</h2>
+          <h2 id="akTitle">แก้แคลอรี่ / โซเดียม</h2>
           <p class="pk-sub">${esc(it.name)}</p>
           <label class="field"><span>แคลอรี่ต่อ 1 ที่ <small>(ดูจากฉลากได้)</small></span>
             <input name="kcal" type="text" inputmode="numeric" pattern="[0-9]*" value="${Math.round(it.kcal)}"></label>
+          <label class="field"><span>โซเดียมต่อ 1 ที่ มก. <small>(ไม่รู้ เว้นว่างได้)</small></span>
+            <input name="na" type="text" inputmode="numeric" pattern="[0-9]*" value="${itemNa(it) != null ? Math.round(itemNa(it)) : ''}"></label>
           <p class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button class="btn primary big" type="submit">ตกลง</button>
@@ -641,8 +664,10 @@
       f.addEventListener('submit', e => {
         e.preventDefault();
         const k = f.kcal.value.replace(/\D/g, '');
-        if (k === '' || Number(k) > 3000) { $('.form-error', f).textContent = 'ใส่ตัวเลข 0–3,000'; return; }
-        done(Number(k));
+        if (k === '' || Number(k) > 3000) { $('.form-error', f).textContent = 'แคลอรี่ ใส่ตัวเลข 0–3,000'; return; }
+        const ns = f.na.value.replace(/\D/g, '');
+        if (Number(ns) > 10000) { $('.form-error', f).textContent = 'โซเดียมควรไม่เกิน 10,000 มก.'; return; }
+        done({ kcal: Number(k), na: ns === '' ? null : Number(ns) });
       });
     });
   }
@@ -658,12 +683,15 @@
     const editRec = D.editing ? S.get('meals', D.editing) : null;
     const meals7From = addDays(today(), -6);
     const todayK = dayKcal(S.list('meals', today(), today()), today());
+    const todayN = dayNa(S.list('meals', today(), today()), today());
     el.innerHTML = `
       <section class="card">
         <div class="card-head">
           <h1>${editRec ? 'แก้ไขมื้ออาหาร' : 'บันทึกการกิน'}</h1>
-          ${editRec ? '' : `<div class="kcal-today" aria-label="แคลอรี่วันนี้"><small>วันนี้</small><b class="num">${todayK != null ? kc(todayK) : '–'}</b><small>แคล</small></div>`}
+          ${editRec ? '' : `<div class="kcal-today" aria-label="วันนี้กินไปแล้ว"><small>วันนี้</small><b class="num">${todayK != null ? kc(todayK) : '–'}</b><small>แคล</small>
+            <span class="kt-na"><small>/ โซเดียม</small> <b class="num">${naNum(todayN)}</b> <small>มก.</small></span></div>`}
         </div>
+        ${!editRec && todayN && todayN.mg > NA_LIMIT ? `<p class="na-warn">โซเดียมวันนี้เกิน ${kc(NA_LIMIT)} มก. ซึ่งเป็นปริมาณที่แนะนำต่อวันแล้ว มื้อต่อไปลดน้ำซุป น้ำปลา และน้ำจิ้ม</p>` : ''}
         <form id="mealForm" novalidate>
           <div class="meal-pills" role="radiogroup" aria-label="มื้อไหน" id="mealPills"></div>
           <div class="food-pick">
@@ -690,7 +718,7 @@
             <button class="btn primary big" type="submit" id="mSave">${editRec ? 'บันทึกการแก้ไข' : 'บันทึกมื้ออาหาร'}</button>
             ${editRec ? '<button class="btn ghost" type="button" id="mCancel">ยกเลิก</button>' : ''}
           </div>
-          <p class="hint">แคลอรี่เป็นค่าประมาณต่อ 1 ที่ · ถ้ามีฉลาก แตะตัวเลขแคลอรี่เพื่อแก้ให้ตรง แอปจะจำไว้ใช้ครั้งหน้า</p>
+          <p class="hint">แคลอรี่และโซเดียมเป็นค่าประมาณต่อ 1 ที่ ค่าจริงต่างกันตามร้านและการปรุงเพิ่ม · ถ้ามีฉลาก แตะตัวเลขเพื่อแก้ให้ตรง แอปจะจำไว้ใช้ครั้งหน้า · แนะนำโซเดียมไม่เกิน ${kc(NA_LIMIT)} มก./วัน หรือตามที่หมอสั่ง</p>
         </form>
       </section>
       <section class="card"><h2>7 วันล่าสุด</h2><div id="mealList"></div></section>`;
@@ -707,9 +735,9 @@
     const drawPills = () => {
       $('#mealPills', el).innerHTML = MEAL_KEYS.map(k => {
         const ms = todayMeals.filter(m => m.meal === k && m.id !== D.editing);
-        const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0);
+        const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0), nn = sumNa(ms.flatMap(m => m.items || []));
         return `<button type="button" role="radio" aria-checked="${D.meal === k}" class="mpill ${D.meal === k ? 'on' : ''}" data-meal="${k}" style="--c:${MEAL_COLORS[k]}">
-          <b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></button>`;
+          <b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล${nn ? `<br>โซเดียม ${naNum(nn)}` : ''}` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></button>`;
       }).join('');
     };
 
@@ -717,17 +745,18 @@
     const drawPicked = () => {
       $('#picked', el).innerHTML = D.items.length ? D.items.map((it, i) => `
         <div class="pk-item">
-          <span class="pk-name">${esc(it.name)}<button type="button" class="pk-kcal" data-kc="${i}" aria-label="แก้แคลอรี่ ${esc(it.name)}">${kc(it.kcal * it.qty)} แคล ✎</button></span>
+          <span class="pk-name">${esc(it.name)}<button type="button" class="pk-kcal" data-kc="${i}" aria-label="แก้แคลอรี่และโซเดียม ${esc(it.name)}">${ksTxt(it.kcal * it.qty, sumNa([it]))} ✎</button></span>
           <span class="qty">
             <button type="button" data-q="${i}" data-d="-0.5" aria-label="ลดจำนวน">−</button>
             <b class="num">${qtyTxt(it.qty)}</b>
             <button type="button" data-q="${i}" data-d="0.5" aria-label="เพิ่มจำนวน">+</button>
           </span>
           <button type="button" class="pk-x" data-rm="${i}" aria-label="เอาออก">✕</button>
-        </div>`).join('') + `<div class="pk-total">รวมประมาณ <b class="num">${kc(total())}</b> แคล</div>` : '';
+        </div>`).join('') + `<div class="pk-total"><span>รวมประมาณ</span> <span class="pt-v"><b class="num">${kc(total())}</b> แคล</span> <span class="pt-v">/ โซเดียม <b class="num">${naNum(sumNa(D.items))}</b> มก.</span>
+        ${D.items.some(it => itemNa(it) == null) ? '<small class="pt-note">มีเมนูที่ไม่ทราบโซเดียม ยอดจริงอาจสูงกว่านี้</small>' : ''}</div>` : '';
     };
     const opts = (list, from = 0) => list.map((x, i) => `
-      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${kc(x.kcal)} แคล${flagTxt(x)}</small></button>`).join('');
+      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${foodKs(x)}${flagTxt(x)}</small></button>`).join('');
     const drawRes = () => {
       const raw = $('#foodQ', el).value.trim();
       const box = $('#foodRes', el);
@@ -743,7 +772,7 @@
           shown = close.slice(0, 6);
           box.innerHTML = `<div class="dym" role="status">
               <p>ไม่พบ “<b>${esc(raw)}</b>” · หมายถึงเมนูนี้ใช่ไหม?</p>
-              <button type="button" class="food-opt dym-top" data-f="0">${esc(shown[0].name)}<small>${kc(shown[0].kcal)} แคล · แตะเพื่อเลือก</small></button>
+              <button type="button" class="food-opt dym-top" data-f="0">${esc(shown[0].name)}<small>${foodKs(shown[0])} · แตะเพื่อเลือก</small></button>
               ${shown.length > 1 ? `<p class="res-sub">หรือ</p><div class="food-res">${opts(shown.slice(1), 1)}</div>` : ''}
               <button type="button" class="btn ghost dym-own" data-own>ไม่ใช่ · เพิ่ม “${esc(raw)}” เป็นเมนูใหม่</button>
             </div>`;
@@ -764,7 +793,7 @@
     const addFood = x => {
       const ex = D.items.find(it => it.name === x.name);
       if (ex) ex.qty += 1;
-      else D.items.push({ name: x.name, kcal: x.kcal, qty: 1, ...(x.salty ? { salty: true } : {}), ...(x.edited ? { edited: true } : {}) });
+      else D.items.push({ name: x.name, kcal: x.kcal, na: itemNa(x), qty: 1, ...(x.salty ? { salty: true } : {}), ...(x.edited ? { edited: true } : {}) });
       const fl = x.sweet === undefined ? foodFlags(x.name, x.salty) : x;
       const auto = Object.keys(TAGS).filter(t => fl[t]);
       auto.forEach(t => { const i = $(`input[name=tags][value=${t}]`, f); if (i) i.checked = true; });
@@ -781,8 +810,8 @@
         const k = await choose({
           title: 'หมายถึงเมนูนี้ไหม?',
           sub: `คุณพิมพ์ “${esc(x.name)}”`,
-          options: sug.map((s, i) => ({ k: `s${i}`, label: esc(s.name), hint: `${kc(s.kcal)} แคล` }))
-            .concat([{ k: 'own', label: `ใช้ “${esc(x.name)}” ตามที่พิมพ์`, hint: x.kcal ? `${kc(x.kcal)} แคล` : 'ไม่ระบุแคลอรี่', color: '#64748b' }]),
+          options: sug.map((s, i) => ({ k: `s${i}`, label: esc(s.name), hint: foodKs(s) }))
+            .concat([{ k: 'own', label: `ใช้ “${esc(x.name)}” ตามที่พิมพ์`, hint: x.kcal ? foodKs(x) : 'ไม่ระบุแคลอรี่', color: '#64748b' }]),
           suggested: 's0', sugTag: 'ใกล้เคียงที่สุด',
         });
         if (!k) return;
@@ -813,7 +842,7 @@
       const kcb = e.target.closest('[data-kc]');
       if (kcb) {
         const it = D.items[kcb.dataset.kc];
-        askKcal(it).then(v => { if (v != null) { it.kcal = v; it.edited = true; drawPicked(); } });
+        askKcal(it).then(v => { if (v) { it.kcal = v.kcal; it.na = v.na; it.edited = true; drawPicked(); } });
         return;
       }
       const q = e.target.closest('[data-q]'), rm = e.target.closest('[data-rm]');
@@ -835,13 +864,13 @@
       const ts = f.ts.value || nowLocal();
       const meal = D.meal;
       const id = editRec ? editRec.id : S.uid();
-      const items = D.items.map(it => ({ ...it })), sum = Math.round(total());
+      const items = D.items.map(it => ({ ...it, na: itemNa(it) })), sum = Math.round(total());
       // รูปเก่า (ก่อน v1.7.3) ยังเก็บไว้ดูได้ ไม่มีการเพิ่มรูปใหม่แล้ว
       const rec = { ts, meal, text, tags, items, kcal: items.length ? sum : null, photo: !!(editRec && editRec.photo) };
       if (editRec) S.update('meals', id, rec); else S.add('meals', { id, ...rec });
       const wasEdit = !!editRec;
       resetDraft();
-      toast(`${wasEdit ? 'แก้ไขแล้ว' : `บันทึก${MEALS[meal]}แล้ว`}${items.length ? ` · ${kc(sum)} แคล` : ''}`, 'ok');
+      toast(`${wasEdit ? 'แก้ไขแล้ว' : `บันทึก${MEALS[meal]}แล้ว`}${items.length ? ` · ${ksTxt(sum, sumNa(items))}` : ''}`, 'ok');
       render();
     });
     // เก็บข้อความที่พิมพ์ไว้ ถ้าเปลี่ยนหน้าแล้วกลับมา
@@ -853,11 +882,11 @@
     const byDay = daysBetween(meals7From, today()).reverse().map(d => [d, meals.filter(m => m.ts.startsWith(d))]).filter(([, ms]) => ms.length);
     $('#mealList', el).innerHTML = byDay.length ? byDay.map(([d, ms]) => {
       const k = dayKcal(ms, d);
-      return `<div class="day-group"><h3>${fmtDay(d, { weekday: 'long' })}${k != null ? `<span class="day-kcal">${kc(k)} แคล</span>` : ''}</h3>
+      return `<div class="day-group"><h3>${fmtDay(d, { weekday: 'long' })}${k != null ? dayKsHtml(k, dayNa(ms, d)) : ''}</h3>
         ${ms.map(m => `<article class="item meal ${m.id === D.editing ? 'editing' : ''}">
           ${m.photo ? `<button type="button" class="m-thumb" data-view="${m.id}" aria-label="ดูรูป"><img data-ph="${m.id}" alt=""></button>` : ''}
           <div class="item-body">
-            <div class="item-meta"><span class="pchip" style="--c:${MEAL_COLORS[m.meal]}">${MEALS[m.meal]}</span> ${timeOf(m.ts)}${m.kcal != null ? ` · <b class="kcal">${kc(m.kcal)} แคล</b>` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join('')}</div>
+            <div class="item-meta"><span class="pchip" style="--c:${MEAL_COLORS[m.meal]}">${MEALS[m.meal]}</span> ${timeOf(m.ts)}${m.kcal != null ? ` · <b class="kcal">${ksTxt(m.kcal, mealNa(m))}</b>` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join('')}</div>
             ${m.items && m.items.length ? `<div class="item-note">${itemsText(m)}</div>` : ''}
             ${m.text ? `<div class="item-note muted">${esc(m.text)}</div>` : ''}
           </div>
@@ -1271,13 +1300,15 @@
   }
 
   /** การ์ดการนอน + แคลอรี่ ของช่วงที่เลือก */
-  function lifeKpis(sleeps, kDays, title = 'การนอนและอาหาร') {
+  function lifeKpis(sleeps, kDays, nDays, title = 'การนอนและอาหาร') {
     if (!sleeps.length && !kDays.length) return '';
     const sa = sleepAvg(sleeps), short = sleeps.filter(r => r.mins < 360).length;
     return `<section class="card"><h2>${title}</h2><div class="kpis">
       ${sleeps.length ? `<div class="kpi"><span>นอนเฉลี่ย</span><b class="num">${(Math.round(sa / 6) / 10).toLocaleString('th-TH')}</b><small>ชม./คืน (${sleeps.length} คืน)</small>
         ${lvBadge(sleepVerdict(sa))}${short ? `<small class="c-high">นอนน้อยกว่า 6 ชม. ${short} คืน</small>` : ''}</div>` : ''}
       ${kDays.length ? `<div class="kpi"><span>แคลอรี่เฉลี่ย</span><b class="num">${kc(avg(kDays))}</b><small>แคล/วัน (${kDays.length} วันที่บันทึก)</small></div>` : ''}
+      ${nDays.length ? `<div class="kpi"><span>โซเดียมเฉลี่ย</span><b class="num">${kc(avg(nDays))}</b><small>มก./วัน (แนะนำไม่เกิน ${kc(NA_LIMIT)})</small>
+        ${nDays.some(v => v > NA_LIMIT) ? `<small class="c-high">เกิน ${nDays.filter(v => v > NA_LIMIT).length} จาก ${nDays.length} วัน</small>` : ''}</div>` : ''}
     </div></section>`;
   }
 
@@ -1297,6 +1328,7 @@
     const prevList = S.list('bp', addDays(start, -7), addDays(start, -1));
     const sleeps = S.list('sleep', start, end);
     const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
+    const nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
 
     el.innerHTML = `
       <section class="card">
@@ -1307,7 +1339,7 @@
         </div>
         ${list.length ? overview(list, prevList, 'สัปดาห์ก่อน') : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
-      ${lifeKpis(sleeps, kDays)}
+      ${lifeKpis(sleeps, kDays, nDays)}
       ${list.length ? `
       <section class="card">
         <div class="card-head">
@@ -1336,7 +1368,7 @@
                   rs.length ? rs.map(r => `<b class="num ${bpStatus(r.sys, r.dia)}">${r.sys}/${r.dia}</b>`).join('') : '<span class="dr-dash">–</span>'}</div>`;
               }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
               ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food">นอน ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''}</div>`).join('')}
-              ${ms.length ? `<div class="dr-food">อาหาร ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${kc(dayKcal(ms, d))} แคล` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
+              ${ms.length ? `<div class="dr-food">อาหาร ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${ksTxt(dayKcal(ms, d), dayNa(ms, d))}` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
             </div>`;
           }).join('')}</div>
       </section>` : ''}`;
@@ -1396,6 +1428,7 @@
     const sSalty = bpOn(d => saltyDays.has(d)), sOther = bpOn(d => !saltyDays.has(d));
     const sleeps = S.list('sleep', start, end);
     const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
+    const nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
     const shortDays = new Set(sleeps.filter(r => r.mins < 360).map(r => r.ts.slice(0, 10)));
     const sShort = bpOn(d => shortDays.has(d)), sRest = bpOn(d => sleeps.some(r => r.ts.startsWith(d)) && !shortDays.has(d));
 
@@ -1426,7 +1459,7 @@
           : gAny(mt) ? `<div class="kpi"><span>น้ำตาล</span><b class="num">${gAny(mt)}</b><small>ครั้งที่วัด</small></div>` : ''}
       </div></section>` : ''}
 
-      ${lifeKpis(sleeps, kDays)}
+      ${lifeKpis(sleeps, kDays, nDays)}
       ${sShort.n && sRest.n ? `<section class="card"><div class="insight">
         <b>ความดันเฉลี่ยวันที่นอนน้อยกว่า 6 ชม.</b> ${r0(sShort.sysAvg)}/${r0(sShort.diaAvg)}
         เทียบกับวันที่นอนพอ ${r0(sRest.sysAvg)}/${r0(sRest.diaAvg)} mmHg
@@ -1435,7 +1468,7 @@
       <section class="card">
         <h2>รูปแบบการกิน</h2>
         ${meals.length ? `
-          <p class="lead">บันทึกไว้ <b>${meals.length}</b> มื้อ ใน ${new Set(meals.map(m => m.ts.slice(0, 10))).size} วัน${kDays.length ? ` · เฉลี่ย <b>${kc(avg(kDays))}</b> แคล/วัน` : ''}</p>
+          <p class="lead">บันทึกไว้ <b>${meals.length}</b> มื้อ ใน ${new Set(meals.map(m => m.ts.slice(0, 10))).size} วัน${kDays.length ? ` · เฉลี่ย <b>${kc(avg(kDays))}</b> แคล/วัน` : ''}${nDays.length ? ` / โซเดียม <b>${kc(avg(nDays))}</b> มก./วัน` : ''}</p>
           <div class="bars">${tagStats.map(s => `
             <div class="bar-row">
               <span class="tag-chip ${s.k}">${TAGS[s.k]}</span>
@@ -1542,6 +1575,7 @@
     if (labsOld) labs = S.list('labs', null, to).slice(-1);
     const sleeps = rep.sleep ? S.list('sleep', from, to) : [];
     const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
+    const nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
 
     return `
       <header class="sheet-head">
@@ -1611,16 +1645,17 @@
         const mDays = days.filter(d => meals.some(m => m.ts.startsWith(d)));
         const cell = (d, k) => meals.filter(m => m.ts.startsWith(d) && m.meal === k).map(m => mealLine(m)).join('<br>') || '<span class="muted">–</span>';
         return `<h2>อาหารที่กิน</h2>
-        <p class="small">${kDays.length ? `แคลอรี่เฉลี่ยประมาณ <b>${kc(avg(kDays))}</b> แคล/วัน · ` : ''}${Object.entries(TAGS).map(([k, v]) => `${v} ${meals.filter(m => m.tags.includes(k)).length} มื้อ`).join(' · ')} (จากทั้งหมด ${meals.length} มื้อ ใน ${mDays.length} วัน)</p>
+        <p class="small">${kDays.length ? `แคลอรี่เฉลี่ยประมาณ <b>${kc(avg(kDays))}</b> แคล/วัน · ` : ''}${nDays.length ? `โซเดียมเฉลี่ยประมาณ <b>${kc(avg(nDays))}</b> มก./วัน (เกิน ${kc(NA_LIMIT)} มก. ${nDays.filter(v => v > NA_LIMIT).length} จาก ${nDays.length} วัน) · ` : ''}${Object.entries(TAGS).map(([k, v]) => `${v} ${meals.filter(m => m.tags.includes(k)).length} มื้อ`).join(' · ')} (จากทั้งหมด ${meals.length} มื้อ ใน ${mDays.length} วัน)</p>
         <div class="rep-table"><table class="report-table meal-table">
-          <thead><tr><th>วันที่</th>${MEAL_KEYS.map(k => `<th>${MEALS[k]}</th>`).join('')}<th>รวม<br><small>แคล</small></th></tr></thead>
+          <thead><tr><th>วันที่</th>${MEAL_KEYS.map(k => `<th>${MEALS[k]}</th>`).join('')}<th>รวม<br><small>แคล / โซเดียม (มก.)</small></th></tr></thead>
           <tbody>${mDays.map(d => `<tr><td>${fmtDay(d, { weekday: 'short' })}</td>${MEAL_KEYS.map(k => `<td>${cell(d, k)}</td>`).join('')}
-            <td class="num">${dayKcal(meals, d) != null ? kc(dayKcal(meals, d)) : '–'}</td></tr>`).join('')}</tbody>
+            <td class="num">${dayKcal(meals, d) != null ? `${kc(dayKcal(meals, d))} / <span class="${(dayNa(meals, d) || {}).mg > NA_LIMIT ? 'na-high' : ''}">${naNum(dayNa(meals, d))}</span>` : '–'}</td></tr>`).join('')}</tbody>
         </table></div>
         <div class="rep-cards meal-cards">${mDays.map(d => `<div class="mc-day">
-          <h3>${fmtDay(d, { weekday: 'long' })}${dayKcal(meals, d) != null ? `<span class="day-kcal">${kc(dayKcal(meals, d))} แคล</span>` : ''}</h3>
+          <h3>${fmtDay(d, { weekday: 'long' })}${dayKcal(meals, d) != null ? dayKsHtml(dayKcal(meals, d), dayNa(meals, d)) : ''}</h3>
           ${MEAL_KEYS.filter(k => meals.some(m => m.ts.startsWith(d) && m.meal === k)).map(k => `<div class="mc-row"><span class="pchip" style="--c:${MEAL_COLORS[k]}">${MEALS[k]}</span><div>${cell(d, k)}</div></div>`).join('')}
-        </div>`).join('')}</div>`;
+        </div>`).join('')}</div>
+        <p class="small muted">แคลอรี่และโซเดียมเป็นค่าประมาณจากชื่อเมนู ไม่ใช่ค่าวิเคราะห์จริง${meals.some(m => (mealNa(m) || {}).part) ? ' · เครื่องหมาย + คือมีเมนูที่ไม่ทราบโซเดียม ยอดจริงอาจสูงกว่านี้' : ''}</p>`;
       })() : ''}
       <footer class="sheet-foot">ข้อมูลบันทึกด้วยตนเองจากเครื่องวัดความดันที่บ้าน · ใช้ประกอบการพิจารณาของแพทย์</footer>`;
   }

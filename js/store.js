@@ -17,7 +17,7 @@
      meals: [                      // บันทึกการกิน
        { id, ts, meal: "breakfast"|"lunch"|"dinner"|"snack",
          text: "โน้ต", tags: ["salty","sweet","oily"],
-         items: [{ name: "ข้าวมันไก่", kcal: 600, qty: 1 }], kcal: 600,  // แคลอรี่รวม (ประมาณ)
+         items: [{ name: "ข้าวมันไก่", kcal: 600, na: 1180, qty: 1 }], kcal: 600,  // แคลอรี่รวม (ประมาณ)
          photo: true }             // มีรูป → เก็บใน IndexedDB (Photos) ด้วย id เดียวกัน
      ],
      sleep: [                      // การนอน (1 รายการ/คืน, ts = วันและเวลาที่ตื่น)
