@@ -421,19 +421,33 @@ body.gated { padding-bottom: 0 !important; }
   background: linear-gradient(170deg, #dff0f5 0%, #eef5f7 45%, #dcf3e8 100%);
 }
 .ig-card {
-  width: 100%; max-width: 480px; background: #fff; border-radius: 26px; padding: 34px 24px 22px;
+  width: 100%; max-width: 480px; background: #fff; border-radius: 26px; padding: 24px 18px 20px;
   box-shadow: 0 10px 40px rgba(11, 97, 120, .14); text-align: center; border: 1px solid var(--line-soft);
 }
 .ig-icon { border-radius: 22px; box-shadow: 0 6px 18px rgba(11, 97, 120, .3); }
-.ig-card h1 { font-size: 1.6rem; margin: 18px 0 8px; color: var(--primary); }
-.ig-sub { color: var(--ink-2); margin: 0 0 24px; font-size: 1rem; }
+.ig-card h1 { font-size: 1.6rem; margin: 10px 0 6px; color: var(--primary); }
+.ig-sub { color: var(--ink-2); margin: 0 0 16px; font-size: 1.05rem; }
 .ig-card .btn.big { width: 100%; }
 .ig-note { font-size: .95rem; color: var(--ink-2); margin: 12px 0 0; }
-.ig-steps { text-align: left; background: var(--bg); border-radius: 16px; padding: 18px 20px; margin-top: 16px; }
-.ig-steps h2 { font-size: 1.1rem; margin: 0 0 10px; }
-.ig-steps ol { margin: 0; padding-left: 1.4em; }
-.ig-steps li { margin: 10px 0; font-size: 1rem; }
-.ig-ico { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #fff; border: 2px solid var(--line); font-size: .9rem; }
+.ig-steps { text-align: left; background: var(--bg); border-radius: 18px; padding: 18px; margin-bottom: 14px; }
+.ig-steps h2 { font-size: 1.25rem; margin: 0; }
+.ig-steps p { margin: 6px 0 0; font-size: 1.1rem; }
+.ig-steps ol { list-style: none; counter-reset: ig; margin: 0; padding: 0; }
+.ig-steps li { counter-increment: ig; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; margin-top: 16px; font-size: 1.1rem; line-height: 1.5; }
+.ig-steps li::before { content: counter(ig); width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 700; display: grid; place-items: center; }
+.ig-steps li > div { padding-top: 3px; }
+.ig-steps small { display: block; margin-top: 6px; color: var(--ink-2); font-size: .95rem; }
+.ig-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ig-keys i { font-style: normal; color: var(--ink-3); font-size: 1.4rem; line-height: 1; }
+.ig-key { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: 12px; background: #fff; border: 2px solid var(--line); color: var(--ink); vertical-align: middle; }
+.ig-key svg { width: 24px; height: 24px; flex: none; color: var(--primary); }
+.ig-help { margin-top: 16px; color: var(--ink-2); }
+.ig-help p { margin: 8px 0; }
+.ig-help .ig-key { min-height: 34px; padding: 3px 6px; border-radius: 9px; }
+.ig-copied { margin: 10px 0 0 !important; color: var(--normal); font-weight: 700; }
+.ig-copied:empty { display: none; }
+.ig-link { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; color: var(--ink); font-weight: 400; }
+.ig-foot { margin: 18px 0 0; font-size: .95rem; color: var(--ink-2); }
 .ig-ok { background: var(--normal-soft); color: var(--normal); font-weight: 700; padding: 16px; border-radius: 14px; margin: 0; }
 .ig-skip {
   margin-top: 20px; width: 100%; min-height: var(--tap); background: #fff; border: 2px solid var(--line); border-radius: 14px;
@@ -857,8 +871,6 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .glu-ctx[hidden] { display: none; }
 .glu-ctx-label { display: block; font-size: .88rem; font-weight: 700; margin-bottom: 6px; }
 
-.ig-inapp { margin: 18px 0 0; font-size: .85rem; color: var(--ink-3); text-align: center; }
-
 /* ===================== v1.7: อาหาร (รูป + แคลอรี่), การนอน, ผลเลือด ===================== */
 @media (max-width: 1099px) {
   html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -1126,7 +1138,7 @@ body.onboard { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .sr-pal.small { margin: -14px 0 -4px; }
 .sr-pal.small .mascot { width: 60px; height: 58px; }
 .ig-pals { display: flex; justify-content: center; gap: 10px; margin: 4px 0 10px; }
-.ig-pals .mascot { width: 84px; height: 81px; }
+.ig-pals .mascot { width: 66px; height: 64px; }
 @keyframes ms-in { from { transform: translateY(14px) scale(.7); opacity: 0; } }
 @keyframes ms-wave { from { transform: rotate(0); } to { transform: rotate(-14deg); } }
 @media (prefers-reduced-motion: reduce) { .mascot, .ms-wave { animation: none !important; } }
