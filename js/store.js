@@ -44,7 +44,7 @@ const Store = (() => {
   const COLLECTIONS = ['bp', 'metrics', 'meals', 'sleep', 'labs'];
 
   const DEFAULT_SETTINGS = {
-    name: '', age: null, sex: '', photo: '', // sex: m / f / '' = ไม่ระบุ
+    name: '', age: null, height: null, sex: '', photo: '', // sex: m / f / '' = ไม่ระบุ
     thresholds: { sysHigh: 135, diaHigh: 85, sysLow: 90, diaLow: 60 }, // เกณฑ์ความดันที่วัดที่บ้าน (เท่ากับ 140/90 ที่โรงพยาบาล)
     reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
   };
@@ -116,6 +116,7 @@ const Store = (() => {
     const out = {}, o = s && typeof s === 'object' ? s : {};
     if (typeof o.name === 'string') out.name = o.name.slice(0, 80);
     if (Number.isInteger(o.age) && o.age >= 1 && o.age <= 120) out.age = o.age;
+    if (isNum(o.height) && o.height >= 50 && o.height <= 250) out.height = o.height;
     if (o.sex === 'm' || o.sex === 'f') out.sex = o.sex;
     if (typeof o.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(o.photo)) out.photo = o.photo;
     const rm = o.reminders && typeof o.reminders === 'object' ? o.reminders : {}, r = {};
@@ -202,7 +203,7 @@ const Store = (() => {
         const more = d[c].filter(r => !have.has(r.id));
         added += more.length; next[c] = [...data[c], ...more];
       });
-      next.settings = fresh2 ? { ...d.settings } : { ...cur, sex: cur.sex || d.settings.sex, photo: cur.photo || d.settings.photo };
+      next.settings = fresh2 ? { ...d.settings } : { ...cur, height: cur.height || d.settings.height, sex: cur.sex || d.settings.sex, photo: cur.photo || d.settings.photo };
       data = normalize(next); COLLECTIONS.forEach(sortColl);
       try { save(); } catch (e) { data = old; throw e; } // เก็บไม่สำเร็จ → ของเดิมอยู่ครบ
       return added;

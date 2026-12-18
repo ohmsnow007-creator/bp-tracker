@@ -1455,3 +1455,52 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
 .sd-jump { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 12px; margin: -6px 0 18px; font-weight: 600; }
 .sd-jump input { width: auto; min-height: 44px; padding: 6px 12px; }
 #bpList [data-more] { width: 100%; margin-top: 12px; }
+
+/* v1.24: ส่วนสูง BMI · หน้าอาหารแบบสั้น */
+.pf-three { grid-template-columns: repeat(auto-fit, minmax(5.6em, 1fr)); }
+.pf-three .field > span small { display: block; }
+.bmi-live { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin: 12px 0 0; }
+.bmi-live[hidden] { display: none; }
+.bmi-chip { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; padding: 5px 14px; border-radius: 99px; color: var(--c); background: color-mix(in srgb, var(--c) 11%, #fff); font-weight: 700; }
+.bmi-chip b { font-size: 1.25em; }
+.bmi-chip small { color: inherit; }
+.kpi .bmi-chip { margin-top: 6px; font-size: .9rem; }
+.bmi-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.bmi-top .mascot { width: 58px; height: 56px; }
+.bmi-v { font-size: 2.6rem; line-height: 1.1; }
+.bmi-lv { padding: 5px 16px; border-radius: 99px; background: var(--c); color: #fff; font-weight: 700; }
+.bmi-bar { position: relative; display: flex; gap: 3px; margin: 22px 0 30px; }
+.bmi-bar span { position: relative; height: 14px; }
+.bmi-bar span:first-of-type { border-radius: 99px 0 0 99px; }
+.bmi-bar span:last-of-type { border-radius: 0 99px 99px 0; }
+.bmi-bar em { position: absolute; top: 19px; transform: translateX(-50%); font-style: normal; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.bmi-bar i { position: absolute; z-index: 1; top: -6px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: #fff; border: 6px solid var(--ink); box-shadow: 0 2px 6px rgba(11, 31, 38, .3); }
+.bmi-info { margin: 0 0 4px; }
+.bmi-card .hint { margin: 0; }
+.ht-card { text-align: center; }
+.ht-field { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0 4px; font-size: 1.3rem; font-weight: 700; }
+.ht-field input { width: 4.6ch; min-height: 84px; padding: 6px 4px; text-align: center; font-size: 3rem; font-weight: 700; border: 2.5px solid var(--primary); border-radius: 20px; background: #fff; color: var(--ink); box-sizing: content-box; }
+.ht-field input::placeholder { color: #a3b5ba; font-weight: 600; }
+.ht-card .btn { width: 100%; margin: 18px 0 10px; }
+.na-meter { padding: 6px 12px 8px 8px; margin-bottom: 12px; }
+.na-meter .mascot { width: 44px; height: 42px; }
+.nm-bar { height: 9px; margin: 4px 0 2px; }
+.meal-pills { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mpill, html[data-fs] .mpill { flex-direction: column; justify-content: flex-start; text-align: center; gap: 0; }
+.mpill .scene, html[data-fs] .mpill .scene { width: 100%; height: 44px; min-height: 0; aspect-ratio: auto; }
+.mp-t, html[data-fs] .mp-t { padding: 3px 2px 6px; }
+.mpill b { font-size: .95rem; }
+html[data-fs="xl"] .meal-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.food-res.few { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); max-height: none; }
+.food-res.few .food-opt { justify-content: flex-start; }
+.fp-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 8px; }
+.fp-more .btn { padding-left: 8px; padding-right: 8px; }
+#catBtn[aria-expanded="true"] { background: var(--primary-soft); border-color: var(--primary); }
+.cat-row[hidden] { display: none; }
+.meal-more { margin: 14px 0; border: 1.5px solid var(--line); border-radius: 16px; padding: 0 14px; }
+.meal-more summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: var(--tap); padding: 8px 0; cursor: pointer; list-style: none; }
+.meal-more summary::-webkit-details-marker { display: none; }
+.meal-more summary::after { content: ""; width: 10px; height: 10px; margin: 0 4px 4px auto; border: solid var(--ink-2); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.meal-more[open] summary::after { transform: rotate(-135deg); margin-bottom: -4px; }
+.meal-more summary small { color: var(--ink-2); font-weight: 500; }
+#mealList [data-all] { width: 100%; margin-top: 12px; }

@@ -33,7 +33,7 @@ const Demo = (() => {
   /** days = รายชื่อวัน 7 วัน (YYYY-MM-DD) เก่า → ใหม่ */
   function build(days, mergeBP) {
     const food = new Map(FOODS.map(f => [f[0], f]));
-    const out = { bp: [], metrics: [], meals: [], sleep: [], labs: [], settings: { name: 'ตัวอย่าง (ข้อมูลสมมติ)', age: 62 } };
+    const out = { bp: [], metrics: [], meals: [], sleep: [], labs: [], settings: { name: 'ตัวอย่าง (ข้อมูลสมมติ)', age: 62, height: 165 } };
     days.forEach((d, i) => {
       [['morning', '06:30'], ['noon', '12:00'], ['evening', '19:00']].forEach(([period, tm], j) => {
         const [a, b] = BP[i][j].map(([sys, dia, pulse]) => ({ sys, dia, pulse }));

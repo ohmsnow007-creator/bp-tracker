@@ -86,6 +86,34 @@
     return '';
   }
   const isFuture = ts => new Date(ts) - Date.now() > 5 * 60000;
+  /* ---------- ส่วนสูงและ BMI (เกณฑ์ผู้ใหญ่เอเชีย ใช้ทั่วไปในไทย: 18.5 / 23 / 25 / 30) ---------- */
+  const BMI_LV = [[18.5, 'น้ำหนักน้อย', '#0369a1', '#7cc4ee'], [23, 'สมส่วน', '#067a3b', '#6fcf97'], [25, 'น้ำหนักเกิน', '#7a5200', '#f6d365'], [30, 'อ้วน', '#9a4a00', '#f5a962'], [Infinity, 'อ้วนมาก', '#8a3a12', '#dd8557']];
+  /** ส่วนสูงที่พิมพ์ → ซม. (พิมพ์ 1.65 เมตร ก็ได้) · ไม่ถูกต้อง = null */
+  const cmOf = v => { let h = num(String(v).trim().replace(',', '.')); if (h > 0 && h < 3) h *= 100; return h >= 50 && h <= 250 ? Math.round(h * 10) / 10 : null; };
+  const kgOf = v => { const w = num(String(v).trim().replace(',', '.')); return w >= 20 && w <= 300 ? w : null; };
+  /** → { v, lv, label } · label ว่าง = อายุไม่ถึง 20 ปี ใช้เกณฑ์ผู้ใหญ่ไม่ได้ · null = ข้อมูลไม่ครบ */
+  function bmiOf(kg, cm = S.settings().height, age = S.settings().age) {
+    if (!kg || !cm) return null;
+    const v = Math.round(kg / (cm / 100) ** 2 * 10) / 10, lv = BMI_LV.findIndex(x => v < x[0]);
+    return { v, lv, label: age && age < 20 ? '' : BMI_LV[lv][1] };
+  }
+  const bmiTxt = b => `BMI ${b.v.toFixed(1)}${b.label ? ` ${b.label}` : ''}`;
+  const bmiChip = b => `<span class="bmi-chip" style="--c:${b.label ? BMI_LV[b.lv][2] : '#334155'}"><small>BMI</small> <b class="num">${b.v.toFixed(1)}</b>${b.label ? ` <span>${b.label}</span>` : ''}</span>`;
+  /** ค่าห่างจากปกติมาก มักพิมพ์ผิด → ถามก่อน */
+  const bmiOk = (kg, cm) => { const b = bmiOf(kg, cm); return !b || (b.v >= 11 && b.v <= 60) || confirm(`ส่วนสูง ${r1(cm)} ซม. น้ำหนัก ${r1(kg)} กก. ถูกต้องไหม?`); };
+  function bmiCard() {
+    const st = S.settings(), w = lastWeight(), b = w && bmiOf(w.value);
+    if (!b) return '';
+    const m2 = (st.height / 100) ** 2, pos = Math.min(98, Math.max(2, (b.v - 15) / 20 * 100));
+    return `<section class="card bmi-card">
+        <div class="card-head"><h2>ดัชนีมวลกาย (BMI)</h2></div>
+        <div class="bmi-top">${Mascot('scale')}<b class="bmi-v num">${b.v.toFixed(1)}</b>${b.label ? `<span class="bmi-lv" style="--c:${BMI_LV[b.lv][2]}">${b.label}</span>` : ''}</div>
+        ${b.label ? `<div class="bmi-bar" aria-hidden="true"><i style="left:${pos.toFixed(1)}%"></i>${BMI_LV.map((x, i) => `<span style="flex:${[3.5, 4.5, 2, 5, 5][i]};background:${x[3]}"></span>`).join('')}${BMI_LV.slice(0, 4).map(x => `<em style="left:${(x[0] - 15) * 5}%">${x[0]}</em>`).join('')}</div>` : ''}
+        <p class="bmi-info">ส่วนสูง <b>${r1(st.height)}</b> ซม. · น้ำหนัก <b>${r1(w.value)}</b> กก. <small>(${fmtDay(w.ts.slice(0, 10))})</small></p>
+        <p class="hint">${b.label ? `น้ำหนักที่สมส่วน ${Math.ceil(18.5 * m2)}–${Math.floor(22.9 * m2)} กก.` : 'อายุต่ำกว่า 20 ปี ใช้เกณฑ์ผู้ใหญ่ไม่ได้ ให้แพทย์ดูค่า'}</p>
+      </section>`;
+  }
+
   /** วันที่ย้อนหลังเกิน 30 วัน มักเลือกผิด → ถามก่อน (true = ใช้วันนี้ได้) */
   function oldOk(key) {
     const n = Math.round((toDate(today()) - toDate(key)) / 864e5);
@@ -341,7 +369,7 @@
     drawDemoBar();
     const welcome = needProfile();
     document.body.classList.toggle('onboard', welcome);
-    drawHero(welcome ? 'welcome' : view === 'health' ? (sub || healthTab) : view);
+    drawHero(welcome ? (onlyHeight() ? 'height' : 'welcome') : view === 'health' ? (sub || healthTab) : view);
     if (welcome) { $('#reminderBar').hidden = true; viewWelcome(main); return; }
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === view));
     routes[view](main, sub);
@@ -349,6 +377,7 @@
   }
   /* ---------- ตัวการ์ตูนประจำหน้า ---------- */
   const HEROES = {
+    height: ['scale', 'ขอส่วนสูงหน่อยนะ', 'ใช้คำนวณ BMI ให้อัตโนมัติ', '#d8f3ee'],
     welcome: ['heart', 'ยินดีต้อนรับ', 'บอกหมอหัวใจหน่อยว่าคุณคือใคร', '#ffe3e8'],
     bp: ['heart', '', 'นั่งพักนิ่งๆ 5 นาทีก่อนวัดนะ', '#ffe3e8'],
     meals: ['apple', 'มื้อนี้กินอะไรดี', 'ลดเค็มลงหน่อย ดีต่อความดัน', '#e3f7d9'],
@@ -421,7 +450,7 @@
       return;
     }
     const from = at;
-    bpShown = 20;
+    bpShown = 20; mealAll = false;
     if (from.view !== 'summary') { dayOffset = 0; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
     render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
   });
@@ -469,6 +498,7 @@
         <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost" href="#/summary/day">ดูสรุป</a></div>
         <div id="bpList" class="list"></div>
       </section>`;
+    $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
 
     $('#bpGo', el).addEventListener('click', askRest);
     $('#exGo', el).addEventListener('click', () => bpForm(null, true));
@@ -543,6 +573,7 @@
               <label class="ex-cell"><span class="ex-top"><b>น้ำตาล</b><small>mg/dL</small></span>
                 <input name="glucose" class="ex-input num" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="–" aria-label="น้ำตาลในเลือด (mg/dL)"></label>
             </div>
+            <p class="bmi-live" id="bmiLive" aria-live="polite" hidden></p>
             <div class="glu-ctx" hidden>
               <span class="glu-ctx-label">วัดน้ำตาลตอน</span>
               <div class="seg two">${Object.entries(GLU_CTX).map(([k, v]) => `<label><input type="radio" name="context" value="${k}"><span>${v}</span></label>`).join('')}</div>
@@ -594,7 +625,10 @@
     };
     attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
     if (!rec) {
-      attachNumberInputs([f.weight], { decimal: true });
+      attachNumberInputs([f.weight], { decimal: true, onChange: () => {
+        const b = bmiOf(kgOf(f.weight.value)), box = $('#bmiLive', f);
+        box.hidden = !b; box.innerHTML = b ? bmiChip(b) : '';
+      } });
       attachNumberInputs([f.glucose], {
         onChange: () => { $('.glu-ctx', f).hidden = !f.glucose.value; },
       });
@@ -628,7 +662,7 @@
       };
       if (!hasBP) {
         err(''); saveMetrics(); el.remove();
-        const what = [w != null && `น้ำหนัก ${r1(w)} กก.`, g != null && `น้ำตาล ${g}`].filter(Boolean).join(' · ');
+        const what = [w != null && `น้ำหนัก ${r1(w)} กก.${bmiOf(w) ? ` (${bmiTxt(bmiOf(w))})` : ''}`, g != null && `น้ำตาล ${g}`].filter(Boolean).join(' · ');
         render();
         if (gluDanger(g)) await gluAlert(g);
         else if (g != null && (g < 70 || g > 180)) toast(`บันทึกแล้ว · ${what}`, 'ok'); // ค่าน้ำตาลไม่ปกติ ไม่ขึ้นคำชม
@@ -1069,11 +1103,12 @@
   /** มิเตอร์โซเดียมของวันนี้ เทียบกับปริมาณที่แนะนำต่อวัน */
   const naMeter = n => {
     const p = n.mg / NA_LIMIT, lv = p > 1 ? 'bad' : p >= 0.75 ? 'warn' : 'ok';
-    const msg = { ok: 'ยังไม่เกินที่แนะนำต่อวัน', warn: 'ใกล้ครบแล้ว มื้อต่อไปเลือกรสอ่อน', bad: 'เกินที่แนะนำแล้ว มื้อต่อไปลดน้ำซุป น้ำปลา และน้ำจิ้ม' }[lv];
+    const msg = { ok: 'ยังไม่เกินที่แนะนำต่อวัน', warn: 'ใกล้ครบแล้ว มื้อต่อไปเลือกรสอ่อน', bad: 'เกินแล้ว มื้อต่อไปลดเค็ม' }[lv];
     return `<div class="na-meter ${lv}">${Mascot('salt')}<div><b>โซเดียม ${naNum(n)} จาก ${kc(NA_LIMIT)} มก.</b>
       <div class="nm-bar"><i style="width:${Math.min(100, Math.round(p * 100))}%"></i></div><small>${msg}</small></div></div>`;
   };
 
+  let mealAll = false; // รายการย้อนหลัง: ปกติแสดงวันล่าสุดวันเดียว
   function resetDraft() {
     const D = mealDraft;
     Object.assign(D, { items: [], editing: null, text: '', tags: null, ts: '', meal: null });
@@ -1100,14 +1135,19 @@
             <span class="fp-label">กินอะไร <small>(แตะเลือกได้หลายอย่าง)</small></span>
             <div id="picked" class="picked"></div>
             <input type="search" id="foodQ" class="food-q" placeholder="🔍 พิมพ์ค้นหา เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
-            <div class="cat-row" role="group" aria-label="หมวดอาหาร">
+            <div id="foodRes" class="food-res-wrap"></div>
+            <div class="fp-more">
+              <button type="button" class="btn ghost" id="catBtn" aria-expanded="${!!D.cat}">เลือกตามหมวด</button>
+              <button type="button" class="btn ghost" id="addOwn">+ เพิ่มเมนูเอง</button>
+            </div>
+            <div class="cat-row" role="group" aria-label="หมวดอาหาร" ${D.cat ? '' : 'hidden'}>
               <button type="button" data-cat="">แนะนำ</button>
               ${Object.entries(FOOD_CATS).map(([k, v]) => `<button type="button" data-cat="${k}">${v}</button>`).join('')}
             </div>
-            <div id="foodRes" class="food-res-wrap"></div>
-            <button type="button" class="btn ghost" id="addOwn">+ เพิ่มเมนูเอง</button>
           </div>
 
+          <details class="meal-more" ${editRec || D.text || D.ts ? 'open' : ''}>
+          <summary><b>เวลา รสชาติ โน้ต</b><small id="mmNow"></small></summary>
           <fieldset class="tags"><legend>รสชาติ <small>(เลือกได้หลายอัน)</small></legend>
             ${Object.entries(TAGS).map(([k, v]) => `<label class="tag ${k}"><input type="checkbox" name="tags" value="${k}"><span>${v}</span></label>`).join('')}
           </fieldset>
@@ -1115,12 +1155,13 @@
             <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
             <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span><input name="text" type="text" maxlength="200" placeholder="เช่น กินครึ่งจาน"></label>
           </div>
+          <p class="hint">แคลอรี่และโซเดียมเป็นค่าประมาณต่อ 1 ที่ ค่าจริงต่างกันตามร้านและการปรุงเพิ่ม · ถ้ามีฉลาก แตะตัวเลขเพื่อแก้ให้ตรง แอปจะจำไว้ใช้ครั้งหน้า · แนะนำโซเดียมไม่เกิน ${kc(NA_LIMIT)} มก./วัน หรือตามที่หมอสั่ง</p>
+          </details>
           <p class="form-error" role="alert"></p>
           <div class="actions">
             <button class="btn primary big" type="submit" id="mSave">${editRec ? 'บันทึกการแก้ไข' : 'บันทึกมื้ออาหาร'}</button>
             ${editRec ? '<button class="btn ghost" type="button" id="mCancel">ยกเลิก</button>' : ''}
           </div>
-          <p class="hint">แคลอรี่และโซเดียมเป็นค่าประมาณต่อ 1 ที่ ค่าจริงต่างกันตามร้านและการปรุงเพิ่ม · ถ้ามีฉลาก แตะตัวเลขเพื่อแก้ให้ตรง แอปจะจำไว้ใช้ครั้งหน้า · แนะนำโซเดียมไม่เกิน ${kc(NA_LIMIT)} มก./วัน หรือตามที่หมอสั่ง</p>
         </form>
       </section>
       <section class="card"><h2>7 วันล่าสุด</h2><div id="mealList"></div></section>`;
@@ -1137,9 +1178,9 @@
     const drawPills = () => {
       $('#mealPills', el).innerHTML = MEAL_KEYS.map(k => {
         const ms = todayMeals.filter(m => m.meal === k && m.id !== D.editing);
-        const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0), nn = sumNa(ms.flatMap(m => m.items || []));
+        const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0);
         return `<div role="listitem" class="mpill ${ms.length ? 'done' : ''}" style="--c:${MEAL_COLORS[k]}">
-          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล${nn ? `<br>โซเดียม ${naNum(nn)}` : ''}` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></span></div>`;
+          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k].replace('มื้อ', '')}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล` : 'บันทึกแล้ว'}` : 'ยังไม่มี'}</small></span></div>`;
       }).join('');
     };
 
@@ -1157,8 +1198,12 @@
         </div>`).join('') + `<div class="pk-total"><span>รวมประมาณ</span> <span class="pt-v"><b class="num">${kc(total())}</b> แคล</span> <span class="pt-v">/ โซเดียม <b class="num">${naNum(sumNa(D.items))}</b> มก.</span>
         ${D.items.some(it => itemNa(it) == null) ? '<small class="pt-note">มีเมนูที่ไม่ทราบโซเดียม ยอดจริงอาจสูงกว่านี้</small>' : ''}</div>` : '';
     };
-    const opts = (list, from = 0) => list.map((x, i) => `
-      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${foodKs(x)}</small>${flagTxt(x) ? `<small class="fo-fl">${flagTxt(x).slice(3)}</small>` : ''}</button>`).join('');
+    const drawMore = () => {
+      const tg = $$('input[name=tags]:checked', f).map(i => TAGS[i.value]);
+      $('#mmNow', el).textContent = [f.ts.value && `${f.ts.value.startsWith(today()) ? '' : `${fmtDay(f.ts.value.slice(0, 10), { year: undefined })} `}${timeOf(f.ts.value)} น.`, ...tg].filter(Boolean).join(' · ');
+    };
+    const opts = (list, from = 0, short = false) => list.map((x, i) => `
+      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${short ? foodKs(x).replace(' / ', '<br>') : foodKs(x)}</small>${!short && flagTxt(x) ? `<small class="fo-fl">${flagTxt(x).slice(3)}</small>` : ''}</button>`).join('');
     const drawRes = () => {
       const raw = $('#foodQ', el).value.trim();
       const box = $('#foodRes', el);
@@ -1188,9 +1233,9 @@
       if (D.cat) { shown = db.filter(x => x.cat === D.cat); box.innerHTML = `<div class="food-res">${opts(shown)}</div>`; return; }
       // แนะนำ: ที่เคยกินมื้อนี้บ่อย → เติมด้วยเมนูยอดนิยมของมื้อนี้
       const names = [...foodHistory(D.meal).map(h => h.name), ...FOOD_POP[D.meal]].filter((n, i, a) => a.indexOf(n) === i);
-      shown = names.map(n => byName.get(n)).filter(Boolean).slice(0, 12);
+      shown = names.map(n => byName.get(n)).filter(Boolean).slice(0, 6);
       const mine = foodHistory(D.meal).length;
-      box.innerHTML = `<p class="res-sub">${mine ? `ที่คุณกินบ่อยมื้อ${MEALS[D.meal].replace('มื้อ', '')}` : `เมนูยอดนิยม${MEALS[D.meal]}`}</p><div class="food-res">${opts(shown)}</div>`;
+      box.innerHTML = `<p class="res-sub">${mine ? `ที่คุณกินบ่อยมื้อ${MEALS[D.meal].replace('มื้อ', '')}` : `เมนูยอดนิยม${MEALS[D.meal]}`}</p><div class="food-res few">${opts(shown, 0, true)}</div>`;
     };
     const addFood = x => {
       const ex = D.items.find(it => it.name === x.name);
@@ -1200,7 +1245,7 @@
       const auto = Object.keys(TAGS).filter(t => fl[t]);
       auto.forEach(t => { const i = $(`input[name=tags][value=${t}]`, f); if (i) i.checked = true; });
       if (auto.length) D.tags = $$('input[name=tags]:checked', f).map(i => i.value);
-      drawPicked();
+      drawPicked(); drawMore();
     };
     /** เพิ่มเมนูเอง: ถ้าชื่อคล้ายเมนูที่มีอยู่ ถามก่อนว่าหมายถึงอันนั้นไหม */
     const addOwn = async name => {
@@ -1221,13 +1266,19 @@
       } else addFood(x);
       $('#foodQ', el).value = ''; drawRes();
     };
-    drawPills(); drawPicked(); drawRes();
+    drawPills(); drawPicked(); drawRes(); drawMore();
+    $('#catBtn', el).addEventListener('click', e => {
+      const row = $('.cat-row', el); row.hidden = !row.hidden; e.currentTarget.setAttribute('aria-expanded', String(!row.hidden));
+      if (row.hidden && D.cat) { D.cat = ''; drawRes(); }
+    });
+    f.addEventListener('change', drawMore);
 
     $('#foodQ', el).addEventListener('input', drawRes);
     $('#foodQ', el).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
     el.querySelector('.cat-row').addEventListener('click', e => {
       const b = e.target.closest('[data-cat]'); if (!b) return;
       D.cat = b.dataset.cat; $('#foodQ', el).value = ''; drawRes();
+      $('#foodQ', el).scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
     $('#foodRes', el).addEventListener('click', e => {
       if (e.target.closest('[data-own]')) { addOwn($('#foodQ', el).value.trim()); return; }
@@ -1265,7 +1316,7 @@
       const text = f.text.value.trim();
       const tags = $$('input[name=tags]:checked', f).map(i => i.value);
       if (!D.items.length && !text && !tags.length && !(editRec && editRec.photo)) {
-        $('.form-error', f).textContent = 'เลือกเมนู หรือเลือกรสชาติอย่างน้อย 1 อย่าง'; return;
+        $('.form-error', f).textContent = 'เลือกอาหารก่อน แล้วกดบันทึก'; return;
       }
       $('.form-error', f).textContent = '';
       const ts = D.ts || nowLocal();
@@ -1295,7 +1346,7 @@
 
     const meals = S.list('meals', meals7From, today());
     const byDay = daysBetween(meals7From, today()).reverse().map(d => [d, meals.filter(m => m.ts.startsWith(d))]).filter(([, ms]) => ms.length);
-    $('#mealList', el).innerHTML = byDay.length ? byDay.map(([d, ms]) => {
+    const drawMeals = () => { $('#mealList', el).innerHTML = byDay.length ? byDay.slice(0, mealAll ? 7 : 1).map(([d, ms]) => {
       const k = dayKcal(ms, d);
       return `<div class="day-group"><h3>${fmtDay(d, { weekday: 'long' })}${k != null ? dayKsHtml(k, dayNa(ms, d)) : ''}</h3>
         ${ms.map(m => `<article class="item meal ${m.id === D.editing ? 'editing' : ''}">
@@ -1312,12 +1363,14 @@
           </div>
         </article>`).join('')}
       </div>`;
-    }).join('') : empty('ยังไม่มีบันทึกการกินใน 7 วันนี้');
-    fillThumbs($('#mealList', el));
+    }).join('') + (!mealAll && byDay.length > 1 ? `<button type="button" class="btn ghost big" data-all>ดูวันก่อนหน้า (อีก ${byDay.length - 1} วัน)</button>` : '') : empty('ยังไม่มีบันทึกการกินใน 7 วันนี้');
+      fillThumbs($('#mealList', el)); };
+    drawMeals();
     $('#mealList', el).addEventListener('click', async e => {
       const v = e.target.closest('[data-view]');
       if (v) { const u = await Photos.url(v.dataset.view); if (u) showPhoto(u); return; }
       const b = e.target.closest('button'); if (!b) return;
+      if ('all' in b.dataset) { mealAll = true; drawMeals(); return; }
       if (b.dataset.again) {
         const m = S.get('meals', b.dataset.again);
         resetDraft();
@@ -1749,7 +1802,7 @@
     const w = ofKind(ms, 'weight'), g = ofKind(ms, 'glucose'), fast = g.filter(m => m.context === 'fasting'), gs = fast.length ? fast : g;
     if (!w.length && !g.length) return '';
     return `<section class="card"><h2>น้ำหนักและน้ำตาล</h2><div class="kpis">
-      ${w.length ? `<div class="kpi">${Mascot('scale')}<span>น้ำหนักล่าสุด</span><b class="num">${r1(w[w.length - 1].value)}</b><small>กก. · ${onDay(w[w.length - 1])}${w.length > 1 ? ` · ${chg(w[0].value, w[w.length - 1].value, ' กก.')}` : ''}</small></div>` : ''}
+      ${w.length ? `<div class="kpi">${Mascot('scale')}<span>น้ำหนักล่าสุด</span><b class="num">${r1(w[w.length - 1].value)}</b><small>กก. · ${onDay(w[w.length - 1])}${w.length > 1 ? ` · ${chg(w[0].value, w[w.length - 1].value, ' กก.')}` : ''}</small>${bmiOf(w[w.length - 1].value) ? bmiChip(bmiOf(w[w.length - 1].value)) : ''}</div>` : ''}
       ${g.length ? `<div class="kpi">${Mascot('drop')}<span>น้ำตาลเฉลี่ย${fast.length ? ' (งดอาหาร)' : ''}</span><b class="num">${r0(avg(gs.map(m => m.value)))}</b><small>mg/dL · ต่ำสุด ${Math.min(...gs.map(m => m.value))} สูงสุด ${Math.max(...gs.map(m => m.value))}</small></div>` : ''}
     </div></section>`;
   }
@@ -1776,7 +1829,7 @@
         ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       </section>
       <section class="card"><h2>น้ำหนัก น้ำตาล การนอน</h2>
-        ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
+        ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${bmiOf(m.value) ? `${bmiTxt(bmiOf(m.value))} · ` : ''}${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
         ${row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
         ${row(Mascot('moonGood'), 'การนอน', sl.map(r => `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}<small>${r.bed}–${r.wake} น.</small>${act('sleep', r)}</div>`))}
       </section>
@@ -2058,7 +2111,7 @@
     const out = [], w = ofKind(metrics, 'weight'), g = ofKind(metrics, 'glucose').filter(m => m.context === 'fasting');
     sleeps = nightsOf(sleeps);
     if (sleeps.length) out.push(`นอนเฉลี่ย <b>${fmtDur(Math.round(sleepAvg(sleeps)))}</b> ต่อคืน · น้อยกว่า 6 ชม. ${sleeps.filter(r => r.mins < 360).length} คืน`);
-    if (w.length) out.push(`น้ำหนักล่าสุด <b>${r1(w[w.length - 1].value)}</b> กก.${w.length > 1 ? ` (${chg(w[0].value, w[w.length - 1].value, ' กก.')} จากครั้งแรกของช่วงนี้)` : ''}`);
+    if (w.length) out.push(`น้ำหนักล่าสุด <b>${r1(w[w.length - 1].value)}</b> กก.${w.length > 1 ? ` (${chg(w[0].value, w[w.length - 1].value, ' กก.')} จากครั้งแรกของช่วงนี้)` : ''}${bmiOf(w[w.length - 1].value) ? ` · ${bmiTxt(bmiOf(w[w.length - 1].value))}` : ''}`);
     if (g.length) out.push(`น้ำตาลตอนงดอาหารเฉลี่ย <b>${r0(avg(g.map(m => m.value)))}</b> mg/dL (${Math.min(...g.map(m => m.value))}–${Math.max(...g.map(m => m.value))})`);
     const gAll = ofKind(metrics, 'glucose').map(m => m.value), gLo = gAll.filter(v => v < 70).length, gHi = gAll.filter(v => v >= 300).length;
     if (gLo || gHi) out.push(`<span class="c-high">${[gLo && `น้ำตาลต่ำกว่า 70 <b>${gLo}</b> ครั้ง`, gHi && `น้ำตาล 300 ขึ้นไป <b>${gHi}</b> ครั้ง`].filter(Boolean).join(' · ')}</span>`);
@@ -2115,6 +2168,7 @@
         <dl>
           <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
           ${st.age ? `<div><dt>อายุ</dt><dd>${st.age} ปี</dd></div>` : ''}
+          ${st.height ? `<div><dt>ส่วนสูง</dt><dd>${r1(st.height)} ซม.</dd></div>` : ''}
           ${st.sex ? `<div><dt>เพศ</dt><dd>${st.sex === 'm' ? 'ชาย' : 'หญิง'}</dd></div>` : ''}
           <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
           <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg (วัดที่บ้าน ผู้ใหญ่)</dd></div>
@@ -2209,7 +2263,8 @@
      โปรไฟล์ผู้ป่วย: ต้องกรอกก่อนเข้าใช้ครั้งแรก · แก้ได้ในตั้งค่า
      ========================================================= */
   const lastWeight = () => S.list('metrics').filter(m => m.kind === 'weight').pop();
-  const needProfile = () => { const st = S.settings(); return !S.isDemo() && !(st.name && st.age); };
+  const needProfile = () => { const st = S.settings(); return !S.isDemo() && !(st.name && st.age && st.height); };
+  const onlyHeight = () => { const st = S.settings(); return !!(st.name && st.age && !st.height); }; // คนที่ใช้อยู่แล้ว ขาดแค่ส่วนสูง
   const avatar = photo => (photo ? `<img src="${esc(photo)}" alt="รูปโปรไฟล์">`
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg>');
 
@@ -2313,10 +2368,12 @@
           <button type="button" class="btn ghost" id="pfDel" ${st.photo ? '' : 'hidden'}>ลบรูป</button>
         </div></div>
       <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
-      <div class="pf-two">
+      <div class="pf-two pf-three">
         <label class="field"><span>อายุ <small>(ปี)</small></span><input name="age" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${st.age || ''}" placeholder="เช่น 60"></label>
+        <label class="field"><span>ส่วนสูง <small>(ซม.)</small></span><input name="height" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="${st.height || ''}" placeholder="เช่น 160"></label>
         <label class="field"><span>น้ำหนัก <small>(กก.)</small></span><input name="weight" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="${w ? w.value : ''}" placeholder="เช่น 65"></label>
       </div>
+      <p class="bmi-live" id="pfBmi" aria-live="polite" hidden></p>
       <fieldset class="seg three pf-sex"><legend>เพศ <small>(ใช้ดูเกณฑ์ผลเลือด)</small></legend>
         ${[['m', 'ชาย'], ['f', 'หญิง'], ['', 'ไม่ระบุ']].map(([k, v]) => `<label><input type="radio" name="sex" value="${k}" ${(st.sex || (st.name ? '' : null)) === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
       </fieldset>
@@ -2348,15 +2405,23 @@
       try { await adjust(full || await loadPhoto(photo)); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
     });
     $('#pfDel', el).addEventListener('click', () => { if (confirm('ลบรูปโปรไฟล์?') && keep('')) full = null; });
+    const live = () => {
+      const b = bmiOf(kgOf(f.weight.value), cmOf(f.height.value), num(f.age.value)), box = $('#pfBmi', el);
+      box.hidden = !b; box.innerHTML = b ? bmiChip(b) : '';
+    };
+    [f.age, f.height, f.weight].forEach(i => i.addEventListener('input', live)); live();
     f.addEventListener('submit', e => {
       e.preventDefault();
+      const height = cmOf(f.height.value);
       const name = f.name.value.trim(), age = num(f.age.value), w = num(f.weight.value.replace(',', '.')), sx = $('[name=sex]:checked', f);
       const bad = !name ? ['name', 'กรุณาใส่ชื่อผู้ป่วย']
         : !(Number.isInteger(age) && age >= 1 && age <= 120) ? ['age', 'กรุณาใส่อายุเป็นตัวเลข 1–120 ปี']
+        : !height ? ['height', 'กรุณาใส่ส่วนสูงเป็นเซนติเมตร เช่น 160']
         : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : !sx ? ['sex', 'กรุณาเลือกเพศ หรือเลือกไม่ระบุ'] : null;
       err.hidden = !bad;
       if (bad) { err.textContent = bad[1]; (bad[0] === 'sex' ? $('[name=sex]', f) : f.elements[bad[0]]).focus(); return; }
-      const st = S.settings(), patch = { name, age, photo, sex: sx.value };
+      if (!bmiOk(w, height)) return;
+      const st = S.settings(), patch = { name, age, height, photo, sex: sx.value };
       try { S.setSettings(patch); }
       catch { S.setSettings({ photo: st.photo }); toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้', 'warn'); return; }
       const last = lastWeight();
@@ -2366,7 +2431,38 @@
     });
   }
 
+  /** ใช้แอปอยู่แล้ว → ถามเฉพาะส่วนสูง ช่องเดียว */
+  function viewHeight(el) {
+    const st = S.settings(), w = lastWeight();
+    el.innerHTML = `<section class="card welcome ht-card">
+        <h1>ส่วนสูงของ${esc(st.name)}</h1>
+        <p class="hint top">กรอกครั้งเดียว แก้ได้ในตั้งค่า<br>ข้อมูลเดิมอยู่ครบ</p>
+        <form id="htForm" novalidate>
+          <label class="ht-field"><input name="height" type="text" inputmode="decimal" maxlength="5" autocomplete="off" placeholder="160" aria-label="ส่วนสูง (เซนติเมตร)"><span>ซม.</span></label>
+          <p class="bmi-live" id="htBmi" aria-live="polite" hidden></p>
+          <p class="pf-err" id="htErr" role="alert" hidden></p>
+          <button class="btn primary big" type="submit">บันทึก</button>
+          <p class="hint">ถ้าไม่แน่ใจ ใส่ค่าโดยประมาณได้</p>
+        </form>
+      </section>`;
+    const f = $('#htForm', el), err = $('#htErr', el);
+    f.height.addEventListener('input', () => {
+      const b = w && bmiOf(w.value, cmOf(f.height.value)), box = $('#htBmi', el);
+      err.hidden = true; box.hidden = !b; box.innerHTML = b ? `${bmiChip(b)}<small>จากน้ำหนัก ${r1(w.value)} กก.</small>` : '';
+    });
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const height = cmOf(f.height.value);
+      err.hidden = !!height;
+      if (!height) { err.textContent = 'กรุณาใส่ส่วนสูงเป็นเซนติเมตร เช่น 160'; f.height.focus(); return; }
+      if (w && !bmiOk(w.value, height)) return;
+      S.setSettings({ height });
+      render(); window.scrollTo(0, 0); toast('บันทึกส่วนสูงแล้ว', 'ok');
+    });
+  }
+
   function viewWelcome(el) {
+    if (onlyHeight()) { viewHeight(el); return; }
     el.innerHTML = `<section class="card welcome">
         <h1>ข้อมูลผู้ป่วย</h1>
         <p class="hint top">กรอกครั้งเดียวก่อนเริ่มใช้ แก้ไขได้ในตั้งค่า<br>ข้อมูลและรูปเก็บในเครื่องนี้เท่านั้น</p>
