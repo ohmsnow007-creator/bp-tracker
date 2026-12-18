@@ -8,7 +8,7 @@
      bp: [                         // บันทึกความดันโลหิต
        { id, ts: "YYYY-MM-DDTHH:mm",  // เวลาท้องถิ่น (ไม่มี timezone)
          period: "morning"|"noon"|"evening",
-         sys: 128, dia: 82, pulse: 72|null, note: "",        // วัด 2 ครั้ง → ค่าเฉลี่ยของทั้งสองครั้ง
+         sys: 128, dia: 82, pulse: 72|null, note: "",        // วัด 2 ครั้ง → ครั้งล่าสุด (ทั้งสองครั้งอยู่ใน r1, r2)
          r1: { sys, dia, pulse }, r2: { sys, dia, pulse } }  // มีเฉพาะรอบที่วัดครบ 2 ครั้ง
      ],
      metrics: [                    // น้ำหนัก / น้ำตาลในเลือด (ไม่บังคับ)
@@ -58,13 +58,16 @@ const Store = (() => {
   const good = a => (Array.isArray(a) ? a.filter(r => r && typeof r === 'object' && typeof r.ts === 'string' && /^\d{4}-\d\d-\d\d/.test(r.ts)) : []);
   const count = d => COLLECTIONS.reduce((n, c) => n + (d && Array.isArray(d[c]) ? d[c].length : 0), 0);
 
+  /** วัด 2 ครั้ง: sys/dia = ครั้งล่าสุด (รุ่นก่อน 1.20 เก็บเป็นค่าเฉลี่ย · ค่าจริงทั้งสองครั้งอยู่ใน r1/r2 ครบ) */
+  const two = r => (r.r1 && r.r2 && r.r2.sys > 0 && r.r2.dia > 0 ? { ...r, sys: r.r2.sys, dia: r.r2.dia, pulse: r.r2.pulse || r.r1.pulse || null } : r);
+
   function normalize(d) {
     const base = fresh();
     if (!d || typeof d !== 'object') return base;
     const s = d.settings || {};
     return {
       version: 1,
-      bp: good(d.bp).filter(r => r.sys > 0 && r.dia > 0),
+      bp: good(d.bp).filter(r => r.sys > 0 && r.dia > 0).map(two),
       metrics: good(d.metrics),
       meals: good(d.meals).map(r => (Array.isArray(r.tags) ? r : { ...r, tags: [] })),
       sleep: good(d.sleep),

@@ -61,14 +61,21 @@
     if (sys < t.sysLow || dia < t.diaLow) return 'low';
     return 'normal';
   }
-  const isAbn = r => bpStatus(r.sys, r.dia) !== 'normal';
 
-  /* ---------- วัด 2 ครั้งต่อรอบ: sys/dia/pulse ของรายการ = ค่าเฉลี่ย, r1/r2 = ค่าแต่ละครั้ง ---------- */
+  /* ---------- วัด 2 ครั้งต่อรอบ: เก็บทั้งสองครั้ง (r1/r2) ไม่ใช้ค่าเฉลี่ย · sys/dia/pulse ของรายการ = ครั้งล่าสุด ---------- */
   function mergeBP(a, b) {
-    if (!b) return { ...a, r1: undefined, r2: undefined };
-    const m = (x, y) => Math.round((x + y) / 2);
-    return { sys: m(a.sys, b.sys), dia: m(a.dia, b.dia), pulse: a.pulse && b.pulse ? m(a.pulse, b.pulse) : a.pulse || b.pulse || null, r1: a, r2: b };
+    return b ? { ...b, pulse: b.pulse || a.pulse || null, r1: a, r2: b } : { ...a, r1: undefined, r2: undefined };
   }
+  /** ค่าที่วัดจริงทุกครั้งของรอบนั้น */
+  const readings = r => (r.r1 && r.r2 ? [r.r1, r.r2] : [r]);
+  /** ผลของรอบ: ครั้งใดครั้งหนึ่งเกินเกณฑ์ = ทั้งรอบเกินเกณฑ์ */
+  function recStatus(r) {
+    const st = readings(r).map(x => bpStatus(x.sys, x.dia));
+    return st.includes('high') ? 'high' : st.includes('low') ? 'low' : 'normal';
+  }
+  const isAbn = r => recStatus(r) !== 'normal';
+  /** ค่าสูงสุดของหลายรอบ (ใช้วาดกราฟ) */
+  const topOf = (rs, k) => (rs.length ? Math.max(...rs.flatMap(readings).map(x => x[k])) : null);
   /** ตรวจค่าที่กรอก → ข้อความผิดพลาด หรือ '' */
   function bpError(sys, dia, pulse) {
     if (sys == null || dia == null) return 'กรุณากรอกค่าบนและค่าล่าง';
@@ -81,31 +88,21 @@
   const isFuture = ts => new Date(ts) - Date.now() > 5 * 60000;
   const isCrisis = r => r.sys >= CRISIS.sys || r.dia >= CRISIS.dia;
   const anyCrisis = r => [r, r.r1, r.r2].some(x => x && isCrisis(x));
-  const bpVal = x => `<b class="num ${bpStatus(x.sys, x.dia)}">${x.sys}/${x.dia}</b>`;
-
-  /** เทียบครั้งที่ 1 กับครั้งที่ 2 ของช่วงที่เลือก */
-  function pairBox(list) {
-    const ps = list.filter(r => r.r2); if (!ps.length) return '';
-    const one = rs => { const s = bpStats(rs); return { sys: Math.round(s.sysAvg), dia: Math.round(s.diaAvg) }; };
-    const a = one(ps.map(r => r.r1)), b = one(ps.map(r => r.r2)), fin = one(ps);
-    const ds = b.sys - a.sys, dd = b.dia - a.dia;
-    const sg = v => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
-    const cell = (label, x, cls = '') => `<div class="pb-cell ${cls}"><span>${label}</span>${bpVal(x)}</div>`;
-    return `<div class="pair-box">
-        <h3>วัดรอบละ 2 ครั้ง <small>(${ps.length} จาก ${list.length} รอบ)</small></h3>
-        <div class="pb-grid">${cell('ครั้งที่ 1', a)}${cell('ครั้งที่ 2', b)}${cell('เฉลี่ย 2 ครั้ง', fin, 'fin')}</div>
-        <p>ครั้งที่ 2 ${ds < 0 ? 'ต่ำกว่า' : ds > 0 ? 'สูงกว่า' : 'เท่ากับ'}ครั้งแรก: ค่าบน <b>${sg(ds)}</b> · ค่าล่าง <b>${sg(dd)}</b> mmHg<br>ผลสูง/ปกติ และกราฟ ใช้ค่าเฉลี่ยของ 2 ครั้ง</p>
-      </div>`;
-  }
+  const arrow = st => (st === 'high' || st === 'low' ? `<i class="mk" aria-label="${STATUS[st].th}">${STATUS[st].mark}</i>` : '');
+  /** ตัวเลขสีปกติเสมอ บอกสูง/ต่ำด้วยลูกศร */
+  const bpVal = x => `<span class="bpv"><b class="num">${x.sys}/${x.dia}</b>${arrow(bpStatus(x.sys, x.dia))}</span>`;
+  /** ตัวเลข + ลูกศร + คำ เช่น 145/92 ▲ สูง */
+  const bpWord = x => { const s = bpStatus(x.sys, x.dia); return `<span class="bpv"><b class="num">${x.sys}/${x.dia}</b>${s === 'normal' ? '' : `<span class="mkw">${STATUS[s].mark} ${STATUS[s].th}</span>`}</span>`; };
+  /** วัด 2 ครั้ง → แสดงสองบรรทัด */
+  const bpTwo = r => `<div class="bp2">${readings(r).map((x, i) => `<div><span>ครั้งที่ ${i + 1}</span>${bpWord(x)}</div>`).join('')}</div>`;
 
   function bpStats(list) {
-    const s = list.map(r => r.sys), d = list.map(r => r.dia), p = list.map(r => r.pulse).filter(v => v);
+    const all = list.flatMap(readings);
+    const s = all.map(r => r.sys), d = all.map(r => r.dia), p = all.map(r => r.pulse).filter(v => v);
+    const max = v => (v.length ? Math.max(...v) : null), min = v => (v.length ? Math.min(...v) : null);
     return {
-      n: list.length,
-      sysAvg: avg(s), diaAvg: avg(d), pulseAvg: avg(p),
-      sysMax: s.length ? Math.max(...s) : null, diaMax: d.length ? Math.max(...d) : null,
-      sysMin: s.length ? Math.min(...s) : null, diaMin: d.length ? Math.min(...d) : null,
-      abn: list.filter(isAbn).length,
+      n: list.length, sysMax: max(s), diaMax: max(d), sysMin: min(s), diaMin: min(d), pulseMax: max(p), pulseMin: min(p),
+      abn: list.filter(isAbn).length, high: list.filter(r => recStatus(r) === 'high').length,
     };
   }
 
@@ -452,13 +449,13 @@
     const live = () => {
       const two = f.sys2 && f.sys2.value && f.dia2.value;
       const cur = mergeBP({ sys: num(f.sys.value), dia: num(f.dia.value) }, two ? { sys: num(f.sys2.value), dia: num(f.dia2.value) } : null);
-      const st = bpStatus(cur.sys, cur.dia);
+      const st = recStatus(cur);
       const box = $('#liveStatus', el);
-      if (!st || !f.sys.value || !f.dia.value) { box.innerHTML = ''; box.className = 'live-status'; return; }
+      if (!f.sys.value || !f.dia.value) { box.innerHTML = ''; box.className = 'live-status'; return; }
       const t = S.settings().thresholds;
       const msg = { high: `สูงกว่าเกณฑ์ (≥ ${t.sysHigh}/${t.diaHigh})`, low: `ต่ำกว่าเกณฑ์ (< ${t.sysLow}/${t.diaLow})`, normal: 'อยู่ในเกณฑ์ปกติ' }[st];
       box.className = `live-status ${st}`;
-      box.innerHTML = `${statusBadge(st)} <span>${two ? `เฉลี่ย ${cur.sys}/${cur.dia} · ` : ''}${msg}</span>`;
+      box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
     };
     attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
     if (!rec) {
@@ -562,7 +559,7 @@
   /* ---------- ป๊อปอัปเตือนเมื่อค่าเกินเกณฑ์ ---------- */
   const TEL = '<a href="tel:1669">1669</a>'; // เบอร์ในข้อความ แตะเพื่อโทรได้
   const CRISIS = { sys: 180, dia: 110 }; // ความดันสูงวิกฤต (ค่ามาตรฐานทั่วไป)
-  /** ชวนวัดครั้งที่ 2 (พัก 1 นาที) → เก็บทั้งสองครั้ง และใช้ค่าเฉลี่ย */
+  /** ชวนวัดครั้งที่ 2 (พัก 1 นาที) → เก็บทั้งสองครั้ง */
   /* น้ำตาลต่ำ < 70 (ต้องรีบแก้) · สูงมาก ≥ 300 mg/dL */
   const gluDanger = g => g != null && (g < 70 || g >= 300);
   function gluAlert(g) {
@@ -598,7 +595,7 @@
         <h2 id="srTitle">วัดครั้งที่ 2 ไหม?</h2>
         <div class="sr-first"><span>ครั้งที่ 1 <small>บันทึกแล้ว</small></span><b class="num">${rec.sys}/${rec.dia}</b>${statusBadge(st)}</div>
         ${crisis ? `<p class="al-danger">ความดันสูงกว่าปกติมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> ไม่ต้องรอวัดซ้ำ แนะนำให้โทร ${TEL}</p>` : ''}
-        <p class="sr-why">ครั้งแรกมักสูงกว่าปกติ วัด 2 ครั้งแล้วเฉลี่ยจะแม่นกว่า</p>
+        <p class="sr-why">ครั้งแรกมักสูงกว่าปกติ วัดอีกครั้งจะมั่นใจกว่า</p>
         ${fresh && !crisis ? '<p class="sr-breath" aria-hidden="true"><span>หายใจเข้า</span><span>หายใจออก</span></p>' : ''}
         ${fresh ? '<p class="sr-timer"></p>' : ''}
         <p class="lcd-round">ครั้งที่ 2</p>
@@ -615,8 +612,7 @@
     attachNumberInputs([f.sys2, f.dia2, f.pulse2], { onChange: () => {
       const x = read(), r = $('.sr-res', f);
       if (bpError(x.sys, x.dia, null)) { r.innerHTML = ''; return; }
-      const m = mergeBP(first, x);
-      r.innerHTML = `เฉลี่ย 2 ครั้ง <b class="num">${m.sys}/${m.dia}</b> ${statusBadge(bpStatus(m.sys, m.dia))}`;
+      r.innerHTML = `ครั้งที่ 2 <b class="num">${x.sys}/${x.dia}</b> ${statusBadge(bpStatus(x.sys, x.dia))}`;
     } });
     let iv = 0;
     if (fresh) {
@@ -636,10 +632,10 @@
     const finish = () => {
       clearInterval(iv); box.remove(); render();
       const r = S.get('bp', id); if (!r) return;
-      const s = bpStatus(r.sys, r.dia);
+      const s = recStatus(r);
       if (s === 'normal' && !anyCrisis(r)) {
         if (calm) toast('บันทึกความดันแล้ว', 'ok'); // น้ำตาลเพิ่งอันตราย ไม่ขึ้นคำชม
-        else if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `${r.r2 ? 'เฉลี่ย 2 ครั้ง ' : ''}<b class="num">${r.sys}/${r.dia}</b> ${statusBadge(s)}`);
+        else if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `${readings(r).map(x => `<b class="num">${x.sys}/${x.dia}</b>`).join(' · ')} ${statusBadge(s)}`);
       }
       else bpAlert(r, s === 'normal' ? 'high' : s);
     };
@@ -656,7 +652,7 @@
   function bpAlert(rec, st) {
     const { sys, dia } = rec, two = !!rec.r2;
     const crisis = anyCrisis(rec);
-    const highs = S.list('bp', addDays(today(), -6), today()).filter(r => bpStatus(r.sys, r.dia) === 'high').length;
+    const highs = S.list('bp', addDays(today(), -6), today()).filter(r => recStatus(r) === 'high').length;
     const title = crisis ? 'ความดันสูงกว่าปกติมาก' : st === 'high' ? 'ความดันสูงกว่าเกณฑ์' : 'ความดันต่ำกว่าเกณฑ์';
     const body = crisis
       ? `<p>นั่งพัก 5 นาที แล้ววัดซ้ำ</p>
@@ -670,8 +666,7 @@
     box.innerHTML = `<div class="modal alert ${crisis ? 'crisis' : st}" role="alertdialog" aria-modal="true" aria-labelledby="alTitle">
         <div class="al-pal">${Mascot(crisis ? 'danger' : st === 'low' ? 'heartLow' : 'heartHigh')}</div>
         <h2 id="alTitle">${title}</h2>
-        <div class="al-val num">${sys}/${dia}</div>
-        ${two ? `<p class="al-two">เฉลี่ยจากครั้งที่ 1 ${rec.r1.sys}/${rec.r1.dia} และครั้งที่ 2 ${rec.r2.sys}/${rec.r2.dia}</p>` : ''}
+        ${two ? bpTwo(rec) : `<div class="bp2 one"><div>${bpWord(rec)}</div></div>`}
         ${body}
         <div class="modal-actions">
           ${two ? '' : '<button class="btn primary big" data-close="again">วัดครั้งที่ 2</button>'}
@@ -700,13 +695,12 @@
   }
 
   function bpItem(r) {
-    const st = bpStatus(r.sys, r.dia);
-    return `<article class="item bp has-art ${st}">
+    const st = recStatus(r);
+    return `<article class="item bp has-art ${r.r2 ? 'two ' : ''}${st}">
       <span class="item-art">${Mascot.scene(r.period)}</span>
-      <div class="item-val num">${r.sys}<span class="sl">/</span>${r.dia}</div>
+      ${r.r2 ? bpTwo(r) : `<div class="item-val num">${r.sys}<span class="sl">/</span>${r.dia}</div>`}
       <div class="item-body">
         <div class="item-meta">${periodChip(r.period)} ${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
-        ${r.r2 ? `<div class="two-line">เฉลี่ยจาก ครั้งที่ 1 ${bpVal(r.r1)} · ครั้งที่ 2 ${bpVal(r.r2)}</div>` : ''}
         ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
       </div>
       ${statusBadge(st)}
@@ -1582,56 +1576,42 @@
       : [{ y: t.diaHigh, label: `เกณฑ์สูง ${t.diaHigh}`, color: C_HIGH }, { y: t.diaLow, label: `เกณฑ์ต่ำ ${t.diaLow}`, color: C_LOW }];
   }
 
-  function statsTable(list, { showPeriods = true } = {}) {
-    const rows = (showPeriods ? PERIOD_KEYS.map(p => [PERIODS[p].th, list.filter(r => r.period === p), p]) : [])
-      .concat([['รวมทั้งหมด', list, null]]);
-    const cls = (v, hi, lo) => (v == null ? '' : Math.round(v) >= hi ? 'c-high' : Math.round(v) < lo ? 'c-low' : '');
-    const t = S.settings().thresholds;
+  function statsTable(list) {
+    const rows = PERIOD_KEYS.map(p => [PERIODS[p].th, list.filter(r => r.period === p), p]).concat([['รวมทั้งหมด', list, null]]);
+    const pair = (x, y) => (x == null ? '–' : bpVal({ sys: x, dia: y }));
     return `<div class="table-wrap"><table class="stats">
-      <thead><tr><th>ช่วงเวลา</th><th>รอบ</th><th>เฉลี่ย<br><small>SYS/DIA</small></th><th>สูงสุด<br><small>SYS/DIA</small></th><th>ต่ำสุด<br><small>SYS/DIA</small></th><th>ชีพจร<br><small>เฉลี่ย</small></th><th>ผิดปกติ</th></tr></thead>
+      <thead><tr><th>ช่วงเวลา</th><th>รอบ</th><th>สูงสุด<br><small>SYS/DIA</small></th><th>ต่ำสุด<br><small>SYS/DIA</small></th><th>ชีพจร<br><small>ต่ำสุด–สูงสุด</small></th><th>ผิดปกติ<br><small>รอบ</small></th></tr></thead>
       <tbody>${rows.map(([name, rs, p]) => {
         const s = bpStats(rs);
         return `<tr class="${p ? '' : 'total'}">
           <th>${p ? periodChip(p) : name}</th><td>${s.n}</td>
-          <td class="num"><b class="${cls(s.sysAvg, t.sysHigh, t.sysLow)}">${r0(s.sysAvg)}</b>/<b class="${cls(s.diaAvg, t.diaHigh, t.diaLow)}">${r0(s.diaAvg)}</b></td>
-          <td class="num"><span class="${cls(s.sysMax, t.sysHigh, t.sysLow)}">${r0(s.sysMax)}</span>/<span class="${cls(s.diaMax, t.diaHigh, t.diaLow)}">${r0(s.diaMax)}</span></td>
-          <td class="num"><span class="${cls(s.sysMin, t.sysHigh, t.sysLow)}">${r0(s.sysMin)}</span>/<span class="${cls(s.diaMin, t.diaHigh, t.diaLow)}">${r0(s.diaMin)}</span></td>
-          <td class="num">${r0(s.pulseAvg)}</td>
-          <td>${s.n ? `${s.abn ? `<span class="c-high">${s.abn}</span>` : '0'}` : '–'}</td></tr>`;
+          <td class="num">${pair(s.sysMax, s.diaMax)}</td><td class="num">${pair(s.sysMin, s.diaMin)}</td>
+          <td class="num">${s.pulseMax ? `${s.pulseMin}–${s.pulseMax}` : '–'}</td>
+          <td>${s.n ? (s.abn ? `<b>${s.abn}</b>` : '0') : '–'}</td></tr>`;
       }).join('')}</tbody></table></div>`;
   }
 
-  /** ภาพรวมช่วงเวลา: ค่าเฉลี่ยตัวใหญ่ + คำสรุป + สัดส่วน ปกติ/สูง/ต่ำ */
-  function overview(list, prevList, prevLabel) {
-    const s = bpStats(list);
-    const st = bpStatus(Math.round(s.sysAvg), Math.round(s.diaAvg));
-    const cnt = k => list.filter(r => bpStatus(r.sys, r.dia) === k).length;
+  /** ภาพรวมช่วงเวลา: ค่าที่วัดล่าสุด + คำสรุปจากจำนวนรอบ + สัดส่วน ปกติ/สูง/ต่ำ */
+  function overview(list) {
+    const last = list[list.length - 1], st = recStatus(last), n = list.length;
+    const cnt = k => list.filter(r => recStatus(r) === k).length;
     const nN = cnt('normal'), nH = cnt('high'), nL = cnt('low');
     const nC = list.filter(anyCrisis).length;
-    const pct = n => (s.n ? Math.round((n / s.n) * 100) : 0);
-    const verdict = st === 'high' ? 'ค่าเฉลี่ยสูงกว่าเกณฑ์ ควรปรึกษาแพทย์'
-      : st === 'low' ? 'ค่าเฉลี่ยต่ำกว่าเกณฑ์ ควรปรึกษาแพทย์'
-      : pct(nH + nL) >= 25 ? 'ค่าเฉลี่ยปกติ แต่ผิดปกติบ่อย ควรสังเกต'
-      : nH + nL > 0 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : 'อยู่ในเกณฑ์ปกติทุกรอบ';
-    const p = prevList && prevList.length ? bpStats(prevList) : null;
-    const dTxt = (cur, prev) => {
-      const d = Math.round(cur - prev);
-      if (Math.abs(d) < 1) return '<span class="delta same">≈ เท่าเดิม</span>';
-      return `<span class="delta ${d < 0 ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`;
-    };
-    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(nC ? 'danger' : st === 'high' ? 'heartHigh' : st === 'low' ? 'heartLow' : nH + nL ? 'heart' : 'yay')}</span>
+    const pct = v => Math.round((v / n) * 100);
+    const verdict = !nH && !nL ? 'อยู่ในเกณฑ์ปกติทุกรอบ'
+      : nH >= nL && nH / n >= 0.25 ? `สูงกว่าเกณฑ์ ${nH} จาก ${n} รอบ ควรปรึกษาแพทย์`
+      : nL / n >= 0.25 ? `ต่ำกว่าเกณฑ์ ${nL} จาก ${n} รอบ ควรปรึกษาแพทย์`
+      : 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ';
+    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(anyCrisis(last) ? 'danger' : { high: 'heartHigh', low: 'heartLow', normal: 'yay' }[st])}</span>
         <div class="ov-main">
-          <span class="ov-label">ความดันเฉลี่ย</span>
-          <b class="ov-val num">${r0(s.sysAvg)}<span>/</span>${r0(s.diaAvg)}</b>
-          <span class="ov-unit">mmHg${s.pulseAvg ? ` · ชีพจร ${r0(s.pulseAvg)}` : ''}</span>
+          <span class="ov-label">วัดล่าสุด · ${fmtDay(last.ts.slice(0, 10), { year: undefined })} ${PERIODS[last.period].th}</span>
+          ${last.r2 ? bpTwo(last) : `<b class="ov-val num">${last.sys}<span>/</span>${last.dia}</b>`}
+          <span class="ov-unit">mmHg${last.pulse ? ` · ชีพจร ${last.pulse}` : ''}</span>
         </div>
-        <div class="ov-side">
-          ${statusBadge(st)}
-          <p class="ov-verdict">${verdict}</p>
-          ${nC ? `<p class="ov-crisis">มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
-          ${p ? `<p class="ov-cmp">เทียบ${prevLabel} ${r0(p.sysAvg)}/${r0(p.diaAvg)} · ค่าบน ${dTxt(s.sysAvg, p.sysAvg)}</p>` : ''}
-        </div>
+        <div class="ov-side">${statusBadge(st)}</div>
       </div>
+      <p class="ov-verdict">${verdict}</p>
+      ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       <div class="dist" role="img" aria-label="ปกติ ${nN} ครั้ง สูง ${nH} ครั้ง ต่ำ ${nL} ครั้ง">
         ${nN ? `<i class="normal" style="flex:${nN}"></i>` : ''}${nH ? `<i class="high" style="flex:${nH}"></i>` : ''}${nL ? `<i class="low" style="flex:${nL}"></i>` : ''}
       </div>
@@ -1639,45 +1619,20 @@
         <span class="normal"><i></i>ปกติ <b>${nN}</b> <small>(${pct(nN)}%)</small></span>
         <span class="high"><i></i>สูง <b>${nH}</b> <small>(${pct(nH)}%)</small></span>
         <span class="low"><i></i>ต่ำ <b>${nL}</b> <small>(${pct(nL)}%)</small></span>
-        <span class="tot">วัดทั้งหมด <b>${s.n}</b> รอบ</span>
-      </div>
-      ${pairBox(list)}`;
+        <span class="tot">วัดทั้งหมด <b>${n}</b> รอบ</span>
+      </div>`;
   }
 
   /** แยกช่วงเวลาแบบแถวกะทัดรัด */
   function periodRows(list) {
-    const t = S.settings().thresholds;
-    const c = (v, hi, lo) => (v == null ? '' : Math.round(v) >= hi ? 'c-high' : Math.round(v) < lo ? 'c-low' : '');
     return `<div class="prow-list">${PERIOD_KEYS.map(p => {
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
         ${Mascot.scene(p)}<div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
-        ${s.n ? `<div class="prow-avg num"><span class="${c(s.sysAvg, t.sysHigh, t.sysLow)}">${r0(s.sysAvg)}</span>/<span class="${c(s.diaAvg, t.diaHigh, t.diaLow)}">${r0(s.diaAvg)}</span><small>เฉลี่ย</small></div>
-        <div class="prow-range num">${r0(s.sysMin)}–${r0(s.sysMax)}<small>ช่วงค่าบน</small></div>
+        ${s.n ? `<div class="prow-top num">${bpWord({ sys: s.sysMax, dia: s.diaMax })}<small>สูงสุด</small></div>
+        <div class="prow-range num">${bpVal({ sys: s.sysMin, dia: s.diaMin })}<small>ต่ำสุด</small></div>
         <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : '✓<small>ปกติ</small>'}</div>`
         : '<div class="prow-none">ไม่มีการวัด</div>'}
-      </div>`;
-    }).join('')}</div>`;
-  }
-
-  /** สถิติแยกช่วงเวลาแบบการ์ด (ไม่ต้องเลื่อนซ้ายขวาบนมือถือ) */
-  function statsCards(list) {
-    const t = S.settings().thresholds;
-    const c = (v, hi, lo) => (v == null ? '' : Math.round(v) >= hi ? 'c-high' : Math.round(v) < lo ? 'c-low' : '');
-    const pair = (a, b) => `<span class="${c(a, t.sysHigh, t.sysLow)}">${r0(a)}</span>/<span class="${c(b, t.diaHigh, t.diaLow)}">${r0(b)}</span>`;
-    const rows = PERIOD_KEYS.map(p => [p, list.filter(r => r.period === p)]).concat([[null, list]]);
-    return `<div class="stat-cards">${rows.map(([p, rs]) => {
-      const s = bpStats(rs);
-      return `<div class="stat-card ${p ? '' : 'total'}">
-        <div class="sc-head">${p ? periodChip(p) : '<b>รวมทั้งหมด</b>'}<span class="sc-n">วัด ${s.n} ครั้ง</span></div>
-        ${s.n ? `<dl class="sc-grid">
-          <div><dt>ค่าเฉลี่ย</dt><dd class="num">${pair(s.sysAvg, s.diaAvg)}</dd></div>
-          <div><dt>ชีพจรเฉลี่ย</dt><dd class="num">${r0(s.pulseAvg)}</dd></div>
-          <div><dt>สูงสุด</dt><dd class="num">${pair(s.sysMax, s.diaMax)}</dd></div>
-          <div><dt>ต่ำสุด</dt><dd class="num">${pair(s.sysMin, s.diaMin)}</dd></div>
-        </dl>
-        <p class="sc-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `▲ เกินเกณฑ์ ${s.abn} ครั้ง` : '✓ ไม่มีค่าเกินเกณฑ์'}</p>`
-        : '<p class="sc-empty">ไม่มีการวัดช่วงนี้</p>'}
       </div>`;
     }).join('')}</div>`;
   }
@@ -1717,11 +1672,10 @@
 
     const series = PERIOD_KEYS.map(p => ({
       label: PERIODS[p].th, color: PERIODS[p].color,
-      values: days.map(d => { const rs = at(d, p); return rs.length ? avg(rs.map(r => r[weekMetric])) : null; }),
+      values: days.map(d => { const rs = at(d, p); return topOf(rs, weekMetric); }),
       flags: days.map(d => at(d, p).some(isAbn)),
     }));
     const abnDays = days.filter(d => list.some(r => r.ts.startsWith(d) && isAbn(r)));
-    const prevList = S.list('bp', addDays(start, -7), addDays(start, -1));
     const weekMt = S.list('metrics', start, end);
     const sleeps = S.list('sleep', start, end);
     const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
@@ -1734,7 +1688,7 @@
           <div class="range-title">${fmtDay(start, { year: undefined })} – ${fmtDay(end)}<small>${weekOffset === 0 ? '7 วันล่าสุด' : ''}</small></div>
           <button class="btn ghost sm" data-w="-1" ${weekOffset === 0 ? 'disabled' : ''} aria-label="สัปดาห์ถัดไป">ถัดไป ›</button>
         </div>
-        ${list.length ? overview(list, prevList, 'สัปดาห์ก่อน') : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
+        ${list.length ? overview(list) : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${lifeKpis(sleeps, kDays, nDays)}
       ${metricKpis(weekMt)}
@@ -1747,6 +1701,7 @@
             <button data-m="dia" class="${weekMetric === 'dia' ? 'active' : ''}">ค่าล่าง</button>
           </div>
         </div>
+        <p class="hint top">จุดในกราฟคือค่าสูงสุดของช่วงนั้น</p>
         ${Charts.legend(series, '<span><i class="ring"></i>ผิดปกติ</span>')}
         ${Charts.line({ width: chartW(), fontPx: chartFont(), xLabels: days.map(d => (chartW() < chartFont() * 32 ? String(toDate(d).getDate()) : fmtDayShort(d))), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
       </section>
@@ -1764,7 +1719,7 @@
               ${any ? `<div class="dr-cells">${PERIOD_KEYS.map(p => {
                 const rs = at(d, p);
                 return `<div class="dr-cell ${rs.some(isAbn) ? 'abn' : ''}"><span class="dr-p">${PERIODS[p].th}</span>${
-                  rs.length ? rs.map(r => `${bpVal(r)}${r.r2 ? `<small class="dr-two">ครั้ง 1: ${r.r1.sys}/${r.r1.dia}<br>ครั้ง 2: ${r.r2.sys}/${r.r2.dia}</small>` : ''}`).join('') : '<span class="dr-dash">–</span>'}</div>`;
+                  rs.length ? `${rs.flatMap(readings).map(bpVal).join('')}${rs.some(isAbn) ? `<small class="dr-st">${[...new Set(rs.map(recStatus).filter(s => s !== 'normal'))].map(s => STATUS[s].th).join(' / ')}</small>` : ''}` : '<span class="dr-dash">–</span>'}</div>`;
               }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
               ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food"><b>การนอน</b> ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''} ${lvBadge(sleepVerdict(r.mins))}</div>`).join('')}
               ${metricTxt(S.list('metrics', d, d)) ? `<div class="dr-food">${metricTxt(S.list('metrics', d, d))}</div>` : ''}
@@ -1799,14 +1754,13 @@
   function viewMonth(el) {
     const { first, start, end } = monthRange(monthOffset);
     const prev = monthRange(monthOffset + 1);
-    const list = S.list('bp', start, end), plist = S.list('bp', prev.start, prev.end);
-    const cur = bpStats(list), pst = bpStats(plist);
+    const list = S.list('bp', start, end);
     const days = daysBetween(start, end);
-    const dayAvg = (d, k) => { const rs = list.filter(r => r.ts.startsWith(d)); return rs.length ? avg(rs.map(r => r[k])) : null; };
+    const dayTop = (d, k) => topOf(list.filter(r => r.ts.startsWith(d)), k);
     const dayAbn = d => list.some(r => r.ts.startsWith(d) && isAbn(r));
     const series = [
-      { label: 'ค่าบน (SYS) เฉลี่ยรายวัน', color: C_SYS, values: days.map(d => dayAvg(d, 'sys')), flags: days.map(dayAbn) },
-      { label: 'ค่าล่าง (DIA) เฉลี่ยรายวัน', color: C_DIA, dash: true, values: days.map(d => dayAvg(d, 'dia')) },
+      { label: 'ค่าบน (SYS) สูงสุดของวัน', color: C_SYS, values: days.map(d => dayTop(d, 'sys')), flags: days.map(dayAbn) },
+      { label: 'ค่าล่าง (DIA) สูงสุดของวัน', color: C_DIA, dash: true, values: days.map(d => dayTop(d, 'dia')) },
     ];
     const t = S.settings().thresholds;
 
@@ -1840,7 +1794,7 @@
           <div class="range-title">${fmtMonth(first)}</div>
           <button class="btn ghost sm" data-mo="-1" ${monthOffset === 0 ? 'disabled' : ''}>ถัดไป ›</button>
         </div>
-        ${list.length ? overview(list, plist, 'เดือนก่อน') : empty('ไม่มีข้อมูลความดันในเดือนนี้')}
+        ${list.length ? overview(list) : empty('ไม่มีข้อมูลความดันในเดือนนี้')}
       </section>
       ${list.length ? `
       <section class="card">
@@ -1862,8 +1816,8 @@
 
       ${lifeKpis(sleeps, kDays, nDays)}
       ${sShort.n && sRest.n ? `<section class="card"><div class="insight">
-        <b>ความดันเฉลี่ยวันที่นอนน้อยกว่า 6 ชม.</b> ${r0(sShort.sysAvg)}/${r0(sShort.diaAvg)}
-        เทียบกับวันที่นอนพอ ${r0(sRest.sysAvg)}/${r0(sRest.diaAvg)} mmHg
+        <b>วันที่นอนน้อยกว่า 6 ชม.</b> ความดันสูง ${sShort.high} จาก ${sShort.n} รอบ<br>
+        วันที่นอนพอ ความดันสูง ${sRest.high} จาก ${sRest.n} รอบ
         <small>ข้อมูลเพื่อสังเกตแนวโน้มเท่านั้น ไม่ใช่การวินิจฉัย</small></div></section>` : ''}
 
       <section class="card">
@@ -1878,8 +1832,8 @@
             </div>`).join('')}</div>
           <div class="meal-split">${Object.entries(MEALS).map(([k, v]) => `<span>${v} <b>${meals.filter(m => m.meal === k).length}</b></span>`).join('')}</div>
           ${saltyDays.size && sOther.n && sSalty.n ? `<div class="insight">
-            <b>ความดันเฉลี่ยวันที่กินเค็มจัด</b> ${r0(sSalty.sysAvg)}/${r0(sSalty.diaAvg)}
-            เทียบกับวันอื่น ${r0(sOther.sysAvg)}/${r0(sOther.diaAvg)} mmHg
+            <b>วันที่กินเค็มจัด</b> ความดันสูง ${sSalty.high} จาก ${sSalty.n} รอบ<br>
+            วันอื่น ความดันสูง ${sOther.high} จาก ${sOther.n} รอบ
             <small>ข้อมูลเพื่อสังเกตแนวโน้มเท่านั้น ไม่ใช่การวินิจฉัย</small></div>` : ''}
         ` : empty('ยังไม่มีบันทึกการกินในเดือนนี้')}
       </section>`;
@@ -1947,20 +1901,20 @@
   /** ข้อสังเกตสั้นๆ สำหรับแพทย์ */
   function findings(list, from, to) {
     const out = [];
-    const hi = list.reduce((a, r) => (!a || r.sys > a.sys ? r : a), null);
-    const lo = list.reduce((a, r) => (!a || r.sys < a.sys ? r : a), null);
+    const all = list.flatMap(r => readings(r).map(x => ({ ...x, ts: r.ts })));
+    const hi = all.reduce((a, r) => (r.sys > a.sys ? r : a));
+    const lo = all.reduce((a, r) => (r.sys < a.sys ? r : a));
     out.push(`ค่าสูงสุด <b class="num">${hi.sys}/${hi.dia}</b> (${fmtDay(hi.ts.slice(0, 10), { year: undefined })} ${timeOf(hi.ts)} น.) · ต่ำสุด <b class="num">${lo.sys}/${lo.dia}</b> (${fmtDay(lo.ts.slice(0, 10), { year: undefined })} ${timeOf(lo.ts)} น.)`);
     const pa = PERIOD_KEYS.map(p => [p, bpStats(list.filter(r => r.period === p))]).filter(([, s]) => s.n >= 3);
     if (pa.length >= 2) {
-      const top = pa.reduce((a, b) => (b[1].sysAvg > a[1].sysAvg ? b : a));
-      const bot = pa.reduce((a, b) => (b[1].sysAvg < a[1].sysAvg ? b : a));
-      const d = Math.round(top[1].sysAvg - bot[1].sysAvg);
-      if (d >= 5) out.push(`ช่วง<b>${PERIODS[top[0]].th}</b>ค่าบนสูงกว่าช่วง${PERIODS[bot[0]].th}เฉลี่ย <b>${d}</b> mmHg`);
+      const rate = x => x[1].high / x[1].n;
+      const [top, next] = pa.slice().sort((x, y) => rate(y) - rate(x));
+      if (rate(top) > rate(next)) out.push(`ช่วง<b>${PERIODS[top[0]].th}</b>สูงกว่าเกณฑ์บ่อยที่สุด <b>${top[1].high}</b> จาก ${top[1].n} รอบ`);
     }
     const days = new Set(list.map(r => r.ts.slice(0, 10))).size, total = daysBetween(from, to).length;
     out.push(`วัด <b>${days}</b> จาก ${total} วัน (${Math.round((days / total) * 100)}%)`);
     const crisis = list.filter(anyCrisis).length;
-    if (crisis) out.push(`<span class="c-high">พบค่าสูงอันตราย (≥ ${CRISIS.sys}/${CRISIS.dia}) <b>${crisis}</b> รอบ</span>`);
+    if (crisis) out.push(`<b>▲ พบค่าสูงอันตราย (≥ ${CRISIS.sys}/${CRISIS.dia}) ${crisis} รอบ</b>`);
     return `<ul class="findings">${out.map(x => `<li>${x}</li>`).join('')}</ul>`;
   }
 
@@ -1978,7 +1932,7 @@
 
   /** ตารางรวมทุกเรื่อง วันละ 1 แถว (ช่วงไม่เกิน 31 วัน) */
   function dailyTable(days, list, metrics, sleeps, meals) {
-    const bp = (d, p) => { const rs = list.filter(r => r.period === p && r.ts.startsWith(d)); return rs.length ? rs.map(bpVal).join('<br>') : '–'; };
+    const bp = (d, p) => { const rs = list.filter(r => r.period === p && r.ts.startsWith(d)); return rs.length ? rs.flatMap(readings).map(x => `<div>${bpVal(x)}</div>`).join('') : '–'; };
     const val = (d, k) => ofKind(metrics, k).filter(m => m.ts.startsWith(d)).map(m => (k === 'weight' ? r1(m.value) : m.value)).join(', ') || '–';
     const rows = days.filter(d => [list, metrics, sleeps, meals].some(a => a.some(r => r.ts.startsWith(d)))).map(d => {
       const sl = sleeps.filter(r => r.ts.startsWith(d)), k = dayKcal(meals, d), n = dayNa(meals, d);
@@ -1987,7 +1941,7 @@
     });
     if (!rows.length || days.length > 31) return '';
     return `<h2>สรุปรวมรายวัน</h2>
-      <p class="small">ความดันเป็นค่าเฉลี่ยของรอบนั้น (mmHg) · ตัวสีแดงคือเกินเกณฑ์</p>
+      <p class="small">ความดัน (mmHg): วัด 2 ครั้งจะมี 2 บรรทัด · ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์<br>สีแดงในช่องนอนคือน้อยกว่า 6 ชม. ในช่องโซเดียมคือเกิน ${kc(NA_LIMIT)} มก.</p>
       <div class="rep-table"><table class="report-table daily-table">
         <thead><tr><th rowspan="2">วันที่</th><th colspan="3">ความดัน</th><th rowspan="2">การนอน</th><th rowspan="2">น้ำหนัก<br><small>กก.</small></th><th rowspan="2">น้ำตาล<br><small>mg/dL</small></th><th rowspan="2">แคลอรี่</th><th rowspan="2">โซเดียม<br><small>มก.</small></th></tr>
           <tr>${PERIOD_KEYS.map(p => `<th>${PERIODS[p].th}</th>`).join('')}</tr></thead>
@@ -2003,9 +1957,8 @@
     if (from > to) [from, to] = [to, from];
     const st = S.settings(), t = st.thresholds;
     const list = S.list('bp', from, to);
-    const s = bpStats(list);
     const days = daysBetween(from, to);
-    const dayAvg = (d, k) => { const rs = list.filter(r => r.ts.startsWith(d)); return rs.length ? avg(rs.map(r => r[k])) : null; };
+    const dayTop = (d, k) => topOf(list.filter(r => r.ts.startsWith(d)), k);
     const metrics = rep.metrics ? S.list('metrics', from, to) : [];
     const meals = rep.meals ? S.list('meals', from, to) : [];
     // ผลเลือด: ในช่วงที่เลือก ถ้าไม่มีให้ใช้ผลล่าสุดก่อนหน้า
@@ -2039,27 +1992,27 @@
       ${!list.length ? '' : `
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
       <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list)}</div>
-      <h2>กราฟค่าเฉลี่ยรายวัน</h2>
+      <h2>กราฟค่าสูงสุดของแต่ละวัน</h2>
       ${Charts.legend([{ label: 'ค่าบน (SYS)', color: C_SYS }, { label: 'ค่าล่าง (DIA)', color: C_DIA, dash: true }], '<span><i class="ring"></i>วันที่มีค่าเกินเกณฑ์</span>')}
       ${Charts.line({ width: chartW(), fontPx: chartFont(),
         xLabels: days.map(d => fmtDay(d, { year: undefined })),
         height: 250,
         series: [
-          { label: 'SYS', color: C_SYS, values: days.map(d => dayAvg(d, 'sys')), flags: days.map(d => list.some(r => r.ts.startsWith(d) && isAbn(r))) },
-          { label: 'DIA', color: C_DIA, dash: true, values: days.map(d => dayAvg(d, 'dia')) },
+          { label: 'SYS', color: C_SYS, values: days.map(d => dayTop(d, 'sys')), flags: days.map(d => list.some(r => r.ts.startsWith(d) && isAbn(r))) },
+          { label: 'DIA', color: C_DIA, dash: true, values: days.map(d => dayTop(d, 'dia')) },
         ],
         refLines: [{ y: t.sysHigh, label: `SYS ${t.sysHigh}`, color: C_HIGH }, { y: t.diaHigh, label: `DIA ${t.diaHigh}`, color: C_HIGH }],
       })}
       <h2>ค่าความดันทั้งหมด</h2>
-      <p class="small">หน่วย mmHg (ค่าบน/ค่าล่าง) · รอบที่วัด 2 ครั้ง ใช้ค่าเฉลี่ยตัดสินผล</p>
+      <p class="small">หน่วย mmHg (ค่าบน/ค่าล่าง) · ถ้าครั้งใดเกินเกณฑ์ (▲ ▼) ผลของรอบนั้นคือเกินเกณฑ์</p>
       <table class="report-table bp-table">
-        <thead><tr><th>วันที่</th><th>ครั้งที่<br>1</th><th>ครั้งที่<br>2</th><th>เฉลี่ย<br><small>(ใช้ค่านี้)</small></th><th>ชีพจร</th><th>ผล</th></tr></thead>
+        <thead><tr><th>วันที่</th><th>ครั้งที่<br>1</th><th>ครั้งที่<br>2</th><th>ชีพจร</th><th>ผล</th></tr></thead>
         <tbody>${list.map(r => {
-          const stt = bpStatus(r.sys, r.dia);
+          const stt = recStatus(r), two = readings(r);
           return `<tr class="${stt}">
             <td>${fmtDay(r.ts.slice(0, 10), { year: undefined })}<br><small>${PERIODS[r.period].th} ${timeOf(r.ts)}</small></td>
-            <td class="num">${(r.r1 || r).sys}/<wbr>${(r.r1 || r).dia}</td><td class="num">${r.r2 ? `${r.r2.sys}/<wbr>${r.r2.dia}` : '–'}</td>
-            <td class="num"><b>${r.sys}/<wbr>${r.dia}</b></td><td class="num">${r.pulse ?? '–'}</td>
+            <td class="num">${bpVal(two[0])}</td><td class="num">${two[1] ? bpVal(two[1]) : '–'}</td>
+            <td class="num">${two.map(x => x.pulse).filter(Boolean).join(', ') || '–'}</td>
             <td>${stt === 'normal' ? 'ปกติ' : `<b>${STATUS[stt].mark} ${STATUS[stt].th}</b>`}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td></tr>`;
         }).join('')}</tbody>
       </table>`}
