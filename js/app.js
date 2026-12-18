@@ -37,7 +37,10 @@
   const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
   const r0 = v => (v == null ? '–' : Math.round(v));
   const r1 = v => (v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('th-TH'));
-  const num = v => (v === '' || v == null ? null : Number(v));
+  const THD = '๐๑๒๓๔๕๖๗๘๙';
+  /** เลขไทย (๐-๙) → เลขอารบิก เพื่อให้พิมพ์เลขไทยแล้วใช้ได้เหมือนกัน */
+  const thaiDigits = s => String(s).replace(/[๐-๙]/g, d => THD.indexOf(d));
+  const num = v => { if (v === '' || v == null) return null; const n = Number(thaiDigits(v)); return Number.isNaN(n) ? null : n; };
 
   const PERIOD_HOURS = { morning: '04:00–10:59 น.', noon: '11:00–15:59 น.', evening: 'ตั้งแต่ 16:00 น.' }; // ตรงกับ suggestPeriod
   function suggestPeriod(ts) {
@@ -48,8 +51,8 @@
   }
   function suggestMeal(ts) {
     const h = Number(ts.slice(11, 13));
-    if (h >= 5 && h < 10) return 'breakfast';
-    if (h >= 11 && h < 14) return 'lunch';
+    if (h >= 5 && h < 11) return 'breakfast'; // รวมมื้อเช้าสาย 10:00–10:59
+    if (h >= 11 && h < 17) return 'lunch'; // รวมมื้อเที่ยงบ่าย 14:00–16:59
     if (h >= 17 && h < 21) return 'dinner';
     return 'snack';
   }
@@ -315,7 +318,7 @@
       i.addEventListener('focus', () => { field.classList.add('active'); i.select(); });
       i.addEventListener('blur', () => field.classList.remove('active'));
       i.addEventListener('input', () => {
-        let v = i.value.replace(',', '.').replace(decimal ? /[^\d.]/g : /\D/g, '');
+        let v = thaiDigits(i.value).replace(',', '.').replace(decimal ? /[^\d.]/g : /\D/g, '');
         if (decimal) { const [ip, dp] = v.split('.'); v = ip.slice(0, 3) + (dp !== undefined ? '.' + dp.slice(0, 1) : ''); }
         else v = v.slice(0, 3);
         if (v !== i.value) i.value = v;
@@ -1631,7 +1634,7 @@
       i.addEventListener('focus', () => cell.classList.add('active'));
       i.addEventListener('blur', () => cell.classList.remove('active'));
       i.addEventListener('input', () => {
-        let v = i.value.replace(',', '.').replace(/[^\d.]/g, '');
+        let v = thaiDigits(i.value).replace(',', '.').replace(/[^\d.]/g, '');
         const [a, ...b] = v.split('.');
         v = a.slice(0, 4) + (b.length ? '.' + b.join('').slice(0, 2) : '');
         if (v !== i.value) i.value = v;
@@ -1643,7 +1646,7 @@
       const values = {};
       for (const L of LABS) {
         const raw = f[L.k].value.trim(); if (!raw) continue;
-        const v = Number(raw);
+        const v = Number(thaiDigits(raw));
         if (isNaN(v) || v < L.min || v > L.max) { err.textContent = `${L.code} ควรอยู่ระหว่าง ${L.min}–${L.max} ${L.unit}`; f[L.k].focus(); return; }
         values[L.k] = v;
       }
@@ -2128,7 +2131,7 @@
       return { d, bps: PERIOD_KEYS.map(p => bp(d, p)), sl: sl.length ? sl.map(r => (isNap(r) ? `<small>งีบ ${fmtDur(r.mins)}</small>` : `<span class="${r.mins < 360 ? 'na-high' : ''}">${fmtDur(r.mins)}</span>`)).join('<br>') : '–',
         w: val(d, 'weight'), g: val(d, 'glucose'), k: k != null ? kc(k) : '–', n: n ? `<span class="${n.mg > NA_LIMIT ? 'na-high' : ''}">${naNum(n)}</span>` : '–' };
     });
-    if (!rows.length || days.length > 31) return '';
+    if (!rows.length || days.length > 93) return ''; // ตารางรายวัน: รองรับถึงประมาณ 3 เดือน ช่วงยาวกว่านี้ดูจากกราฟ/ค่าเฉลี่ยแทน
     return `<h2>สรุปรวมรายวัน</h2>
       <p class="small">ความดัน (mmHg): ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์<br>สีแดงในช่องนอนคือน้อยกว่า 6 ชม. ในช่องโซเดียมคือเกิน ${kc(NA_LIMIT)} มก.</p>
       <div class="rep-table"><table class="report-table daily-table">

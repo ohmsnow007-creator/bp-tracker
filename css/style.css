@@ -527,10 +527,13 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 }
 
 /* ---------- ป๊อปอัป (อัปเดต / เตือนค่าผิดปกติ) ---------- */
+/* ไม่ใช้ grid/flex place-items:center ตรงๆ เพราะเบราว์เซอร์จะตัดด้านบน/ล่างเท่ากันเมื่อป๊อปอัปสูงกว่าจอ (จอเตี้ย/แนวนอน)
+   ใช้ flex column + margin:auto บนตัวลูกแทน จะได้เลื่อนขึ้นลงดูได้ครบทุกส่วนเสมอ */
 .modal-back {
   position: fixed; inset: 0; z-index: 100; background: rgba(11, 31, 38, .6);
-  display: grid; place-items: center; padding: 16px; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; padding: 16px; overflow-y: auto;
 }
+.modal-back > * { margin: auto; }
 .modal {
   width: 100%; max-width: 460px; background: #fff; border-radius: 22px; padding: 26px 22px 22px;
   text-align: center; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); border-top: 10px solid var(--primary);
