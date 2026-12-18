@@ -86,6 +86,13 @@
     return '';
   }
   const isFuture = ts => new Date(ts) - Date.now() > 5 * 60000;
+  /** วันที่ย้อนหลังเกิน 30 วัน มักเลือกผิด → ถามก่อน (true = ใช้วันนี้ได้) */
+  function oldOk(key) {
+    const n = Math.round((toDate(today()) - toDate(key)) / 864e5);
+    if (n <= 30) return true;
+    const ago = n >= 365 ? `${Math.floor(n / 365)} ปี` : `${n} วัน`;
+    return confirm(`วันที่ ${toDate(key).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' })}\nย้อนหลังไปประมาณ ${ago} ถูกต้องไหม?`);
+  }
   const isCrisis = r => r.sys >= CRISIS.sys || r.dia >= CRISIS.dia;
   const anyCrisis = r => [r, r.r1, r.r2].some(x => x && isCrisis(x));
   const arrow = st => (st === 'high' || st === 'low' ? `<i class="mk" aria-label="${STATUS[st].th}">${STATUS[st].mark}</i>` : '');
@@ -392,21 +399,35 @@
     if (icon) icon.animate([{ transform: 'scale(.75)' }, { transform: 'scale(1.18)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
   }
   let pageUrl = location.hash || '#/bp';
+  /* ปุ่มย้อนกลับของเครื่อง: ตอนเปิดป๊อปอัป แทรกประวัติกันไว้ 1 ชั้น กดย้อนกลับ = ปิดป๊อปอัป ไม่ใช่ปิดแอป */
+  const onGuard = () => !!(history.state && history.state.pop);
+  const guard = () => { if ($('.modal-back') && !onGuard()) history.pushState({ pop: 1 }, '', location.href); guarded = onGuard(); };
+  const popCancel = pop => { const no = $('[data-k=""], [data-ax=back], [data-x], [data-rs=no]', pop); if (no) no.click(); };
+  let guarded = onGuard();
+  window.addEventListener('popstate', () => {
+    const was = guarded; guarded = onGuard();
+    if ((location.hash || '#/bp') !== pageUrl) return; // เปลี่ยนหน้า → hashchange จัดการ
+    const pop = $$('.modal-back').pop();
+    if (pop) { popCancel(pop); guard(); return; }
+    if (was && !guarded) history.back(); // ชั้นที่ค้างจากป๊อปอัปที่ปิดไปแล้ว → ข้ามให้เลย
+  });
+  document.addEventListener('pointerdown', () => { if ($('.modal-back')) guard(); }, true);
   window.addEventListener('hashchange', () => {
     // ปุ่มย้อนกลับของเครื่องตอนมีป๊อปอัปเปิดอยู่ → ปิดป๊อปอัป อยู่หน้าเดิม ค่าที่กรอกไม่หาย
     const pop = $$('.modal-back').pop(); // ตัวบนสุด
     if (pop) {
-      history.pushState(null, '', pageUrl);
-      const no = $('[data-k=""], [data-ax=back]', pop); if (no) no.click();
+      history.pushState({ pop: 1 }, '', pageUrl); guarded = true;
+      popCancel(pop);
       return;
     }
     const from = at;
+    bpShown = 20;
     if (from.view !== 'summary') { dayOffset = 0; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
     render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
   });
   /* แตะเบิ้ล: แตะครั้งที่สองไปโดนป๊อปอัปที่เพิ่งเปิด → ไม่นับ (กันเลือก/ปิดโดยไม่ตั้งใจ) */
   const popAt = new WeakMap();
-  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('modal-back')) popAt.set(n, performance.now()); }))).observe(document.body, { childList: true });
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('modal-back')) { popAt.set(n, performance.now()); guard(); } }))).observe(document.body, { childList: true });
   document.addEventListener('click', e => {
     const pop = e.isTrusted && e.target.closest && e.target.closest('.modal-back');
     if (pop && performance.now() - (popAt.get(pop) || -1e4) < 350) { e.preventDefault(); e.stopPropagation(); }
@@ -453,17 +474,24 @@
     $('#exGo', el).addEventListener('click', () => bpForm(null, true));
 
     const recent = [...S.list('bp').map(r => ['bp', r]), ...S.list('metrics').map(m => ['m', m])]
-      .sort((a, b) => (a[1].ts < b[1].ts ? 1 : -1)).slice(0, 20);
-    $('#bpList', el).innerHTML = recent.length ? recent.map(([k, r]) => (k === 'bp' ? bpItem(r) : metricItem(r))).join('') :
-      empty('ยังไม่มีข้อมูล กดปุ่มวัดความดันด้านบน');
+      .sort((a, b) => (a[1].ts < b[1].ts ? 1 : -1));
+    const drawList = () => {
+      const left = recent.length - bpShown;
+      $('#bpList', el).innerHTML = recent.length ? recent.slice(0, bpShown).map(([k, r]) => (k === 'bp' ? bpItem(r) : metricItem(r))).join('')
+        + (left > 0 ? `<button type="button" class="btn ghost big" data-more>ดูรายการเก่ากว่านี้ (อีก ${kc(left)})</button>` : '') :
+        empty('ยังไม่มีข้อมูล กดปุ่มวัดความดันด้านบน');
+    };
+    drawList();
     $('#bpList', el).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
+      if ('more' in b.dataset) { bpShown = bpShown < 50 ? 50 : bpShown * 2; drawList(); return; }
       if (b.dataset.delm && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.delm); render(); return; }
       if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
       if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
     });
   }
 
+  let bpShown = 20; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
   function askRest() {
     if ($('.modal-back')) return;
@@ -538,6 +566,7 @@
     const f = $('#bpForm', el);
     let chosen = null; // เลือกช่วงแล้ว แต่กลับไปกรอกน้ำหนัก/น้ำตาล → กดบันทึกอีกครั้งไม่ต้องเลือกซ้ำ
     let tsSet = false; // ผู้ใช้แก้เวลาเอง
+    let dayOk = ''; // วันที่เก่ามากที่ยืนยันแล้ว
     f.ts.addEventListener('change', () => { chosen = null; tsSet = true; });
 
     if (rec) {
@@ -591,6 +620,8 @@
       if (!rec && !tsSet) f.ts.value = nowLocal(); // เปิดหน้าค้างไว้นาน → ใช้เวลาที่กดบันทึกจริง
       if (!f.ts.value) return err('กรุณาระบุวันและเวลา');
       if (isFuture(f.ts.value)) return err('วันและเวลาเลยเวลาปัจจุบัน ลองตรวจอีกครั้ง');
+      const day = f.ts.value.slice(0, 10);
+      if (day !== dayOk && !(rec && rec.ts.startsWith(day))) { if (!oldOk(day)) return err('แก้วันที่ให้ถูก แล้วกดบันทึกอีกครั้ง'); dayOk = day; }
       const saveMetrics = () => {
         if (w != null) S.add('metrics', { ts: f.ts.value, kind: 'weight', value: w, note: '' });
         if (g != null) S.add('metrics', { ts: f.ts.value, kind: 'glucose', value: g, context: f.context.value, note: '' });
@@ -622,10 +653,12 @@
       });
       if (!period) return;
       // ยังไม่ได้กรอกน้ำหนัก/น้ำตาล → ถามครั้งเดียวก่อนบันทึก (ค่าสูงอันตราย ไม่ถาม ให้เห็นคำเตือนทันที)
-      const miss = rec || chosen || isCrisis({ sys, dia }) ? [] : [w == null && 'น้ำหนัก', g == null && 'น้ำตาล'].filter(Boolean);
+      const had = k => S.list('metrics', day, day).some(m => m.kind === k); // วันนั้นมีแล้ว ไม่ถามซ้ำ
+      const miss = rec || chosen || isCrisis({ sys, dia }) ? []
+        : [w == null && !had('weight') && 'น้ำหนัก', g == null && !had('glucose') && 'น้ำตาล'].filter(Boolean);
       if (miss.length && !(await askExtras(miss))) {
         chosen = period;
-        const to = w == null ? f.weight : f.glucose;
+        const to = miss[0] === 'น้ำหนัก' ? f.weight : f.glucose;
         to.focus({ preventScroll: true });
         $('.extra', f).scrollIntoView({ block: 'center', behavior: 'smooth' });
         return;
@@ -827,7 +860,8 @@
 
   /* ---------- ค้นหาเมนู: ตรงตัว → ใกล้เคียง (พิมพ์ผิดก็หาเจอ) ---------- */
   /** ตัดวรรณยุกต์ การันต์ ช่องว่าง วงเล็บ ออก เพื่อให้พิมพ์ผิดเล็กน้อยยังเจอ */
-  const fnorm = s => String(s).toLowerCase().replace(/[\u0E47-\u0E4C]/g, '').replace(/[\s()\-/.,+]/g, '');
+  const fnorm = s => String(s).toLowerCase().replace(/[\u0E47-\u0E4C]/g, '').replace(/[\s()\-/.,+]/g, '')
+    .replace(/เเ/g, 'แ').replace(/ํา/g, 'ำ').replace(/กระเพ/g, 'กะเพ').replace(/กะเพา(?!ะ)/g, 'กะเพรา'); // กระเพา/กระเพรา → กะเพรา
   const coreName = n => n.replace(/\s*\(.*?\)\s*/g, ' ').trim();
   /** ระยะแก้ไขที่น้อยที่สุดของ q เมื่อเทียบกับช่วงใดๆ ใน t (พิมพ์ตก/เกิน/ผิด 1 ตัว = 1) */
   function subDist(q, t) {
@@ -841,6 +875,16 @@
     }
     return Math.min(...prev);
   }
+  /** ความยาวของท่อนที่ตรงกันยาวสุด */
+  function subLen(q, t) {
+    let prev = new Array(t.length + 1).fill(0), best = 0;
+    for (let i = 1; i <= q.length; i++) {
+      const cur = [0];
+      for (let j = 1; j <= t.length; j++) { cur[j] = q[i - 1] === t[j - 1] ? prev[j - 1] + 1 : 0; if (cur[j] > best) best = cur[j]; }
+      prev = cur;
+    }
+    return best;
+  }
   function searchFoods(db, raw) {
     const q = fnorm(raw);
     if (!q) return { exact: [], close: [] };
@@ -848,15 +892,20 @@
     db.forEach(x => {
       const i = fnorm(x.name).indexOf(q);
       // ชื่อขึ้นต้นตรง > มีอยู่ในชื่อ > ตรงกับชื่อเรียกอื่น
-      if (i >= 0 || x.key.includes(q)) exact.push([x, i === 0 ? 0 : i > 0 ? 1 : 2, x.name.length]);
+      if (i >= 0 || x.key.includes(q)) exact.push([x, i === 0 ? 0 : x.keys.includes(q) ? 0.5 : i > 0 ? 1 : 2, x.name.length]);
       else if (q.length >= 3) cand.push([x, Math.min(...x.keys.map(k => subDist(q, k))), x.name.length]);
     });
     const tol = Math.max(1, Math.round(q.length * 0.34));
     const by = (a, b) => a[1] - b[1] || a[2] - b[2];
     cand.sort(by);
+    let close = cand.filter(c => c[1] <= tol).map(c => c[0]);
+    if (!exact.length && !close.length && q.length >= 5) { // พิมพ์ชื่อยาวกว่าที่มี → หาเมนูที่มีคำเดียวกัน
+      const min = Math.max(4, Math.ceil(q.length * 0.5));
+      close = cand.map(c => [c[0], -Math.max(...c[0].keys.map(k => { const n = subLen(q, k); return n >= min || (n >= 4 && n === k.length) ? n : 0; })), c[2]]).filter(c => c[1] < 0).sort(by).map(c => c[0]);
+    }
     return {
       exact: exact.sort(by).map(e => e[0]),
-      close: cand.filter(c => c[1] <= tol).map(c => c[0]),
+      close,
       near: cand.filter(c => c[1] <= 1).map(c => c[0]), // ต่างกันแค่ 1 ตัวอักษร
     };
   }
@@ -874,7 +923,7 @@
   }
   function foodDB() {
     const withKey = x => {
-      const keys = [fnorm(coreName(x.name)), ...(x.alias || '').split(' ').filter(Boolean).map(fnorm)];
+      const keys = [fnorm(coreName(x.name)), ...`${x.alias || ''} ${FOOD_ALSO[x.name] || ''}`.split(' ').filter(Boolean).map(fnorm)];
       return { ...x, keys, key: [fnorm(x.name), ...keys.slice(1)].join('|') };
     };
     const hist = foodHistory();
@@ -1298,13 +1347,17 @@
   const SLEEP_Q = { good: { th: 'หลับดี', c: '#16a34a', art: 'moonGood' }, ok: { th: 'พอใช้', c: '#d97706', art: 'moonOk' }, poor: { th: 'หลับไม่ดี', c: '#dc2626', art: 'moonPoor' } };
   const hm2min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const sleepMins = (bed, wake) => { let d = hm2min(wake) - hm2min(bed); if (d <= 0) d += 1440; return d; };
-  const fmtDur = m => `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ''}`;
+  const fmtDur = m => (m < 60 ? `${m} นาที` : `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ''}`);
+  /** งีบ = เริ่มนอน 09:00–18:59 และไม่เกิน 4 ชม. · แสดงในรายการ แต่ไม่นับเป็นคืน ไม่คิดในค่าเฉลี่ย */
+  const isNap = r => { const b = hm2min(r.bed || '22:00'); return b >= 540 && b < 1140 && r.mins <= 240; };
+  const nightsOf = list => list.filter(r => !isNap(r));
   const sleepVerdict = mins => {
     const h = mins / 60;
     return h < 6 ? ['bad', 'นอนน้อยไป'] : h < 7 ? ['warn', 'ค่อนข้างน้อย'] : h <= 9 ? ['ok', 'นอนพอดี'] : ['warn', 'นอนนานไป'];
   };
   const LV = { ok: 'normal', warn: 'low', bad: 'high' };
   const lvBadge = ([st, label]) => `<span class="badge ${LV[st]}">${label}</span>`;
+  const sleepBadge = r => (isNap(r) ? '<span class="badge nap">งีบกลางวัน</span>' : lvBadge(sleepVerdict(r.mins)));
   const sleepAvg = list => avg(list.map(r => r.mins));
 
   /* เกณฑ์ทั่วไปสำหรับผู้ใหญ่ (แพทย์อาจตั้งเป้าหมายต่างไปตามโรค) */
@@ -1350,9 +1403,9 @@
   }
 
   function viewSleep(el) {
-    const all = S.list('sleep');
+    const all = nightsOf(S.list('sleep'));
     const last = all[all.length - 1];
-    const week = S.list('sleep', addDays(today(), -6), today());
+    const week = nightsOf(S.list('sleep', addDays(today(), -6), today()));
     const wAvg = sleepAvg(week);
     el.innerHTML = `
       <section class="card">
@@ -1376,7 +1429,7 @@
         <p class="sl-avg"><b class="num">${fmtDur(Math.round(wAvg))}</b> ต่อคืน <small>(${week.length} คืน)</small></p>
         <p class="hint">ผู้สูงอายุควรนอน 7–8 ชั่วโมง การนอนน้อยทำให้ความดันสูงขึ้นได้</p>
       </section>` : ''}
-      <section class="card"><h2>14 คืนล่าสุด</h2><div id="slList" class="list"></div></section>`;
+      <section class="card"><h2>14 วันล่าสุด</h2><div id="slList" class="list"></div></section>`;
 
     const f = $('#slForm', el);
     f.bed.value = last ? last.bed : '22:00';
@@ -1386,7 +1439,7 @@
       const box = $('#slLive', el);
       if (!f.bed.value || !f.wake.value) { box.innerHTML = ''; return; }
       const m = sleepMins(f.bed.value, f.wake.value);
-      box.innerHTML = `<span>นอน</span> <b class="num">${fmtDur(m)}</b> ${lvBadge(sleepVerdict(m))}`;
+      box.innerHTML = `<span>นอน</span> <b class="num">${fmtDur(m)}</b> ${sleepBadge({ bed: f.bed.value, mins: m })}`;
     };
     f.bed.addEventListener('input', live); f.wake.addEventListener('input', live); live();
 
@@ -1398,11 +1451,18 @@
       if (isFuture(`${f.date.value}T${f.wake.value}`)) { err.textContent = 'เวลาตื่นเลยเวลาปัจจุบัน ลองตรวจวันที่และเวลาอีกครั้ง'; return; }
       if (mins > 16 * 60) { err.textContent = 'นอนเกิน 16 ชั่วโมง ลองตรวจเวลาอีกครั้ง'; return; }
       err.textContent = '';
+      if (!oldOk(f.date.value)) { err.textContent = 'แก้วันที่ให้ถูก แล้วกดบันทึกอีกครั้ง'; return; }
       const q = $('input[name=quality]:checked', f);
       const rec = { ts: `${f.date.value}T${f.wake.value}`, bed: f.bed.value, wake: f.wake.value, mins, quality: q ? q.value : null };
-      const ex = S.list('sleep', f.date.value, f.date.value)[0];
+      const nap = isNap(rec), start = hm2min(rec.bed);
+      // กลางคืนมีได้วันละ 1 รายการ · งีบมีได้หลายครั้งถ้าเวลาไม่ซ้อนกัน
+      const ex = S.list('sleep', f.date.value, f.date.value).find(r => isNap(r) === nap
+        && (!nap || (hm2min(r.bed) < start + mins && start < hm2min(r.bed) + r.mins)));
+      if (ex && (ex.bed !== rec.bed || ex.wake !== rec.wake)
+        && !confirm(`วันนี้มีบันทึก${nap ? 'งีบ' : 'การนอน'} ${ex.bed}–${ex.wake} อยู่แล้ว\nเปลี่ยนเป็น ${rec.bed}–${rec.wake} ไหม?`.replace('วันนี้', f.date.value === today() ? 'วันนี้' : `วันที่ ${fmtDay(f.date.value)} `))) return;
       if (ex && !q) rec.quality = ex.quality; // แก้แค่เวลา ไม่ลบคุณภาพการนอนที่เคยเลือก
       if (ex) S.update('sleep', ex.id, rec); else S.add('sleep', rec);
+      if (nap) { cheer('moonGood', `${ex ? 'แก้ไข' : 'บันทึก'}แล้ว · งีบ ${fmtDur(mins)}`, 'แยกจากการนอนกลางคืนให้แล้ว'); render(); return; }
       const low = rec.quality === 'poor' || mins < 360;
       cheer(low ? 'moonPoor' : rec.quality === 'ok' ? 'moonOk' : 'moonGood', `${ex ? 'แก้ไข' : 'บันทึก'}แล้ว · นอน ${fmtDur(mins)}`, mins < 360 ? 'คืนนี้ลองเข้านอนเร็วขึ้นนะ' : low ? 'คืนนี้ขอให้หลับสบายขึ้นนะ' : 'พักผ่อนดี ความดันก็ดี');
       render();
@@ -1410,9 +1470,9 @@
 
     const list = S.list('sleep', addDays(today(), -13), today()).reverse();
     $('#slList', el).innerHTML = list.length ? list.map(r => {
-      const v = sleepVerdict(r.mins);
+      const nap = isNap(r), v = nap ? ['ok'] : sleepVerdict(r.mins);
       return `<article class="item sleep has-art"><span class="item-art">${Mascot(r.quality ? SLEEP_Q[r.quality].art : v[0] === 'bad' ? 'moonPoor' : 'moonGood')}</span>
-        <div class="item-val num sm">${(Math.round(r.mins / 6) / 10).toLocaleString('th-TH')}<small> ชม.</small> ${r.quality ? `<span class="pchip" style="--c:${SLEEP_Q[r.quality].c}">${SLEEP_Q[r.quality].th}</span>` : ''}</div>
+        <div class="item-val num sm">${nap && r.mins < 60 ? `${r.mins}<small> นาที</small>` : `${(Math.round(r.mins / 6) / 10).toLocaleString('th-TH')}<small> ชม.</small>`} ${nap ? '<span class="pchip" style="--c:#0e7490">งีบ</span> ' : ''}${r.quality ? `<span class="pchip" style="--c:${SLEEP_Q[r.quality].c}">${SLEEP_Q[r.quality].th}</span>` : ''}</div>
         <div class="item-body">
           <div class="item-meta">${fmtDay(r.ts.slice(0, 10), { weekday: 'short', year: undefined })} · ${r.bed}–${r.wake}</div>
           <div class="sl-bar ${v[0]}"><i style="width:${Math.min(100, (r.mins / 600) * 100).toFixed(0)}%"></i></div>
@@ -1669,6 +1729,7 @@
 
   /** การ์ดการนอน + แคลอรี่ ของช่วงที่เลือก */
   function lifeKpis(sleeps, kDays, nDays, title = 'การนอนและอาหาร') {
+    sleeps = nightsOf(sleeps);
     if (!sleeps.length && !kDays.length) return '';
     const sa = sleepAvg(sleeps), short = sleeps.filter(r => r.mins < 360).length;
     return `<section class="card"><h2>${title}</h2><div class="kpis">
@@ -1699,6 +1760,7 @@
     const bp = S.list('bp', d, d), mt = S.list('metrics', d, d), sl = S.list('sleep', d, d), meals = S.list('meals', d, d);
     const k = dayKcal(meals, d), nAbn = bp.filter(isAbn).length, nC = bp.filter(anyCrisis).length;
     const none = '<span class="sd-none">ไม่ได้บันทึก</span>';
+    const act = (c, r) => (S.isDemo() ? '' : `<span class="sd-act">${c === 'bp' ? `<button type="button" class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>` : ''}<button type="button" class="btn danger sm" data-rm="${c}:${r.id}">ลบ</button></span>`);
     const row = (art, name, vals) => `<div class="sd-row">${art}<div class="sd-name">${name}</div><div class="sd-val">${vals.join('') || none}</div></div>`;
     el.innerHTML = `
       <section class="card">
@@ -1707,15 +1769,16 @@
           <div class="range-title">${['วันนี้', 'เมื่อวาน'][dayOffset] || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}<small>${fmtDay(d)}</small></div>
           <button class="btn ghost sm" data-d="-1" ${dayOffset === 0 ? 'disabled' : ''} aria-label="วันถัดไป">ถัดไป ›</button>
         </div>
+        <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${d}" max="${today()}"></label>
         <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge('normal')}</div>
         ${PERIOD_KEYS.map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
-          `<div class="sd-bp">${readings(r).map(bpWord).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}</div>`))).join('')}
+          `<div class="sd-bp">${readings(r).map(bpWord).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
         ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       </section>
       <section class="card"><h2>น้ำหนัก น้ำตาล การนอน</h2>
-        ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${timeOf(m.ts)} น.</small></div>`))}
-        ${row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small></div>`))}
-        ${row(Mascot('moonGood'), 'การนอน', sl.map(r => `<div><b>${fmtDur(r.mins)}</b> ${lvBadge(sleepVerdict(r.mins))}</div>`))}
+        ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
+        ${row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
+        ${row(Mascot('moonGood'), 'การนอน', sl.map(r => `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}<small>${r.bed}–${r.wake} น.</small>${act('sleep', r)}</div>`))}
       </section>
       <section class="card"><h2>อาหาร</h2>
         ${MEAL_KEYS.map(x => row(Mascot.scene(MEAL_ART[x]), MEALS[x], meals.filter(m => m.meal === x).map(m =>
@@ -1723,9 +1786,16 @@
         ${k != null ? `<p class="sd-total">รวมทั้งวันประมาณ<br><b>${ksTxt(k, dayNa(meals, d))}</b></p>` : ''}
       </section>`;
     el.onclick = e => {
-      const b = e.target.closest('button[data-d]'); if (!b) return;
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
+      if (b.dataset.rm) { if (confirm('ลบรายการนี้?')) { const [c, id] = b.dataset.rm.split(':'); S.remove(c, id); viewDay(el); } return; }
+      if (!b.dataset.d) return;
       dayOffset = Math.max(0, dayOffset + Number(b.dataset.d)); viewDay(el);
     };
+    $('.sd-jump input', el).addEventListener('change', e => {
+      const n = Math.round((toDate(today()) - toDate(e.target.value || today())) / 864e5);
+      dayOffset = Math.max(0, n || 0); viewDay(el);
+    });
   }
 
   function viewWeek(el) {
@@ -1786,7 +1856,7 @@
                 return `<div class="dr-cell ${rs.some(isAbn) ? 'abn' : ''}"><span class="dr-p">${PERIODS[p].th}</span>${
                   rs.length ? `${rs.flatMap(readings).map(bpVal).join('')}${rs.some(isAbn) ? `<small class="dr-st">${[...new Set(rs.map(recStatus).filter(s => s !== 'normal'))].map(s => STATUS[s].th).join(' / ')}</small>` : ''}` : '<span class="dr-dash">–</span>'}</div>`;
               }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
-              ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food"><b>การนอน</b> ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''} ${lvBadge(sleepVerdict(r.mins))}</div>`).join('')}
+              ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food"><b>การนอน</b> ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''} ${sleepBadge(r)}</div>`).join('')}
               ${metricTxt(S.list('metrics', d, d)) ? `<div class="dr-food">${metricTxt(S.list('metrics', d, d))}</div>` : ''}
               ${ms.length ? `<div class="dr-food"><b>อาหาร</b> ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${ksTxt(dayKcal(ms, d), dayNa(ms, d))}` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
             </div>`;
@@ -1846,7 +1916,7 @@
     const saltyDays = new Set(meals.filter(m => m.tags.includes('salty')).map(m => m.ts.slice(0, 10)));
     const bpOn = cond => bpStats(list.filter(r => cond(r.ts.slice(0, 10))));
     const sSalty = bpOn(d => saltyDays.has(d)), sOther = bpOn(d => !saltyDays.has(d));
-    const sleeps = S.list('sleep', start, end);
+    const sleeps = nightsOf(S.list('sleep', start, end));
     const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
     const nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
     const shortDays = new Set(sleeps.filter(r => r.mins < 360).map(r => r.ts.slice(0, 10)));
@@ -1986,6 +2056,7 @@
   /** ข้อสรุปเรื่องอื่นนอกจากความดัน */
   function lifeFindings(metrics, sleeps, kDays, nDays) {
     const out = [], w = ofKind(metrics, 'weight'), g = ofKind(metrics, 'glucose').filter(m => m.context === 'fasting');
+    sleeps = nightsOf(sleeps);
     if (sleeps.length) out.push(`นอนเฉลี่ย <b>${fmtDur(Math.round(sleepAvg(sleeps)))}</b> ต่อคืน · น้อยกว่า 6 ชม. ${sleeps.filter(r => r.mins < 360).length} คืน`);
     if (w.length) out.push(`น้ำหนักล่าสุด <b>${r1(w[w.length - 1].value)}</b> กก.${w.length > 1 ? ` (${chg(w[0].value, w[w.length - 1].value, ' กก.')} จากครั้งแรกของช่วงนี้)` : ''}`);
     if (g.length) out.push(`น้ำตาลตอนงดอาหารเฉลี่ย <b>${r0(avg(g.map(m => m.value)))}</b> mg/dL (${Math.min(...g.map(m => m.value))}–${Math.max(...g.map(m => m.value))})`);
@@ -2001,7 +2072,7 @@
     const val = (d, k) => ofKind(metrics, k).filter(m => m.ts.startsWith(d)).map(m => (k === 'weight' ? r1(m.value) : m.value)).join(', ') || '–';
     const rows = days.filter(d => [list, metrics, sleeps, meals].some(a => a.some(r => r.ts.startsWith(d)))).map(d => {
       const sl = sleeps.filter(r => r.ts.startsWith(d)), k = dayKcal(meals, d), n = dayNa(meals, d);
-      return { d, bps: PERIOD_KEYS.map(p => bp(d, p)), sl: sl.length ? sl.map(r => `<span class="${r.mins < 360 ? 'na-high' : ''}">${fmtDur(r.mins)}</span>`).join('<br>') : '–',
+      return { d, bps: PERIOD_KEYS.map(p => bp(d, p)), sl: sl.length ? sl.map(r => (isNap(r) ? `<small>งีบ ${fmtDur(r.mins)}</small>` : `<span class="${r.mins < 360 ? 'na-high' : ''}">${fmtDur(r.mins)}</span>`)).join('<br>') : '–',
         w: val(d, 'weight'), g: val(d, 'glucose'), k: k != null ? kc(k) : '–', n: n ? `<span class="${n.mg > NA_LIMIT ? 'na-high' : ''}">${naNum(n)}</span>` : '–' };
     });
     if (!rows.length || days.length > 31) return '';
@@ -2100,14 +2171,14 @@
               return `<td class="num">${st[0] === 'ok' ? labVal(v) : `<b>${labVal(v)} ${st[1]}</b>`}</td>`; }).join('')}</tr>`).join('')}</tbody>
         </table>` : ''}
       ${sleeps.length ? (() => {
-        const sa = sleepAvg(sleeps), qc = k => sleeps.filter(r => r.quality === k).length;
+        const ns = nightsOf(sleeps), naps = sleeps.length - ns.length, qc = k => ns.filter(r => r.quality === k).length;
         return `<h2>การนอน</h2>
-        <p>เฉลี่ย <b>${fmtDur(Math.round(sa))}</b> ต่อคืน (${sleeps.length} คืน) · สั้นสุด ${fmtDur(Math.min(...sleeps.map(r => r.mins)))} ·
-          นอนน้อยกว่า 6 ชม. <b>${sleeps.filter(r => r.mins < 360).length}</b> คืน
+        <p>${ns.length ? `เฉลี่ย <b>${fmtDur(Math.round(sleepAvg(ns)))}</b> ต่อคืน (${ns.length} คืน) · สั้นสุด ${fmtDur(Math.min(...ns.map(r => r.mins)))} ·
+          นอนน้อยกว่า 6 ชม. <b>${ns.filter(r => r.mins < 360).length}</b> คืน` : ''}${naps ? `${ns.length ? ' · ' : ''}งีบกลางวัน ${naps} ครั้ง (ไม่รวมในค่าเฉลี่ย)` : ''}
           ${qc('good') + qc('ok') + qc('poor') ? ` · ${Object.entries(SLEEP_Q).map(([k, v]) => `${v.th} ${qc(k)}`).join(' / ')}` : ''}</p>
         <table class="report-table sleep-table">
           <thead><tr><th>วันที่ตื่น</th><th>เข้านอน</th><th>ตื่น</th><th>นอนรวม</th><th>ผล</th></tr></thead>
-          <tbody>${sleeps.map(r => { const v = sleepVerdict(r.mins); return `<tr class="${v[0] === 'bad' ? 'high' : ''}"><td>${fmtDay(r.ts.slice(0, 10), { year: undefined })}</td><td class="num">${r.bed}</td><td class="num">${r.wake}</td>
+          <tbody>${sleeps.map(r => { const v = isNap(r) ? ['ok', 'งีบกลางวัน'] : sleepVerdict(r.mins); return `<tr class="${v[0] === 'bad' ? 'high' : ''}"><td>${fmtDay(r.ts.slice(0, 10), { year: undefined })}</td><td class="num">${r.bed}</td><td class="num">${r.wake}</td>
             <td class="num">${fmtDur(r.mins)}</td><td>${v[1]}${r.quality ? `<br><small>${SLEEP_Q[r.quality].th}</small>` : ''}</td></tr>`; }).join('')}</tbody>
         </table>`;
       })() : ''}

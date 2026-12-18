@@ -1446,3 +1446,12 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
   html[data-fs="xl"] .range-nav { grid-template-columns: 1fr 1fr; }
   html[data-fs="xl"] .range-nav .range-title { grid-column: 1 / -1; grid-row: 1; }
 }
+
+/* v1.23: งีบ · แก้ไข/ลบในสรุปรายวัน · ไปวันที่ */
+.badge.nap { background: #e0f2fe; color: #075985; }
+.sd-act { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.sd-act .btn.sm { min-height: 44px; padding: 6px 14px; }
+.sd-act .btn.danger { border-color: transparent; background: #fdf0f0; }
+.sd-jump { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 12px; margin: -6px 0 18px; font-weight: 600; }
+.sd-jump input { width: auto; min-height: 44px; padding: 6px 12px; }
+#bpList [data-more] { width: 100%; margin-top: 12px; }
