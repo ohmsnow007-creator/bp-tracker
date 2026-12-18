@@ -62,7 +62,7 @@
     return 'normal';
   }
 
-  /* ---------- วัด 2 ครั้งต่อรอบ: เก็บทั้งสองครั้ง (r1/r2) ไม่ใช้ค่าเฉลี่ย · sys/dia/pulse ของรายการ = ครั้งล่าสุด ---------- */
+  /* ---------- ตั้งแต่ 1.22 วัดรอบละครั้ง · รายการเก่าที่วัด 2 ครั้งยังเก็บทั้งสองครั้ง (r1/r2) ไม่ใช้ค่าเฉลี่ย · sys/dia/pulse ของรายการ = ครั้งล่าสุด ---------- */
   function mergeBP(a, b) {
     return b ? { ...b, pulse: b.pulse || a.pulse || null, r1: a, r2: b } : { ...a, r1: undefined, r2: undefined };
   }
@@ -97,11 +97,11 @@
   const bpTwo = r => `<div class="bp2">${readings(r).map((x, i) => `<div><span>ครั้งที่ ${i + 1}</span>${bpWord(x)}</div>`).join('')}</div>`;
 
   function bpStats(list) {
-    const all = list.flatMap(readings);
-    const s = all.map(r => r.sys), d = all.map(r => r.dia), p = all.map(r => r.pulse).filter(v => v);
-    const max = v => (v.length ? Math.max(...v) : null), min = v => (v.length ? Math.min(...v) : null);
+    const all = list.flatMap(r => readings(r).map(x => ({ ...x, ts: r.ts }))), p = all.map(r => r.pulse).filter(v => v);
+    // สูงสุด/ต่ำสุด = ค่าที่วัดจริงครั้งเดียวกัน ไม่จับค่าบนกับค่าล่างจากคนละวันมาคู่กัน (ค่าที่เกินเกณฑ์มาก่อน)
+    const pick = (st, dir) => all.slice().sort((a, b) => (bpStatus(b.sys, b.dia) === st) - (bpStatus(a.sys, a.dia) === st) || dir * (b.sys - a.sys) || dir * (b.dia - a.dia))[0] || null;
     return {
-      n: list.length, sysMax: max(s), diaMax: max(d), sysMin: min(s), diaMin: min(d), pulseMax: max(p), pulseMin: min(p),
+      n: list.length, top: pick('high', 1), low: pick('low', -1), pulseMax: p.length ? Math.max(...p) : null, pulseMin: p.length ? Math.min(...p) : null,
       abn: list.filter(isAbn).length, high: list.filter(r => recStatus(r) === 'high').length,
     };
   }
@@ -363,7 +363,7 @@
 
   /* ---------- สลับหน้า: เลื่อนเข้าตามทิศของเมนู (ใช้เฉพาะ transform/opacity ให้ลื่น) ---------- */
   const ORDER = ['bp', 'meals', 'health', 'summary', 'report', 'settings'];
-  const SUBS = ['sleep', 'week', 'labs', 'month'];
+  const SUBS = ['sleep', 'day', 'week', 'labs', 'month'];
   const place = () => {
     const [n, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
     return { view: ORDER.includes(n) ? n : 'bp', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) };
@@ -394,13 +394,15 @@
   let pageUrl = location.hash || '#/bp';
   window.addEventListener('hashchange', () => {
     // ปุ่มย้อนกลับของเครื่องตอนมีป๊อปอัปเปิดอยู่ → ปิดป๊อปอัป อยู่หน้าเดิม ค่าที่กรอกไม่หาย
-    const pop = $('.modal-back');
+    const pop = $$('.modal-back').pop(); // ตัวบนสุด
     if (pop) {
       history.pushState(null, '', pageUrl);
       const no = $('[data-k=""], [data-ax=back]', pop); if (no) no.click();
       return;
     }
-    const from = at; render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
+    const from = at;
+    if (from.view !== 'summary') { dayOffset = 0; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
+    render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
   });
   /* แตะเบิ้ล: แตะครั้งที่สองไปโดนป๊อปอัปที่เพิ่งเปิด → ไม่นับ (กันเลือก/ปิดโดยไม่ตั้งใจ) */
   const popAt = new WeakMap();
@@ -421,30 +423,79 @@
   /* =========================================================
      1. บันทึกความดัน
      ========================================================= */
-  let bpEditing = null;
-
   function viewBP(el) {
-    const rec = bpEditing ? S.get('bp', bpEditing) : null;
-    if (bpEditing && !rec) bpEditing = null;
-    const todays = S.list('bp', today(), today());
-
-    const todayStatus = periodStatus(todays);
+    const todayStatus = periodStatus(S.list('bp', today(), today()));
     const lateList = PERIOD_KEYS.filter(p => todayStatus[p] === 'late');
     el.innerHTML = `
       <section class="card">
-        <div class="card-head">
-          <h1>${rec ? 'แก้ไขค่าความดัน' : 'บันทึกความดันโลหิต'}</h1>
+        <div class="card-head"><h1>ความดันโลหิต</h1></div>
+        <div class="day-cards" role="list" aria-label="สถานะการวัดวันนี้">
+          ${PERIOD_KEYS.map(p => {
+            const st = todayStatus[p];
+            const txt = { done: '✓ วัดแล้ว', late: 'ยังไม่วัด', wait: `${S.settings().reminders[p]} น.` }[st];
+            return `<div role="listitem" class="dcard ${st}" style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<b>${PERIODS[p].th}</b><small>${txt}</small></div>`;
+          }).join('')}
         </div>
-        ${rec ? '' : `<div class="day-cards" role="group" aria-label="สถานะการวัดวันนี้ แตะเพื่อเลือกช่วง">
-            ${PERIOD_KEYS.map(p => {
-              const st = todayStatus[p];
-              const txt = { done: '✓ วัดแล้ว', late: 'ยังไม่วัด', wait: `${S.settings().reminders[p]} น.` }[st];
-              return `<button type="button" class="dcard ${st}" data-pick="${p}" aria-pressed="false" style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<b>${PERIODS[p].th}</b><small>${txt}</small></button>`;
-            }).join('')}
-          </div>
-          ${lateList.length ? `<button type="button" class="day-note late" id="lateGo">${Mascot('clock')}<span><b>ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(' ').replace(/ (\S+)$/, ' และ$1')}</b><small>แตะตรงนี้เพื่อวัดช่วง${PERIODS[lateList[lateList.length - 1]].th}เลย</small></span></button>`
-            : PERIOD_KEYS.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}`}
+        ${lateList.length ? `<div class="day-note late">${Mascot('clock')}<span><b>ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(' ').replace(/ (\S+)$/, ' และ$1')}</b></span></div>`
+          : PERIOD_KEYS.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}
+        <div class="bp-start">
+          <button type="button" class="btn primary big bp-go" id="bpGo">${Mascot('heart')}<span>วัดความดัน</span></button>
+          <button type="button" class="btn ghost big" id="exGo">กรอกน้ำหนัก น้ำตาล</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost" href="#/summary/day">ดูสรุป</a></div>
+        <div id="bpList" class="list"></div>
+      </section>`;
+
+    $('#bpGo', el).addEventListener('click', askRest);
+    $('#exGo', el).addEventListener('click', () => bpForm(null, true));
+
+    const recent = [...S.list('bp').map(r => ['bp', r]), ...S.list('metrics').map(m => ['m', m])]
+      .sort((a, b) => (a[1].ts < b[1].ts ? 1 : -1)).slice(0, 20);
+    $('#bpList', el).innerHTML = recent.length ? recent.map(([k, r]) => (k === 'bp' ? bpItem(r) : metricItem(r))).join('') :
+      empty('ยังไม่มีข้อมูล กดปุ่มวัดความดันด้านบน');
+    $('#bpList', el).addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.delm && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.delm); render(); return; }
+      if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
+      if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
+    });
+  }
+
+  /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
+  function askRest() {
+    if ($('.modal-back')) return;
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = `<div class="modal ask rest" role="dialog" aria-modal="true" aria-labelledby="rtTitle">
+        <div class="sr-pal breathing">${Mascot('heart')}</div>
+        <h2 id="rtTitle">นั่งพัก 5 นาทีก่อนวัด</h2>
+        <p>นั่งพิงหลัง วางเท้าราบกับพื้น ไม่พูดคุย</p>
+        <p>วัดเสร็จแล้ว กด<b>ตกลง</b>เพื่อกรอกค่า</p>
+        <div class="modal-actions">
+          <button type="button" class="btn primary big" data-rest="ok">ตกลง</button>
+          <button type="button" class="btn ghost big" data-ax="back">ไว้ทีหลัง</button>
+        </div></div>`;
+    document.body.appendChild(box);
+    $('[data-rest]', box).focus({ preventScroll: true });
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      box.remove();
+      if (b.dataset.rest) bpForm();
+    });
+  }
+
+  /** ป๊อปอัปกรอกค่า · rec = แก้ไขรายการเดิม · only = กรอกเฉพาะน้ำหนัก/น้ำตาล */
+  function bpForm(rec = null, only = false) {
+    if ($('.modal-back')) return;
+    const el = document.createElement('div');
+    el.className = 'modal-back';
+    el.innerHTML = `<div class="modal bp-modal" role="dialog" aria-modal="true" aria-labelledby="bfTitle">
+        <h2 id="bfTitle">${rec ? 'แก้ไขค่าความดัน' : only ? 'น้ำหนัก และ น้ำตาล' : 'กรอกค่าความดัน'}</h2>
         <form id="bpForm" novalidate autocomplete="off">
+          <div ${only ? 'hidden' : ''}>
           ${rec && rec.r2 ? '<p class="lcd-round">ครั้งที่ 1</p>' : ''}
           <div class="lcd" role="group" aria-label="ค่าจากเครื่องวัด">
             ${lcdField('sys', 'SYS', 'ค่าบน', 'mmHg', '123')}
@@ -454,6 +505,7 @@
           ${rec && rec.r2 ? `<p class="lcd-round">ครั้งที่ 2 <small>(ลบค่าออกทั้งหมด = ใช้ครั้งแรกครั้งเดียว)</small></p>${lcdTwo}` : ''}
           <p class="lcd-hint">กรอกตามหน้าจอเครื่องวัด เรียงจากซ้ายไปขวา</p>
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
+          </div>
 
           ${rec ? '' : `<fieldset class="extra">
             <legend>น้ำหนัก และ น้ำตาล <small>(ถ้ามี)</small></legend>
@@ -475,20 +527,15 @@
               <input name="note" type="text" maxlength="200" placeholder="เช่น ลืมกินยา, นอนน้อย"></label>
           </div>
           <p class="form-error" id="bpErr" role="alert"></p>
-          <div class="actions">
-            <button class="btn primary big" type="submit">${rec ? 'บันทึกการแก้ไข' : 'บันทึกค่าความดัน'}</button>
-            ${rec ? '<button class="btn ghost" type="button" data-act="cancel">ยกเลิก</button>' : ''}
+          <div class="modal-actions">
+            <button class="btn primary big" type="submit">บันทึก</button>
+            <button class="btn ghost big" type="button" data-ax="back">ยกเลิก</button>
           </div>
         </form>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost" href="#/summary/week">ดูสรุป</a></div>
-        <div id="bpList" class="list"></div>
-      </section>`;
+      </div>`;
+    document.body.appendChild(el);
 
     const f = $('#bpForm', el);
-    let picked = null; // ช่วงที่แตะจากปุ่มด้านบน
     let chosen = null; // เลือกช่วงแล้ว แต่กลับไปกรอกน้ำหนัก/น้ำตาล → กดบันทึกอีกครั้งไม่ต้องเลือกซ้ำ
     let tsSet = false; // ผู้ใช้แก้เวลาเอง
     f.ts.addEventListener('change', () => { chosen = null; tsSet = true; });
@@ -525,23 +572,20 @@
       const h = new Date().getHours();
       f.context.value = h >= 5 && h < 9 ? 'fasting' : 'random';
     }
-    $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => {
-      picked = b.dataset.pick; chosen = null;
-      $$('[data-pick]', el).forEach(x => { x.classList.toggle('picked', x === b); x.setAttribute('aria-pressed', x === b); });
-      f.sys.focus();
-    }));
-
-    const lateGo = $('#lateGo', el);
-    if (lateGo) lateGo.addEventListener('click', () => $(`[data-pick=${lateList[lateList.length - 1]}]`, el).click());
+    const vals = () => $$('input:not([type=radio])', f).map(i => i.value).join('|');
+    const before = vals();
+    $('[data-ax=back]', f).addEventListener('click', () => { if (vals() === before || confirm('ทิ้งค่าที่กรอกไว้?')) el.remove(); });
+    if (!rec) (only ? f.weight : f.sys).focus({ preventScroll: true });
 
     f.addEventListener('submit', async e => {
       e.preventDefault();
-      if ($('.modal-back')) return; // กดบันทึกซ้ำ → ไม่เปิดป๊อปอัปซ้อน ไม่บันทึกสองรายการ
+      if ($$('.modal-back').length > 1) return; // กดบันทึกซ้ำ → ไม่เปิดป๊อปอัปซ้อน ไม่บันทึกสองรายการ
       const sys = num(f.sys.value), dia = num(f.dia.value), pulse = num(f.pulse.value);
       const err = msg => { $('#bpErr', el).textContent = msg; };
       const w = rec ? null : num(f.weight.value), g = rec ? null : num(f.glucose.value);
       const hasBP = sys != null || dia != null || pulse != null;
-      if (!hasBP && w == null && g == null) return err('กรอกค่าความดัน หรือน้ำหนัก/น้ำตาล');
+      if (!hasBP && w == null && g == null) return err(only ? 'กรอกน้ำหนัก หรือน้ำตาล' : 'กรอกค่าความดัน');
+      if (!hasBP && !only) return err('ยังไม่ได้กรอกค่าความดัน');
       if (w != null && (isNaN(w) || w < 20 || w > 300)) return err('น้ำหนักควรอยู่ระหว่าง 20–300 กก.');
       if (g != null && (g < 20 || g > 600)) return err('น้ำตาลกรอกได้ 20–600 mg/dL · ถ้าเครื่องขึ้น LO หรือ HI ให้ติดต่อโรงพยาบาลทันที');
       if (!rec && !tsSet) f.ts.value = nowLocal(); // เปิดหน้าค้างไว้นาน → ใช้เวลาที่กดบันทึกจริง
@@ -552,7 +596,7 @@
         if (g != null) S.add('metrics', { ts: f.ts.value, kind: 'glucose', value: g, context: f.context.value, note: '' });
       };
       if (!hasBP) {
-        err(''); saveMetrics();
+        err(''); saveMetrics(); el.remove();
         const what = [w != null && `น้ำหนัก ${r1(w)} กก.`, g != null && `น้ำตาล ${g}`].filter(Boolean).join(' · ');
         render();
         if (gluDanger(g)) await gluAlert(g);
@@ -573,8 +617,8 @@
         title: 'วัดช่วงไหน?',
         sub: `<b class="num">${sys}/${dia}</b>${pulse ? ` · ชีพจร ${pulse}` : ''}`,
         options: PERIOD_KEYS.map(p => ({ k: p, label: PERIODS[p].th, color: PERIODS[p].color, art: Mascot.scene(p), hint: `<span>${PERIOD_HOURS[p]}</span><span class="pk-st">${todayStatusNow(p).replace('เวลา', 'นัดวัด')}</span>` })),
-        suggested: rec ? rec.period : picked || suggestPeriod(f.ts.value),
-        sugTag: rec ? 'ช่วงเดิม' : picked ? 'ที่แตะไว้' : 'ตามเวลา',
+        suggested: rec ? rec.period : suggestPeriod(f.ts.value),
+        sugTag: rec ? 'ช่วงเดิม' : 'ตามเวลา',
       });
       if (!period) return;
       // ยังไม่ได้กรอกน้ำหนัก/น้ำตาล → ถามครั้งเดียวก่อนบันทึก (ค่าสูงอันตราย ไม่ถาม ให้เห็นคำเตือนทันที)
@@ -587,38 +631,27 @@
         return;
       }
       const data = { ts: f.ts.value, period, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
-      let edited = null;
-      if (bpEditing) { S.update('bp', bpEditing, data); edited = S.get('bp', bpEditing); bpEditing = null; toast('แก้ไขเรียบร้อย', 'ok'); }
-      else {
-        const saved = S.add('bp', data); // เก็บครั้งแรกไว้ก่อน เผื่อปิดแอประหว่างรอครั้งที่ 2
-        saveMetrics();
-        render();
-        if (gluDanger(g)) await gluAlert(g); // น้ำตาลอันตราย ต้องเห็นก่อนเรื่องอื่น
-        secondReading(saved.id, gluDanger(g));
+      if (rec) {
+        S.update('bp', rec.id, data); el.remove(); render(); toast('แก้ไขเรียบร้อย', 'ok');
+        const now = S.get('bp', rec.id);
+        if (now && anyCrisis(now)) bpAlert(now, 'high'); // แก้เป็นค่าสูงอันตราย ต้องเตือนเหมือนตอนบันทึกใหม่
         return;
       }
-      render();
-      if (edited && anyCrisis(edited)) bpAlert(edited, 'high'); // แก้เป็นค่าสูงอันตราย ต้องเตือนเหมือนตอนบันทึกใหม่
-    });
-    f.addEventListener('click', e => { if (e.target.dataset.act === 'cancel') { bpEditing = null; render(); } });
-
-    const recent = [...S.list('bp').map(r => ['bp', r]), ...S.list('metrics').map(m => ['m', m])]
-      .sort((a, b) => (a[1].ts < b[1].ts ? 1 : -1)).slice(0, 20);
-    $('#bpList', el).innerHTML = recent.length ? recent.map(([k, r]) => (k === 'bp' ? bpItem(r) : metricItem(r))).join('') :
-      empty('ยังไม่มีข้อมูล — ลองบันทึกค่าแรกด้านบน');
-    $('#bpList', el).addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.delm && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.delm); render(); return; }
-      if (b.dataset.second) { secondReading(b.dataset.second); return; }
-      if (b.dataset.edit) { bpEditing = b.dataset.edit; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-      if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
+      const saved = S.add('bp', data);
+      el.remove(); // ความดันเก็บแล้ว ปิดก่อน กันกดซ้ำถ้าบันทึกน้ำหนักไม่ได้
+      saveMetrics(); render();
+      const gBad = gluDanger(g);
+      if (gBad) await gluAlert(g); // น้ำตาลอันตราย ต้องเห็นก่อนเรื่องอื่น
+      const st = recStatus(saved);
+      if (st !== 'normal' || anyCrisis(saved)) bpAlert(saved, st === 'normal' ? 'high' : st);
+      else if (gBad) toast('บันทึกความดันแล้ว', 'ok'); // น้ำตาลเพิ่งอันตราย ไม่ขึ้นคำชม
+      else if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `<b class="num">${saved.sys}/${saved.dia}</b> ${statusBadge(st)}`);
     });
   }
 
   /* ---------- ป๊อปอัปเตือนเมื่อค่าเกินเกณฑ์ ---------- */
   const TEL = '<a href="tel:1669">1669</a>'; // เบอร์ในข้อความ แตะเพื่อโทรได้
   const CRISIS = { sys: 180, dia: 110 }; // ความดันสูงวิกฤต (ค่ามาตรฐานทั่วไป)
-  /** ชวนวัดครั้งที่ 2 (พัก 1 นาที) → เก็บทั้งสองครั้ง */
   /* น้ำตาลต่ำ < 70 (ต้องรีบแก้) · สูงมาก ≥ 300 mg/dL */
   const gluDanger = g => g != null && (g < 70 || g >= 300);
   function gluAlert(g) {
@@ -641,73 +674,6 @@
       box.addEventListener('click', e => { if (e.target.closest('[data-close]')) { box.remove(); resolve(); } });
     });
   }
-  function secondReading(id, calm = false) {
-    const rec = S.get('bp', id); if (!rec || rec.r2) return;
-    const first = { sys: rec.sys, dia: rec.dia, pulse: rec.pulse };
-    const st = bpStatus(rec.sys, rec.dia), crisis = isCrisis(rec);
-    // นับถอยหลังเฉพาะตอนเพิ่งวัด (ไม่ใช่กรอกย้อนหลัง)
-    const fresh = Math.abs(new Date(rec.ts) - Date.now()) < 10 * 60000;
-    const box = document.createElement('div');
-    box.className = 'modal-back';
-    box.innerHTML = `<form class="modal second" role="dialog" aria-modal="true" aria-labelledby="srTitle" novalidate autocomplete="off">
-        <div class="sr-pal ${crisis ? 'small' : fresh ? 'breathing' : ''}">${Mascot(crisis ? 'danger' : 'heart')}</div>
-        <h2 id="srTitle">วัดครั้งที่ 2 ไหม?</h2>
-        <div class="sr-first"><span>ครั้งที่ 1 <small>บันทึกแล้ว</small></span><b class="num">${rec.sys}/${rec.dia}</b>${statusBadge(st)}</div>
-        ${crisis ? `<p class="al-danger">ความดันสูงกว่าปกติมาก ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> ไม่ต้องรอวัดซ้ำ แนะนำให้โทร ${TEL}</p>` : ''}
-        <p class="sr-why">ครั้งแรกมักสูงกว่าปกติ วัดอีกครั้งจะมั่นใจกว่า</p>
-        ${fresh && !crisis ? '<p class="sr-breath" aria-hidden="true"><span>หายใจเข้า</span><span>หายใจออก</span></p>' : ''}
-        ${fresh ? '<p class="sr-timer"></p>' : ''}
-        <p class="lcd-round">ครั้งที่ 2</p>
-        ${lcdTwo}
-        <div class="sr-res" aria-live="polite"></div>
-        <p class="form-error" role="alert"></p>
-        <div class="modal-actions">
-          <button class="btn primary big" type="submit">บันทึกครั้งที่ 2</button>
-          <button class="btn ghost big" type="button" data-skip>ไม่วัด ใช้ครั้งแรก</button>
-        </div></form>`;
-    document.body.appendChild(box);
-    const f = $('form', box);
-    const read = () => ({ sys: num(f.sys2.value), dia: num(f.dia2.value), pulse: num(f.pulse2.value) });
-    attachNumberInputs([f.sys2, f.dia2, f.pulse2], { onChange: () => {
-      const x = read(), r = $('.sr-res', f);
-      if (bpError(x.sys, x.dia, null)) { r.innerHTML = ''; return; }
-      r.innerHTML = `ครั้งที่ 2 <b class="num">${x.sys}/${x.dia}</b> ${statusBadge(bpStatus(x.sys, x.dia))}`;
-    } });
-    let iv = 0;
-    if (fresh) {
-      const end = Date.now() + 60000, tm = $('.sr-timer', f);
-      const tick = () => {
-        const left = Math.ceil((end - Date.now()) / 1000);
-        if (left > 0) { tm.textContent = `นั่งพักนิ่งๆ 1 นาที · เหลือ ${left} วินาที`; return; }
-        clearInterval(iv);
-        tm.textContent = '✓ ครบ 1 นาทีแล้ว วัดครั้งที่ 2 ได้เลย'; tm.classList.add('go'); tm.setAttribute('role', 'status');
-        const pal = $('.breathing', f), br = $('.sr-breath', f);
-        if (pal) { pal.classList.remove('breathing'); pal.innerHTML = Mascot('yay'); }
-        if (br) br.remove();
-        if (navigator.vibrate) navigator.vibrate(300);
-      };
-      tick(); iv = setInterval(tick, 500);
-    }
-    const finish = () => {
-      clearInterval(iv); box.remove(); render();
-      const r = S.get('bp', id); if (!r) return;
-      const s = recStatus(r);
-      if (s === 'normal' && !anyCrisis(r)) {
-        if (calm) toast('บันทึกความดันแล้ว', 'ok'); // น้ำตาลเพิ่งอันตราย ไม่ขึ้นคำชม
-        else if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `${readings(r).map(x => `<b class="num">${x.sys}/${x.dia}</b>`).join(' · ')} ${statusBadge(s)}`);
-      }
-      else bpAlert(r, s === 'normal' ? 'high' : s);
-    };
-    $('[data-skip]', f).addEventListener('click', finish);
-    f.addEventListener('submit', e => {
-      e.preventDefault();
-      const x = read(), bad = bpError(x.sys, x.dia, x.pulse);
-      $('.form-error', f).textContent = bad; if (bad) return;
-      S.update('bp', id, mergeBP(first, x));
-      finish();
-    });
-  }
-
   function bpAlert(rec, st) {
     const { sys, dia } = rec, two = !!rec.r2;
     const crisis = anyCrisis(rec);
@@ -717,7 +683,7 @@
       ? `<p>นั่งพัก 5 นาที แล้ววัดซ้ำ</p>
          <p class="al-danger">ถ้า<b>เจ็บหน้าอก ปวดหัวรุนแรง แขนขาอ่อนแรง หรือพูดไม่ชัด</b> แนะนำให้โทร ${TEL}</p>`
       : st === 'high'
-        ? `<p>${two ? 'ทำใจสบายๆ แล้ววัดอีกครั้งตามเวลาปกติ' : 'นั่งพักนิ่งๆ แล้ววัดครั้งที่ 2'}</p>${highs >= 3 ? `<p class="al-note">สูงเกินเกณฑ์ ${highs} ครั้งใน 7 วัน ควรปรึกษาแพทย์</p>` : ''}`
+        ? `<p>ทำใจสบายๆ แล้ววัดอีกครั้งตามเวลาปกติ</p>${highs >= 3 ? `<p class="al-note">สูงเกินเกณฑ์ ${highs} ครั้งใน 7 วัน ควรปรึกษาแพทย์</p>` : ''}`
         : `<p>ถ้าหน้ามืดหรือเวียนหัว ให้นั่งหรือนอนพัก แล้ววัดซ้ำ</p>
           <p class="al-danger">ถ้า<b>ซึม สับสน ตัวเย็น เจ็บหน้าอก หรือหมดสติ</b> แนะนำให้โทร ${TEL}</p>`;
     const box = document.createElement('div');
@@ -728,8 +694,7 @@
         ${two ? bpTwo(rec) : `<div class="bp2 one"><div>${bpWord(rec)}</div></div>`}
         ${body}
         <div class="modal-actions">
-          ${two ? '' : '<button class="btn primary big" data-close="again">วัดครั้งที่ 2</button>'}
-          <button class="btn ${two ? 'primary' : 'ghost'} big" data-close="ok">ตกลง</button>
+          <button class="btn primary big" data-close="ok">ตกลง</button>
         </div>
       </div>`;
     document.body.appendChild(box);
@@ -737,8 +702,7 @@
     box.addEventListener('click', e => {
       const b = e.target.closest('[data-close]'); if (!b) return;
       box.remove();
-      if (b.dataset.close === 'again') secondReading(rec.id);
-      else if (!crisis) dayParty();
+      if (!crisis) dayParty();
     });
   }
 
@@ -764,7 +728,6 @@
       </div>
       ${statusBadge(st)}
       <div class="item-act">
-        ${!r.r2 && r.ts.startsWith(today()) ? `<button class="btn ghost sm" data-second="${r.id}">+ ครั้งที่ 2</button>` : ''}
         <button class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>
         <button class="btn danger sm" data-del="${r.id}">ลบ</button>
       </div>
@@ -1083,7 +1046,7 @@
         </div>
         ${!editRec && todayN ? naMeter(todayN) : ''}
         <form id="mealForm" novalidate>
-          <div class="meal-pills" role="radiogroup" aria-label="มื้อไหน" id="mealPills"></div>
+          <div class="meal-pills" role="list" aria-label="มื้อที่บันทึกวันนี้" id="mealPills"></div>
           <div class="food-pick">
             <span class="fp-label">กินอะไร <small>(แตะเลือกได้หลายอย่าง)</small></span>
             <div id="picked" class="picked"></div>
@@ -1120,14 +1083,14 @@
     const db = foodDB();
     const byName = new Map(db.map(x => [x.name, x]));
     let shown = [];
-    if (!D.meal) D.meal = editRec ? editRec.meal : suggestMeal(f.ts.value);
+    D.meal = editRec ? editRec.meal : suggestMeal(f.ts.value); // ใช้แนะนำเมนูเท่านั้น มื้อจริงเลือกตอนบันทึก
     const todayMeals = S.list('meals', today(), today());
     const drawPills = () => {
       $('#mealPills', el).innerHTML = MEAL_KEYS.map(k => {
         const ms = todayMeals.filter(m => m.meal === k && m.id !== D.editing);
         const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0), nn = sumNa(ms.flatMap(m => m.items || []));
-        return `<button type="button" role="radio" aria-checked="${D.meal === k}" class="mpill ${D.meal === k ? 'on' : ''}" data-meal="${k}" style="--c:${MEAL_COLORS[k]}">
-          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล${nn ? `<br>โซเดียม ${naNum(nn)}` : ''}` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></span></button>`;
+        return `<div role="listitem" class="mpill ${ms.length ? 'done' : ''}" style="--c:${MEAL_COLORS[k]}">
+          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k]}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล${nn ? `<br>โซเดียม ${naNum(nn)}` : ''}` : 'บันทึกแล้ว'}` : 'ยังไม่บันทึก'}</small></span></div>`;
       }).join('');
     };
 
@@ -1211,11 +1174,6 @@
     };
     drawPills(); drawPicked(); drawRes();
 
-    $('#mealPills', el).addEventListener('click', e => {
-      const b = e.target.closest('[data-meal]'); if (!b) return;
-      D.meal = b.dataset.meal; drawPills();
-      if (!$('#foodQ', el).value && !D.cat) drawRes();
-    });
     $('#foodQ', el).addEventListener('input', drawRes);
     $('#foodQ', el).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
     el.querySelector('.cat-row').addEventListener('click', e => {
@@ -1254,6 +1212,7 @@
 
     f.addEventListener('submit', async e => {
       e.preventDefault();
+      if ($('.modal-back')) return; // กดบันทึกซ้ำ
       const text = f.text.value.trim();
       const tags = $$('input[name=tags]:checked', f).map(i => i.value);
       if (!D.items.length && !text && !tags.length && !(editRec && editRec.photo)) {
@@ -1262,7 +1221,12 @@
       $('.form-error', f).textContent = '';
       const ts = D.ts || nowLocal();
       if (isFuture(ts)) { $('.form-error', f).textContent = 'วันและเวลาเลยเวลาปัจจุบัน ลองตรวจอีกครั้ง'; return; }
-      const meal = D.meal;
+      const meal = await choose({
+        title: 'มื้อไหน?', sub: D.items.length ? ksTxt(Math.round(total()), sumNa(D.items)) : '',
+        options: MEAL_KEYS.map(k => ({ k, label: MEALS[k], color: MEAL_COLORS[k], art: Mascot.scene(MEAL_ART[k]) })),
+        suggested: editRec ? editRec.meal : suggestMeal(ts), sugTag: editRec ? 'มื้อเดิม' : 'ตามเวลา',
+      });
+      if (!meal) return;
       const id = editRec ? editRec.id : S.uid();
       const items = D.items.map(it => ({ ...it, na: itemNa(it) })), sum = Math.round(total());
       // รูปเก่า (ก่อน v1.7.3) ยังเก็บไว้ดูได้ ไม่มีการเพิ่มรูปใหม่แล้ว
@@ -1592,18 +1556,16 @@
   /* =========================================================
      4–5. สรุปรายสัปดาห์ / รายเดือน
      ========================================================= */
-  let weekOffset = 0, weekMetric = 'sys', monthOffset = 0;
+  let dayOffset = 0, weekOffset = 0, weekMetric = 'sys', monthOffset = 0;
 
   function viewSummary(el, sub) {
-    const mode = sub === 'month' ? 'month' : 'week';
+    const mode = sub === 'month' || sub === 'week' ? sub : 'day';
+    const tab = (k, t) => `<a href="#/summary/${k}" class="${mode === k ? 'active' : ''}" role="tab" aria-selected="${mode === k}">${t}</a>`;
     el.innerHTML = `
-      <div class="tabs" role="tablist">
-        <a href="#/summary/week" class="${mode === 'week' ? 'active' : ''}" role="tab">รายสัปดาห์</a>
-        <a href="#/summary/month" class="${mode === 'month' ? 'active' : ''}" role="tab">รายเดือน</a>
-      </div>
+      <div class="tabs three" role="tablist">${tab('day', 'รายวัน')}${tab('week', 'รายสัปดาห์')}${tab('month', 'รายเดือน')}</div>
       <div id="sumBody"></div>${demoBtn()}`;
     bindDemo(el);
-    (mode === 'week' ? viewWeek : viewMonth)($('#sumBody', el));
+    ({ day: viewDay, week: viewWeek, month: viewMonth })[mode]($('#sumBody', el));
   }
 
   /* ---------- ตัวอย่าง 7 วัน: ดูได้เฉพาะหน้าสรุป/รายงาน ออกแล้วกลับเป็นข้อมูลจริง ---------- */
@@ -1613,13 +1575,17 @@
   const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   function setDemo(on) {
     if (!on && demoLink && !installed) { location.replace(location.pathname); return; }
-    S.demo(on ? Demo.build(daysBetween(addDays(today(), -6), today()), mergeBP) : null);
-    weekOffset = 0; monthOffset = 0;
+    S.demo(on ? Demo.build(daysBetween(addDays(today(), -6), today()), (a, b) => mergeBP(b)) : null); // ตัวอย่างวัดรอบละครั้ง
+    dayOffset = 0; weekOffset = 0; monthOffset = 0;
     rep.days = on ? 7 : 30;
   }
   function bindDemo(el) {
     const b = $('[data-demo]', el);
-    if (b) b.addEventListener('click', () => { setDemo(true); render(); window.scrollTo(0, 0); });
+    if (b) b.addEventListener('click', () => {
+      setDemo(true);
+      if (/^#\/summary(\/day)?$/.test(location.hash)) location.hash = '#/summary/week'; // ตัวอย่าง 7 วัน → เปิดแท็บรายสัปดาห์
+      else { render(); window.scrollTo(0, 0); }
+    });
   }
   function drawDemoBar() {
     let bar = $('#demoBar');
@@ -1639,16 +1605,17 @@
       : [{ y: t.diaHigh, label: `เกณฑ์สูง ${t.diaHigh}`, color: C_HIGH }, { y: t.diaLow, label: `เกณฑ์ต่ำ ${t.diaLow}`, color: C_LOW }];
   }
 
+  const onDay = x => fmtDay(x.ts.slice(0, 10), { year: undefined });
   function statsTable(list) {
     const rows = PERIOD_KEYS.map(p => [PERIODS[p].th, list.filter(r => r.period === p), p]).concat([['รวมทั้งหมด', list, null]]);
-    const pair = (x, y) => (x == null ? '–' : bpVal({ sys: x, dia: y }));
+    const pair = x => (x ? `${bpVal(x)}<br><small>${onDay(x)}</small>` : '–');
     return `<div class="table-wrap"><table class="stats">
       <thead><tr><th>ช่วงเวลา</th><th>รอบ</th><th>สูงสุด<br><small>SYS/DIA</small></th><th>ต่ำสุด<br><small>SYS/DIA</small></th><th>ชีพจร<br><small>ต่ำสุด–สูงสุด</small></th><th>ผิดปกติ<br><small>รอบ</small></th></tr></thead>
       <tbody>${rows.map(([name, rs, p]) => {
         const s = bpStats(rs);
         return `<tr class="${p ? '' : 'total'}">
           <th>${p ? periodChip(p) : name}</th><td>${s.n}</td>
-          <td class="num">${pair(s.sysMax, s.diaMax)}</td><td class="num">${pair(s.sysMin, s.diaMin)}</td>
+          <td class="num">${pair(s.top)}</td><td class="num">${pair(s.low)}</td>
           <td class="num">${s.pulseMax ? `${s.pulseMin}–${s.pulseMax}` : '–'}</td>
           <td>${s.n ? (s.abn ? `<b>${s.abn}</b>` : '0') : '–'}</td></tr>`;
       }).join('')}</tbody></table></div>`;
@@ -1692,8 +1659,8 @@
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
         ${Mascot.scene(p)}<div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
-        ${s.n ? `<div class="prow-top num">${bpWord({ sys: s.sysMax, dia: s.diaMax })}<small>สูงสุด</small></div>
-        <div class="prow-range num">${bpVal({ sys: s.sysMin, dia: s.diaMin })}<small>ต่ำสุด</small></div>
+        ${s.n ? `<div class="prow-top num">${bpWord(s.top)}<small>สูงสุด ${onDay(s.top)}</small></div>
+        <div class="prow-range num">${bpVal(s.low)}<small>ต่ำสุด ${onDay(s.low)}</small></div>
         <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : '✓<small>ปกติ</small>'}</div>`
         : '<div class="prow-none">ไม่มีการวัด</div>'}
       </div>`;
@@ -1721,9 +1688,44 @@
     const w = ofKind(ms, 'weight'), g = ofKind(ms, 'glucose'), fast = g.filter(m => m.context === 'fasting'), gs = fast.length ? fast : g;
     if (!w.length && !g.length) return '';
     return `<section class="card"><h2>น้ำหนักและน้ำตาล</h2><div class="kpis">
-      ${w.length ? `<div class="kpi">${Mascot('scale')}<span>น้ำหนักล่าสุด</span><b class="num">${r1(w[w.length - 1].value)}</b><small>กก.${w.length > 1 ? ` · ${chg(w[0].value, w[w.length - 1].value, ' กก.')}` : ''}</small></div>` : ''}
+      ${w.length ? `<div class="kpi">${Mascot('scale')}<span>น้ำหนักล่าสุด</span><b class="num">${r1(w[w.length - 1].value)}</b><small>กก. · ${onDay(w[w.length - 1])}${w.length > 1 ? ` · ${chg(w[0].value, w[w.length - 1].value, ' กก.')}` : ''}</small></div>` : ''}
       ${g.length ? `<div class="kpi">${Mascot('drop')}<span>น้ำตาลเฉลี่ย${fast.length ? ' (งดอาหาร)' : ''}</span><b class="num">${r0(avg(gs.map(m => m.value)))}</b><small>mg/dL · ต่ำสุด ${Math.min(...gs.map(m => m.value))} สูงสุด ${Math.max(...gs.map(m => m.value))}</small></div>` : ''}
     </div></section>`;
+  }
+
+  /** รายวัน: เฉพาะข้อมูลของวันที่เลือกเท่านั้น */
+  function viewDay(el) {
+    const d = addDays(today(), -dayOffset);
+    const bp = S.list('bp', d, d), mt = S.list('metrics', d, d), sl = S.list('sleep', d, d), meals = S.list('meals', d, d);
+    const k = dayKcal(meals, d), nAbn = bp.filter(isAbn).length, nC = bp.filter(anyCrisis).length;
+    const none = '<span class="sd-none">ไม่ได้บันทึก</span>';
+    const row = (art, name, vals) => `<div class="sd-row">${art}<div class="sd-name">${name}</div><div class="sd-val">${vals.join('') || none}</div></div>`;
+    el.innerHTML = `
+      <section class="card">
+        <div class="range-nav">
+          <button class="btn ghost sm" data-d="1" aria-label="วันก่อน">‹ ก่อนหน้า</button>
+          <div class="range-title">${['วันนี้', 'เมื่อวาน'][dayOffset] || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}<small>${fmtDay(d)}</small></div>
+          <button class="btn ghost sm" data-d="-1" ${dayOffset === 0 ? 'disabled' : ''} aria-label="วันถัดไป">ถัดไป ›</button>
+        </div>
+        <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge('normal')}</div>
+        ${PERIOD_KEYS.map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
+          `<div class="sd-bp">${readings(r).map(bpWord).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}</div>`))).join('')}
+        ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
+      </section>
+      <section class="card"><h2>น้ำหนัก น้ำตาล การนอน</h2>
+        ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${timeOf(m.ts)} น.</small></div>`))}
+        ${row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small></div>`))}
+        ${row(Mascot('moonGood'), 'การนอน', sl.map(r => `<div><b>${fmtDur(r.mins)}</b> ${lvBadge(sleepVerdict(r.mins))}</div>`))}
+      </section>
+      <section class="card"><h2>อาหาร</h2>
+        ${MEAL_KEYS.map(x => row(Mascot.scene(MEAL_ART[x]), MEALS[x], meals.filter(m => m.meal === x).map(m =>
+          `<div>${itemsText(m)}${m.text ? ` ${esc(m.text)}` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join(' ')}${m.kcal != null ? `<small>${ksTxt(m.kcal, mealNa(m))}</small>` : ''}</div>`))).join('')}
+        ${k != null ? `<p class="sd-total">รวมทั้งวันประมาณ<br><b>${ksTxt(k, dayNa(meals, d))}</b></p>` : ''}
+      </section>`;
+    el.onclick = e => {
+      const b = e.target.closest('button[data-d]'); if (!b) return;
+      dayOffset = Math.max(0, dayOffset + Number(b.dataset.d)); viewDay(el);
+    };
   }
 
   function viewWeek(el) {
@@ -2004,7 +2006,7 @@
     });
     if (!rows.length || days.length > 31) return '';
     return `<h2>สรุปรวมรายวัน</h2>
-      <p class="small">ความดัน (mmHg): วัด 2 ครั้งจะมี 2 บรรทัด · ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์<br>สีแดงในช่องนอนคือน้อยกว่า 6 ชม. ในช่องโซเดียมคือเกิน ${kc(NA_LIMIT)} มก.</p>
+      <p class="small">ความดัน (mmHg): ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์<br>สีแดงในช่องนอนคือน้อยกว่า 6 ชม. ในช่องโซเดียมคือเกิน ${kc(NA_LIMIT)} มก.</p>
       <div class="rep-table"><table class="report-table daily-table">
         <thead><tr><th rowspan="2">วันที่</th><th colspan="3">ความดัน</th><th rowspan="2">การนอน</th><th rowspan="2">น้ำหนัก<br><small>กก.</small></th><th rowspan="2">น้ำตาล<br><small>mg/dL</small></th><th rowspan="2">แคลอรี่</th><th rowspan="2">โซเดียม<br><small>มก.</small></th></tr>
           <tr>${PERIOD_KEYS.map(p => `<th>${PERIODS[p].th}</th>`).join('')}</tr></thead>
@@ -2020,7 +2022,7 @@
     if (from > to) [from, to] = [to, from];
     const st = S.settings(), t = st.thresholds;
     const list = S.list('bp', from, to);
-    const days = daysBetween(from, to);
+    const days = daysBetween(from, to), twoCol = list.some(r => r.r2);
     const dayTop = (d, k) => topOf(list.filter(r => r.ts.startsWith(d)), k);
     const metrics = rep.metrics ? S.list('metrics', from, to) : [];
     const meals = rep.meals ? S.list('meals', from, to) : [];
@@ -2068,14 +2070,14 @@
         refLines: [{ y: t.sysHigh, label: `SYS ${t.sysHigh}`, color: C_HIGH }, { y: t.diaHigh, label: `DIA ${t.diaHigh}`, color: C_HIGH }],
       })}
       <h2>ค่าความดันทั้งหมด</h2>
-      <p class="small">หน่วย mmHg (ค่าบน/ค่าล่าง) · ถ้าครั้งใดเกินเกณฑ์ (▲ ▼) ผลของรอบนั้นคือเกินเกณฑ์</p>
-      <table class="report-table bp-table">
-        <thead><tr><th>วันที่</th><th>ครั้งที่<br>1</th><th>ครั้งที่<br>2</th><th>ชีพจร</th><th>ผล</th></tr></thead>
+      <p class="small">หน่วย mmHg (ค่าบน/ค่าล่าง) · ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์</p>
+      <table class="report-table bp-table ${twoCol ? '' : 'one'}">
+        <thead><tr><th>วันที่</th>${twoCol ? '<th>ครั้งที่<br>1</th><th>ครั้งที่<br>2</th>' : '<th>ความดัน</th>'}<th>ชีพจร</th><th>ผล</th></tr></thead>
         <tbody>${list.map(r => {
           const stt = recStatus(r), two = readings(r);
           return `<tr class="${stt}">
             <td>${fmtDay(r.ts.slice(0, 10), { year: undefined })}<br><small>${PERIODS[r.period].th} ${timeOf(r.ts)}</small></td>
-            <td class="num">${bpVal(two[0])}</td><td class="num">${two[1] ? bpVal(two[1]) : '–'}</td>
+            <td class="num">${bpVal(two[0])}</td>${twoCol ? `<td class="num">${two[1] ? bpVal(two[1]) : '–'}</td>` : ''}
             <td class="num">${two.map(x => x.pulse).filter(Boolean).join(', ') || '–'}</td>
             <td>${stt === 'normal' ? 'ปกติ' : `<b>${STATUS[stt].mark} ${STATUS[stt].th}</b>`}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td></tr>`;
         }).join('')}</tbody>
@@ -2140,21 +2142,80 @@
   const avatar = photo => (photo ? `<img src="${esc(photo)}" alt="รูปโปรไฟล์">`
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg>');
 
-  /** ตัดรูปเป็นสี่เหลี่ยมจัตุรัสตรงกลาง ย่อเหลือ 320px → data URL · flip = กลับซ้ายขวา */
-  function squarePhoto(file, flip = false) {
+  /** เปิดรูป ย่อด้านยาวไม่เกิน 1200px → canvas · flip = กลับซ้ายขวา */
+  function loadPhoto(src, flip = false) {
     return new Promise((res, rej) => {
-      const url = URL.createObjectURL(file), img = new Image();
+      const url = typeof src === 'string' ? src : URL.createObjectURL(src), img = new Image();
+      const free = () => { if (url !== src) URL.revokeObjectURL(url); };
       img.onload = () => {
-        const n = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
-        c.width = c.height = 320;
+        const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
         const g = c.getContext('2d');
-        if (flip) { g.translate(320, 0); g.scale(-1, 1); }
-        g.drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, 320, 320);
-        URL.revokeObjectURL(url);
-        res(c.toDataURL('image/jpeg', 0.82));
+        if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
+        g.drawImage(img, 0, 0, c.width, c.height);
+        free(); res(c);
       };
-      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('เปิดรูปไม่ได้')); };
+      img.onerror = () => { free(); rej(new Error('เปิดรูปไม่ได้')); };
       img.src = url;
+    });
+  }
+
+  /** ปรับรูป: ลากเลื่อน · ซูม · หมุน → data URL 320px (ยกเลิก = null) */
+  function cropPhoto(img) {
+    return new Promise(resolve => {
+      const N = 320, box = document.createElement('div');
+      box.className = 'modal-back';
+      box.innerHTML = `<div class="modal ask crop" role="dialog" aria-modal="true" aria-labelledby="crTitle">
+          <h2 id="crTitle">ปรับรูป</h2>
+          <p>ลากรูปให้หน้าอยู่ในวงกลม</p>
+          <div class="cr-box"><canvas width="640" height="640" tabindex="0" aria-label="รูปโปรไฟล์ ลากเพื่อเลื่อน"></canvas><i></i></div>
+          <label class="cr-zoom"><span>เล็ก</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="ขนาดรูป"><span>ใหญ่</span></label>
+          <button type="button" class="btn ghost" data-cr="rot">หมุนรูป</button>
+          <div class="modal-actions">
+            <button type="button" class="btn primary big" data-cr="ok">ใช้รูปนี้</button>
+            <button type="button" class="btn ghost big" data-ax="back">ยกเลิก</button>
+          </div></div>`;
+      document.body.appendChild(box);
+      const cv = $('canvas', box), zoom = $('input', box);
+      let z = 1, rot = 0, x = 0, y = 0; // x, y = ระยะเลื่อนจากกลาง (หน่วยของรูปผลลัพธ์ 320)
+      const draw = (c = cv) => {
+        const k = (N / Math.min(img.width, img.height)) * z, side = rot % 2;
+        const mx = ((side ? img.height : img.width) * k - N) / 2, my = ((side ? img.width : img.height) * k - N) / 2;
+        x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y)); // รูปเต็มกรอบเสมอ ไม่มีขอบว่าง
+        const u = c.width / N, g = c.getContext('2d');
+        g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.setTransform(u, 0, 0, u, (N / 2 + x) * u, (N / 2 + y) * u);
+        g.rotate(rot * Math.PI / 2); g.scale(k, k);
+        g.drawImage(img, -img.width / 2, -img.height / 2);
+      };
+      const setZ = v => { const n = Math.min(4, Math.max(1, v)); x *= n / z; y *= n / z; z = n; zoom.value = z; draw(); };
+      zoom.addEventListener('input', () => setZ(Number(zoom.value)));
+      const pts = new Map();
+      const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+      cv.addEventListener('pointerdown', e => {
+        try { cv.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        if (pts.size < 2) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      });
+      cv.addEventListener('pointermove', e => {
+        const p = pts.get(e.pointerId); if (!p) return;
+        const old = pts.size === 2 ? gap() : 0, u = N / cv.clientWidth / pts.size;
+        x += (e.clientX - p.x) * u; y += (e.clientY - p.y) * u;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (old) setZ(z * gap() / old); else draw(); // สองนิ้ว = ซูม
+      });
+      ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, e => pts.delete(e.pointerId)));
+      cv.addEventListener('keydown', e => {
+        const m = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key];
+        if (m) { e.preventDefault(); x += m[0]; y += m[1]; draw(); }
+      });
+      box.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.cr === 'rot') { rot = (rot + 1) % 4; [x, y] = [-y, x]; draw(); return; }
+        let out = null;
+        if (b.dataset.cr === 'ok') { const c = document.createElement('canvas'); c.width = c.height = N; draw(c); out = c.toDataURL('image/jpeg', 0.85); }
+        box.remove(); resolve(out);
+      });
+      draw();
     });
   }
 
@@ -2177,6 +2238,7 @@
         <div class="pf-btns">
           <label class="btn ghost">ถ่ายรูป<input type="file" accept="image/*" capture="user" data-photo="cam"></label>
           <label class="btn ghost">เลือกรูป<input type="file" accept="image/*" data-photo></label>
+          <button type="button" class="btn ghost" id="pfCrop" ${st.photo ? '' : 'hidden'}>ปรับรูป</button>
           <button type="button" class="btn ghost" id="pfDel" ${st.photo ? '' : 'hidden'}>ลบรูป</button>
         </div></div>
       <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
@@ -2194,14 +2256,27 @@
 
   function bindProfile(el, done) {
     const f = $('#pfForm', el), err = $('#pfErr', el);
-    let photo = S.settings().photo;
-    const show = () => { $('#pfAvatar', el).innerHTML = avatar(photo); $('#pfDel', el).hidden = !photo; };
+    let photo = S.settings().photo, full = null; // full = รูปเต็มที่เพิ่งเลือก ปรับซ้ำได้จนกว่าจะออกจากหน้า
+    const show = () => { $('#pfAvatar', el).innerHTML = avatar(photo); $('#pfDel', el).hidden = $('#pfCrop', el).hidden = !photo; };
+    // หน้าตั้งค่า: บันทึกรูปให้เลย · กรอกครั้งแรก: บันทึกพร้อมข้อมูลอื่น
+    const keep = p => {
+      if (!needProfile()) {
+        const old = S.settings().photo;
+        try { S.setSettings({ photo: p }); } catch { S.setSettings({ photo: old }); toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้', 'warn'); return false; }
+        toast(p ? 'บันทึกรูปแล้ว' : 'ลบรูปแล้ว', 'ok');
+      }
+      photo = p; show(); return true;
+    };
+    const adjust = async img => { const p = await cropPhoto(img); if (p && keep(p)) full = img; };
     $$('[data-photo]', el).forEach(i => i.addEventListener('change', async () => {
       const file = i.files[0]; i.value = '';
       if (!file) return;
-      try { photo = await squarePhoto(file, await needFlip(file, i.dataset.photo === 'cam')); show(); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
+      try { await adjust(await loadPhoto(file, await needFlip(file, i.dataset.photo === 'cam'))); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
     }));
-    $('#pfDel', el).addEventListener('click', () => { photo = ''; show(); });
+    $('#pfCrop', el).addEventListener('click', async () => {
+      try { await adjust(full || await loadPhoto(photo)); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
+    });
+    $('#pfDel', el).addEventListener('click', () => { if (confirm('ลบรูปโปรไฟล์?') && keep('')) full = null; });
     f.addEventListener('submit', e => {
       e.preventDefault();
       const name = f.name.value.trim(), age = num(f.age.value), w = num(f.weight.value.replace(',', '.')), sx = $('[name=sex]:checked', f);
@@ -2524,7 +2599,7 @@
 
   /* ---------------- กรอกค้างอยู่ไหม / กลับมาเปิดแอปหลังพักไว้นาน ---------------- */
   main.addEventListener('input', () => { dirty = true; });
-  window.BPBusy = () => dirty || !!bpEditing || !!mealDraft.editing || mealDraft.items.length > 0 || !!$('.modal-back, .logo-zoom');
+  window.BPBusy = () => dirty || !!mealDraft.editing || mealDraft.items.length > 0 || !!$('.modal-back, .logo-zoom');
   window.addEventListener('bplog-full', () => setTimeout(() => toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้ ลองลบรูปหรือแอปที่ไม่ใช้', 'warn')));
   // อีกหน้าต่างบันทึกข้อมูล → ใช้ข้อมูลล่าสุด
   window.addEventListener('storage', e => { if (e.key === 'bplog.v1' && S.sync() && !window.BPBusy()) render(); });
