@@ -196,6 +196,65 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  /* ---------- เก็บข้อมูลสำรอง / นำข้อมูลกลับมา ---------- */
+  const BACKUP_KEY = 'bplog.backup';
+  async function saveBackup() {
+    const name = `LEK-Health-${today()}.txt`, text = S.exportJSON();
+    const done = () => { try { localStorage.setItem(BACKUP_KEY, today()); } catch { /* ignore */ } render(); toast('เก็บข้อมูลแล้ว', 'ok'); };
+    // มือถือ: เปิดหน้าแชร์ให้เลือกเก็บในไฟล์ / LINE / อีเมล
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare) {
+      const file = new File([text], name, { type: 'text/plain' });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); done(); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; } // กดยกเลิกเอง ไม่นับว่าเก็บแล้ว
+      }
+    }
+    download(name, text, 'text/plain'); done();
+  }
+  const restoreBtn = cls => `<label class="btn ${cls} file-btn">นำข้อมูลกลับมา<input type="file" data-restore></label>`;
+  const sameName = (a, b) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
+  function bindRestore(el) {
+    $('[data-restore]', el).addEventListener('change', async e => {
+      const i = e.target, file = i.files[0]; i.value = '';
+      if (!file) return;
+      let b;
+      try { if (file.size > 20e6) throw new Error('big'); b = S.readBackup(await file.text()); }
+      catch { toast('ไฟล์นี้ไม่ใช่ข้อมูลของ LEK Health ลองเลือกไฟล์ใหม่', 'warn'); return; }
+      confirmRestore(b);
+    });
+  }
+  function confirmRestore(b) {
+    const d = b.data, me = S.settings().name, who = d.settings.name, other = !!(me && who && !sameName(me, who));
+    const row = (k, n, u) => (n ? `<li>${k} <b>${n}</b> ${u}</li>` : '');
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = `<div class="modal ask restore" role="dialog" aria-modal="true" aria-labelledby="rsTitle">
+        <div class="sr-pal">${Mascot(other ? 'danger' : 'board')}</div>
+        <h2 id="rsTitle">${other ? 'ชื่อไม่ตรงกัน' : 'นำข้อมูลนี้เข้าเครื่อง?'}</h2>
+        ${other ? `<p class="rs-warn">ไฟล์เป็นของ <b>${esc(who)}</b><br>แต่เครื่องนี้เป็นของ <b>${esc(me)}</b></p><p>ถ้าเป็นคนละคน ห้ามรวม ข้อมูลจะปนกัน</p>`
+          : `<p>${who ? `ของ <b>${esc(who)}</b>` : 'ไฟล์ไม่มีชื่อผู้ป่วย'}</p>`}
+        <ul class="rs-list">${row('ความดัน', d.bp.length, 'รอบ')}${row('น้ำหนัก น้ำตาล', d.metrics.length, 'รายการ')}${row('อาหาร', d.meals.length, 'มื้อ')}${row('การนอน', d.sleep.length, 'คืน')}${row('ผลเลือด', d.labs.length, 'ครั้ง')}${b.count ? '' : '<li>ไม่มีรายการที่บันทึกไว้</li>'}</ul>
+        ${b.bad ? `<p>มี ${b.bad} รายการเสีย นำเข้าไม่ได้</p>` : ''}
+        <p class="hint">ข้อมูลที่มีอยู่ในเครื่องนี้ไม่หาย</p>
+        <div class="modal-actions">
+          <button type="button" class="btn ${other ? 'ghost' : 'primary'} big" data-rs="go">${other ? 'คนเดียวกัน รวมข้อมูล' : 'นำข้อมูลเข้า'}</button>
+          <button type="button" class="btn ${other ? 'primary' : 'ghost'} big" data-rs="no">ยกเลิก</button>
+        </div></div>`;
+    document.body.appendChild(box);
+    $(other ? '[data-rs=no]' : '[data-rs=go]', box).focus({ preventScroll: true });
+    box.addEventListener('click', e => {
+      const t = e.target.closest('[data-rs]');
+      if (!t) return;
+      box.remove();
+      if (t.dataset.rs !== 'go') return;
+      try {
+        const n = S.mergeBackup(d);
+        render(); window.scrollTo(0, 0);
+        cheer('yay', 'นำข้อมูลกลับมาแล้ว', n ? `เพิ่ม ${n} รายการ` : 'ข้อมูลในเครื่องครบอยู่แล้ว');
+      } catch { toast('พื้นที่ในเครื่องเต็ม นำข้อมูลเข้าไม่ได้', 'warn'); }
+    });
+  }
+
   /* ---------- ช่องกรอกตัวเลขขนาดใหญ่ (ใช้คีย์บอร์ดตัวเลขของมือถือ) ---------- */
   const npField = (name, label, unit, three = '1', cls = '', decimal = false) => `<label class="np-field ${cls}">
       <span class="np-label">${label}</span>
@@ -1285,14 +1344,16 @@
   const sleepAvg = list => avg(list.map(r => r.mins));
 
   /* เกณฑ์ทั่วไปสำหรับผู้ใหญ่ (แพทย์อาจตั้งเป้าหมายต่างไปตามโรค) */
+  /* ไขมันดีและครีเอตินินต่างกันตามเพศ (MedlinePlus) · ไม่ระบุเพศ = ใช้เกณฑ์กว้างแบบเดิม */
+  const sexIs = k => S.settings().sex === k;
   const LABS = [
     { k: 'fbs', th: 'น้ำตาลหลังอดอาหาร', code: 'FBS', unit: 'mg/dL', min: 20, max: 600, ref: '< 100', line: 126, rule: v => (v >= 126 ? 'bad' : v >= 100 ? 'warn' : 'ok') },
     { k: 'hba1c', th: 'น้ำตาลสะสม', code: 'HbA1c', unit: '%', min: 3, max: 20, ref: '< 5.7', line: 6.5, rule: v => (v >= 6.5 ? 'bad' : v >= 5.7 ? 'warn' : 'ok') },
     { k: 'chol', th: 'คอเลสเตอรอลรวม', code: 'Cholesterol', unit: 'mg/dL', min: 50, max: 700, ref: '< 200', line: 240, rule: v => (v >= 240 ? 'bad' : v >= 200 ? 'warn' : 'ok') },
     { k: 'ldl', th: 'ไขมันเลว', code: 'LDL', unit: 'mg/dL', min: 10, max: 500, ref: '< 130', line: 160, rule: v => (v >= 160 ? 'bad' : v >= 130 ? 'warn' : 'ok') },
-    { k: 'hdl', th: 'ไขมันดี', code: 'HDL', unit: 'mg/dL', min: 5, max: 200, ref: '≥ 40', line: 40, low: true, rule: v => (v < 40 ? 'bad' : 'ok') },
+    { k: 'hdl', th: 'ไขมันดี', code: 'HDL', unit: 'mg/dL', min: 5, max: 200, low: true, get line() { return sexIs('f') ? 50 : 40; }, get ref() { return `≥ ${this.line}`; }, rule(v) { return v < this.line ? 'bad' : 'ok'; } },
     { k: 'tg', th: 'ไตรกลีเซอไรด์', code: 'TG', unit: 'mg/dL', min: 10, max: 5000, ref: '< 150', line: 200, rule: v => (v >= 200 ? 'bad' : v >= 150 ? 'warn' : 'ok') },
-    { k: 'cr', th: 'ค่าไต (ครีเอตินิน)', code: 'Creatinine', unit: 'mg/dL', min: 0.1, max: 20, ref: '0.6–1.3', line: 1.3, rule: v => (v > 1.3 ? 'bad' : 'ok') },
+    { k: 'cr', th: 'ค่าไต (ครีเอตินิน)', code: 'Creatinine', unit: 'mg/dL', min: 0.1, max: 20, get line() { return sexIs('f') ? 0.95 : 1.3; }, get ref() { return sexIs('f') ? '0.5–0.95' : sexIs('m') ? '0.7–1.3' : '0.5–1.3'; }, rule(v) { return v > this.line ? 'bad' : 'ok'; } },
     { k: 'egfr', th: 'การทำงานของไต', code: 'eGFR', unit: 'mL/min', min: 1, max: 200, ref: '≥ 90', line: 60, low: true, rule: v => (v < 60 ? 'bad' : v < 90 ? 'warn' : 'ok') },
     { k: 'uric', th: 'กรดยูริก', code: 'Uric acid', unit: 'mg/dL', min: 0.5, max: 25, ref: '≤ 7', line: 7, rule: v => (v > 7 ? 'bad' : 'ok') },
   ];
@@ -1402,6 +1463,7 @@
   }
 
   function viewLabs(el) {
+    const st0 = S.settings();
     const all = S.list('labs');
     const has = L => all.filter(r => r.values[L.k] != null);
     const withData = LABS.filter(L => has(L).length);
@@ -1427,7 +1489,8 @@
             <div class="lab-st">${lvBadge(st)}<small>${fmtDay(cur.ts.slice(0, 10))}</small>${d}</div>
           </div>`;
         }).join('')}</div>
-        <p class="hint">เกณฑ์ทั่วไปสำหรับผู้ใหญ่ แพทย์อาจกำหนดเป้าหมายต่างไปตามโรคของแต่ละคน</p>
+        <p class="hint">เกณฑ์ทั่วไปสำหรับผู้ใหญ่${sexIs('m') ? 'ชาย' : sexIs('f') ? 'หญิง' : ''} ถ้าใบผลตรวจเขียนค่าปกติไว้ ให้ยึดตามใบผล · แพทย์อาจกำหนดเป้าหมายต่างไปตามโรค</p>
+        ${st0.sex || !withData.some(L => L.k === 'hdl' || L.k === 'cr') ? '' : '<p class="hint"><a href="#/settings">ใส่เพศในตั้งค่า</a> เพื่อใช้เกณฑ์ไขมันดีและค่าไตให้ตรง</p>'}
       </section>` : ''}
 
       ${chartable.length ? `<section class="card">
@@ -1979,6 +2042,7 @@
         <dl>
           <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
           ${st.age ? `<div><dt>อายุ</dt><dd>${st.age} ปี</dd></div>` : ''}
+          ${st.sex ? `<div><dt>เพศ</dt><dd>${st.sex === 'm' ? 'ชาย' : 'หญิง'}</dd></div>` : ''}
           <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
           <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg (วัดที่บ้าน ผู้ใหญ่)</dd></div>
         </dl>
@@ -2120,6 +2184,9 @@
         <label class="field"><span>อายุ <small>(ปี)</small></span><input name="age" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${st.age || ''}" placeholder="เช่น 60"></label>
         <label class="field"><span>น้ำหนัก <small>(กก.)</small></span><input name="weight" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="${w ? w.value : ''}" placeholder="เช่น 65"></label>
       </div>
+      <fieldset class="seg three pf-sex"><legend>เพศ <small>(ใช้ดูเกณฑ์ผลเลือด)</small></legend>
+        ${[['m', 'ชาย'], ['f', 'หญิง'], ['', 'ไม่ระบุ']].map(([k, v]) => `<label><input type="radio" name="sex" value="${k}" ${(st.sex || (st.name ? '' : null)) === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+      </fieldset>
       <p class="pf-err" id="pfErr" role="alert" hidden></p>
       <button class="btn primary big" type="submit">${btn}</button>
     </form>`;
@@ -2137,13 +2204,13 @@
     $('#pfDel', el).addEventListener('click', () => { photo = ''; show(); });
     f.addEventListener('submit', e => {
       e.preventDefault();
-      const name = f.name.value.trim(), age = num(f.age.value), w = num(f.weight.value.replace(',', '.'));
+      const name = f.name.value.trim(), age = num(f.age.value), w = num(f.weight.value.replace(',', '.')), sx = $('[name=sex]:checked', f);
       const bad = !name ? ['name', 'กรุณาใส่ชื่อผู้ป่วย']
         : !(Number.isInteger(age) && age >= 1 && age <= 120) ? ['age', 'กรุณาใส่อายุเป็นตัวเลข 1–120 ปี']
-        : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : null;
+        : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : !sx ? ['sex', 'กรุณาเลือกเพศ หรือเลือกไม่ระบุ'] : null;
       err.hidden = !bad;
-      if (bad) { err.textContent = bad[1]; f.elements[bad[0]].focus(); return; }
-      const st = S.settings(), patch = { name, age, photo };
+      if (bad) { err.textContent = bad[1]; (bad[0] === 'sex' ? $('[name=sex]', f) : f.elements[bad[0]]).focus(); return; }
+      const st = S.settings(), patch = { name, age, photo, sex: sx.value };
       try { S.setSettings(patch); }
       catch { S.setSettings({ photo: st.photo }); toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้', 'warn'); return; }
       const last = lastWeight();
@@ -2158,7 +2225,13 @@
         <h1>ข้อมูลผู้ป่วย</h1>
         <p class="hint top">กรอกครั้งเดียวก่อนเริ่มใช้ แก้ไขได้ในตั้งค่า<br>ข้อมูลและรูปเก็บในเครื่องนี้เท่านั้น</p>
         ${profileForm('เริ่มใช้งาน')}
+      </section>
+      <section class="card welcome-back">
+        <h2>เคยใช้แอปนี้แล้ว?</h2>
+        <p class="hint top">เลือกไฟล์ที่เก็บไว้ ไม่ต้องกรอกใหม่</p>
+        ${restoreBtn('ghost big')}
       </section>`;
+    bindRestore(el);
     bindProfile(el, () => { render(); window.scrollTo(0, 0); toast('บันทึกข้อมูลแล้ว', 'ok'); });
   }
 
@@ -2263,6 +2336,8 @@
   function viewSettings(el) {
     const st = S.settings(), t = st.thresholds, rm = st.reminders;
     const ui = uiPrefs();
+    let lastBk = null; try { lastBk = localStorage.getItem(BACKUP_KEY); } catch { /* ignore */ }
+    if (!/^\d{4}-\d\d-\d\d$/.test(lastBk || '')) lastBk = null;
     el.innerHTML = `
       <h1>ตั้งค่า</h1>
       <section class="card">
@@ -2304,12 +2379,22 @@
 
       <section class="card">
         <h2>เตือนเวลาวัดความดัน</h2>
-        <label class="switch"><input type="checkbox" id="rmOn" ${rm.enabled ? 'checked' : ''}><span></span> เปิดการแจ้งเตือน</label>
+        <label class="switch"><input type="checkbox" id="rmOn" ${rm.enabled ? 'checked' : ''}><span></span> เตือนตอนเปิดแอปอยู่</label>
+        ${rm.enabled && 'Notification' in window && Notification.permission === 'denied' ? '<p class="hint">เครื่องนี้ปิดการแจ้งเตือนของแอปไว้ จะเห็นเฉพาะข้อความในแอป เปิดได้ในการตั้งค่าของเครื่อง</p>' : ''}
         <div class="times">
           ${PERIOD_KEYS.map(p => `<label class="time-row">${Mascot.scene(p)}<span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
         </div>
-        <p class="hint">ให้เตือนแม้ปิดแอป: กด “เพิ่มเข้าปฏิทิน”</p>
+        <p class="rm-off"><b>ปิดแอปแล้ว แอปเตือนไม่ได้</b><br>ให้ปฏิทินในเครื่องเตือนแทน: แตะปุ่มข้างล่าง เปิดไฟล์ แล้วกดเพิ่ม</p>
+        <p class="hint">เปลี่ยนเวลาแล้วต้องเพิ่มใหม่ · ถ้าเปิดไฟล์ไม่ได้ ตั้งนาฬิกาปลุกในเครื่องแทน</p>
         <div class="actions"><button class="btn ghost" id="icsBtn">เพิ่มเข้าปฏิทิน</button></div>
+      </section>
+
+      <section class="card" id="backupCard">
+        <h2>เก็บข้อมูลสำรอง</h2>
+        <p class="hint top">ข้อมูลอยู่ในเครื่องนี้เท่านั้น ถ้าลบแอปหรือเปลี่ยนเครื่อง ข้อมูลจะหาย<br>เก็บเป็นไฟล์ไว้ แล้วนำกลับมาได้</p>
+        <p class="bk-last">${lastBk ? `เก็บล่าสุด <b>${fmtDay(lastBk)}</b>` : '<b>ยังไม่เคยเก็บ</b>'}</p>
+        <div class="actions"><button class="btn primary" type="button" id="bkSave">เก็บข้อมูล</button>${restoreBtn('ghost')}</div>
+        <p class="hint">ไฟล์มีข้อมูลสุขภาพ ส่งให้เฉพาะคนที่ไว้ใจ</p>
       </section>`;
 
     $$('input[name=uiFs], input[name=uiBtn]', el).forEach(i => i.addEventListener('change', () => {
@@ -2327,7 +2412,7 @@
         try { await Notification.requestPermission(); } catch { /* ignore */ }
       }
       S.setSettings({ reminders: { ...S.settings().reminders, enabled: on } });
-      toast(on ? 'เปิดการแจ้งเตือนแล้ว' : 'ปิดการแจ้งเตือนแล้ว');
+      toast(on ? 'เปิดแล้ว จะเตือนเมื่อเปิดแอปอยู่' : 'ปิดการแจ้งเตือนแล้ว');
       render();
     });
     $$('[data-rt]', el).forEach(i => i.addEventListener('change', () => {
@@ -2336,6 +2421,8 @@
       toast('บันทึกเวลาแล้ว', 'ok');
     }));
     $('#icsBtn', el).addEventListener('click', () => download('bp-reminders.ics', buildICS(), 'text/calendar'));
+    $('#bkSave', el).addEventListener('click', saveBackup);
+    bindRestore(el);
 
   }
 
@@ -2393,6 +2480,13 @@
       </div>`;
     $('#rbLater', bar).addEventListener('click', () => { sessionStorage.setItem(snoozeKey, '1'); bar.hidden = true; });
   }
+  /** แจ้งเตือนของเครื่อง: มือถือต้องส่งผ่าน service worker (new Notification ใช้ได้แค่คอมพิวเตอร์) */
+  async function systemNotify(title, opt) {
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.showNotification(title, opt); else new Notification(title, opt);
+    } catch { /* ข้อความในแอปยังขึ้นเสมอ */ }
+  }
   function checkReminders() {
     if (S.isDemo() || needProfile()) return;
     updateReminderBar();
@@ -2404,7 +2498,7 @@
       if (sent[k]) return;
       sent[k] = 1;
       if ('Notification' in window && Notification.permission === 'granted') {
-        try { new Notification('ถึงเวลาวัดความดัน', { body: `ช่วง${PERIODS[p].th} — นั่งพัก 5 นาทีก่อนวัด`, tag: k }); } catch { /* ignore */ }
+        systemNotify('ถึงเวลาวัดความดัน', { body: `ช่วง${PERIODS[p].th} นั่งพัก 5 นาทีก่อนวัด`, tag: k, icon: 'icons/icon-192.png' });
       }
       toast(`⏰ ถึงเวลาวัดความดันช่วง${PERIODS[p].th}`, 'warn');
     });

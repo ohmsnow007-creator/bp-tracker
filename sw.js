@@ -3,7 +3,7 @@
    - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
    - เปลี่ยนเวอร์ชัน: ผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.20.0';
+const VERSION = '1.21.0';
 const CACHE = `bplog-${VERSION}`;
 const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
@@ -22,6 +22,16 @@ self.addEventListener('install', e => {
 
 self.addEventListener('message', e => {
   if (e.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// แตะการแจ้งเตือน → กลับมาที่แอป
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const c = all.find(w => w.url.startsWith(self.registration.scope));
+    return c ? c.focus() : self.clients.openWindow('./#/bp');
+  })());
 });
 
 self.addEventListener('activate', e => {

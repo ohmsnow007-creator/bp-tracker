@@ -44,7 +44,7 @@ const Store = (() => {
   const COLLECTIONS = ['bp', 'metrics', 'meals', 'sleep', 'labs'];
 
   const DEFAULT_SETTINGS = {
-    name: '', age: null, photo: '',
+    name: '', age: null, sex: '', photo: '', // sex: m / f / '' = ไม่ระบุ
     thresholds: { sysHigh: 135, diaHigh: 85, sysLow: 90, diaLow: 60 }, // เกณฑ์ความดันที่วัดที่บ้าน (เท่ากับ 140/90 ที่โรงพยาบาล)
     reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
   };
@@ -94,6 +94,35 @@ const Store = (() => {
       try { if (raw) localStorage.setItem(KEY + '.broken', raw); } catch { /* ignore */ }
       return fresh();
     }
+  }
+
+  /* ---------- ไฟล์ข้อมูลสำรอง: ไฟล์มาจากนอกแอป ต้องตรวจทุกช่องก่อนใช้ ---------- */
+  const plain = v => typeof v !== 'string' || !/[<>"'&`]/.test(v);
+  const FREE = ['note', 'text', 'name']; // ช่องที่ผู้ใช้พิมพ์เอง (หน้าจอแปลงอักขระพิเศษให้แล้ว)
+  const cleanTree = (o, depth = 0) => depth < 5 && Object.entries(o).every(([k, v]) => plain(k) && k !== '__proto__'
+    && (v && typeof v === 'object' ? cleanTree(v, depth + 1) : FREE.includes(k) ? v == null || (typeof v === 'string' && v.length <= 2000) : plain(v)));
+  const isNum = v => typeof v === 'number' && Number.isFinite(v);
+  const numOr = v => v == null || isNum(v);
+  const okBP = r => isNum(r.sys) && isNum(r.dia) && numOr(r.pulse);
+  const CHECK = {
+    bp: r => ['morning', 'noon', 'evening'].includes(r.period) && okBP(r) && (!r.r1 || okBP(r.r1)) && (!r.r2 || okBP(r.r2)),
+    metrics: r => ['weight', 'glucose'].includes(r.kind) && isNum(r.value),
+    meals: r => ['breakfast', 'lunch', 'dinner', 'snack'].includes(r.meal) && numOr(r.kcal)
+      && (r.items == null || (Array.isArray(r.items) && r.items.every(i => i && typeof i.name === 'string' && numOr(i.kcal) && numOr(i.qty) && numOr(i.na)))),
+    sleep: r => isNum(r.mins),
+    labs: r => r.values && typeof r.values === 'object' && Object.values(r.values).every(numOr),
+  };
+  function cleanSettings(s) {
+    const out = {}, o = s && typeof s === 'object' ? s : {};
+    if (typeof o.name === 'string') out.name = o.name.slice(0, 80);
+    if (Number.isInteger(o.age) && o.age >= 1 && o.age <= 120) out.age = o.age;
+    if (o.sex === 'm' || o.sex === 'f') out.sex = o.sex;
+    if (typeof o.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(o.photo)) out.photo = o.photo;
+    const rm = o.reminders && typeof o.reminders === 'object' ? o.reminders : {}, r = {};
+    ['morning', 'noon', 'evening'].forEach(p => { if (/^\d\d:\d\d$/.test(rm[p])) r[p] = rm[p]; });
+    if (typeof rm.enabled === 'boolean') r.enabled = rm.enabled;
+    out.reminders = r;
+    return out;
   }
 
   let seen = null; // ข้อมูลในเครื่องครั้งล่าสุดที่หน้านี้รู้จัก
@@ -152,11 +181,31 @@ const Store = (() => {
     settings() { return data.settings; },
     setSettings(patch) { sync(); data.settings = normalize({ ...data, settings: { ...data.settings, ...patch } }).settings; save(); },
 
-    exportJSON() { return JSON.stringify(data, null, 2); },
-    importJSON(text) {
-      const d = JSON.parse(text);
-      if (!d || !Array.isArray(d.bp)) throw new Error('ไฟล์ไม่ใช่ข้อมูลสำรองของแอปนี้');
-      data = normalize(d); COLLECTIONS.forEach(sortColl); save();
+    exportJSON() { return JSON.stringify({ app: 'LEK Health', ...(real || data) }); },
+    /** อ่านไฟล์สำรอง ยังไม่บันทึก → { data, count, bad } · ไฟล์ใช้ไม่ได้ = โยน error */
+    readBackup(text) {
+      const d = JSON.parse(String(text).replace(/^\uFEFF/, ''));
+      if (!d || typeof d !== 'object' || !COLLECTIONS.every(c => Array.isArray(d[c]))) throw new Error('not a backup');
+      const pick = {};
+      COLLECTIONS.forEach(c => { pick[c] = good(d[c]).filter(r => typeof r.id === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(r.ts) && cleanTree(r) && CHECK[c](r)); });
+      const out = normalize({ ...pick, settings: cleanSettings(d.settings) });
+      return { data: out, count: count(out), bad: count(d) - count(out) };
+    },
+    /** รวมข้อมูลจากไฟล์เข้ากับของในเครื่อง: ของเดิมในเครื่องไม่หาย รายการซ้ำไม่เพิ่ม → จำนวนที่เพิ่ม */
+    mergeBackup(d) {
+      sync();
+      const old = data, cur = data.settings, fresh2 = !(cur.name && cur.age);
+      const next = { ...data };
+      let added = 0;
+      COLLECTIONS.forEach(c => {
+        const have = new Set(data[c].map(r => r.id));
+        const more = d[c].filter(r => !have.has(r.id));
+        added += more.length; next[c] = [...data[c], ...more];
+      });
+      next.settings = fresh2 ? { ...d.settings } : { ...cur, sex: cur.sex || d.settings.sex, photo: cur.photo || d.settings.photo };
+      data = normalize(next); COLLECTIONS.forEach(sortColl);
+      try { save(); } catch (e) { data = old; throw e; } // เก็บไม่สำเร็จ → ของเดิมอยู่ครบ
+      return added;
     },
     /** ดูข้อมูลตัวอย่าง (ส่ง null = กลับไปใช้ข้อมูลจริง) */
     demo(d) {

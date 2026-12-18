@@ -1382,3 +1382,17 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
   html[data-fs="xl"] .dr-cell .bpv { flex-wrap: wrap; justify-content: center; gap: 0 2px; }
 }
 @media screen and (max-width: 374px) { html[data-fs="xl"] .dr-cell .bpv b { font-size: .82rem; } html[data-fs="xl"] .dr-cell { padding-left: 1px; padding-right: 1px; } }
+
+/* v1.21: สำรองข้อมูล · เพศ · แจ้งเตือน */
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; }
+.file-btn:focus-within { outline: 3px solid var(--primary-2); outline-offset: 2px; }
+.welcome-back .btn { width: 100%; }
+.bk-last { margin: 12px 0 0; }
+.rs-list { list-style: none; margin: 12px 0; padding: 10px 14px; background: var(--bg); border-radius: 12px; text-align: left; }
+.rs-list li { display: flex; gap: 6px; padding: 3px 0; } .rs-list li b { margin-left: auto; }
+.modal .rs-warn { background: var(--high-soft); border-radius: 12px; padding: 10px 14px; overflow-wrap: anywhere; }
+.pf-sex { margin-top: 14px; } .pf-sex.seg { margin-bottom: 0; }
+.rm-off { margin: 16px 0 0; padding: 12px 14px; background: var(--bg); border-radius: 12px; }
+@media screen and (max-width: 374px) { html[data-fs="xl"] .seg span { font-size: .74rem; padding-left: 1px; padding-right: 1px; } }
+.modal .rs-warn + p { margin-top: 10px; }
