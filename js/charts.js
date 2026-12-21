@@ -48,11 +48,14 @@ const Charts = (() => {
     });
 
     opts.series.forEach(s => {
-      const pts = s.values.map((v, i) => (v == null ? null : [x(i), y(v), i])).filter(Boolean);
-      if (pts.length > 1) {
-        g += `<polyline points="${pts.map(p => f(p[0]) + ',' + f(p[1])).join(' ')}" fill="none" stroke="${s.color}"` +
-             ` stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ' stroke-dasharray="7 5"' : ''}/>`;
-      }
+      const raw = s.values.map((v, i) => (v == null ? null : [x(i), y(v), i]));
+      // ลากเส้นเฉพาะช่วงวันที่ติดกันและมีข้อมูลจริง ๆ เท่านั้น · วันที่ไม่ได้กรอกจะเว้นช่องว่าง ไม่ลากเส้นทะลุผ่าน
+      // (ไม่งั้นจะดูเหมือนมีค่าในวันที่ไม่ได้วัดจริง)
+      let run = [];
+      const flush = () => { if (run.length > 1) g += `<polyline points="${run.map(p => f(p[0]) + ',' + f(p[1])).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ' stroke-dasharray="7 5"' : ''}/>`; run = []; };
+      raw.forEach(p => { if (p) run.push(p); else flush(); });
+      flush();
+      const pts = raw.filter(Boolean);
       const r = n > 40 ? 3 : 5;
       pts.forEach(p => {
         const bad = s.flags && s.flags[p[2]];

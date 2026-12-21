@@ -1507,3 +1507,8 @@ html[data-fs="xl"] .meal-pills { grid-template-columns: repeat(2, minmax(0, 1fr)
 .meal-more[open] summary::after { transform: rotate(-135deg); margin-bottom: -4px; }
 .meal-more summary small { color: var(--ink-2); font-weight: 500; }
 #mealList [data-all] { width: 100%; margin-top: 12px; }
+
+/* v1.25: หัวข้อสรุปบรรทัดเดียว (วันนี้/สัปดาห์นี้) ให้เห็นภาพรวมทันที */
+.sd-headline { margin: 2px 0 16px; padding: 10px 16px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); font-weight: 700; text-align: center; }
+.sd-headline.empty { background: var(--bg); color: var(--ink-2); font-weight: 500; }
+.sd-headline .c-high { color: var(--high); }

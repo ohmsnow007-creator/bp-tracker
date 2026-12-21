@@ -1811,6 +1811,18 @@
   }
 
   /** รายวัน: เฉพาะข้อมูลของวันที่เลือกเท่านั้น */
+  /** สรุปของวันนั้นบรรทัดเดียว ให้เห็นภาพรวมได้ทันทีโดยไม่ต้องไล่อ่านทีละบรรทัด */
+  function dayHeadline(bp, mt, sl, meals, nC, nAbn) {
+    const parts = [];
+    if (bp.length) parts.push(`วัดความดัน ${bp.length} ครั้ง${nC ? ` · <b class="c-high">สูงอันตราย ${nC} ครั้ง</b>` : nAbn ? ` · <b class="c-high">ผิดปกติ ${nAbn} ครั้ง</b>` : ' · ปกติ'}`);
+    const w = ofKind(mt, 'weight'), g = ofKind(mt, 'glucose');
+    if (w.length) parts.push(`น้ำหนัก ${r1(w[w.length - 1].value)} กก.`);
+    if (g.length) parts.push(`น้ำตาล ${g[g.length - 1].value} mg/dL`);
+    if (sl.length) parts.push(`นอน ${fmtDur(sl.reduce((a, r) => a + r.mins, 0))}`);
+    if (meals.length) parts.push(`กิน ${meals.length} มื้อ`);
+    return `<p class="sd-headline ${parts.length ? '' : 'empty'}">${parts.length ? parts.join(' · ') : 'ยังไม่ได้บันทึกอะไรในวันนี้'}</p>`;
+  }
+
   function viewDay(el) {
     const d = addDays(today(), -dayOffset);
     const bp = S.list('bp', d, d), mt = S.list('metrics', d, d), sl = S.list('sleep', d, d), meals = S.list('meals', d, d);
@@ -1826,6 +1838,7 @@
           <button class="btn ghost sm" data-d="-1" ${dayOffset === 0 ? 'disabled' : ''} aria-label="วันถัดไป">ถัดไป ›</button>
         </div>
         <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${d}" max="${today()}"></label>
+        ${dayHeadline(bp, mt, sl, meals, nC, nAbn)}
         <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge('normal')}</div>
         ${PERIOD_KEYS.map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
           `<div class="sd-bp">${readings(r).map(bpWord).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
@@ -1834,7 +1847,11 @@
       <section class="card"><h2>น้ำหนัก น้ำตาล การนอน</h2>
         ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${bmiOf(m.value) ? `${bmiTxt(bmiOf(m.value))} · ` : ''}${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
         ${row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
-        ${row(Mascot('moonGood'), 'การนอน', sl.map(r => `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}<small>${r.bed}–${r.wake} น.</small>${act('sleep', r)}</div>`))}
+        ${row(Mascot('moonGood'), 'การนอน', sl.map(r => {
+          const crossed = hm2min(r.bed) >= hm2min(r.wake); // เข้านอนคืนก่อนหน้า ตื่นวันนี้
+          const bedLabel = crossed ? `${fmtDay(addDays(d, -1), { weekday: undefined, year: undefined })} ${r.bed}` : r.bed;
+          return `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}<small>${bedLabel}–${r.wake} น.</small>${act('sleep', r)}</div>`;
+        }))}
       </section>
       <section class="card"><h2>อาหาร</h2>
         ${MEAL_KEYS.map(x => row(Mascot.scene(MEAL_ART[x]), MEALS[x], meals.filter(m => m.meal === x).map(m =>
@@ -1879,6 +1896,8 @@
           <div class="range-title">${fmtDay(start, { year: undefined })} – ${fmtDay(end)}<small>${weekOffset === 0 ? '7 วันล่าสุด' : ''}</small></div>
           <button class="btn ghost sm" data-w="-1" ${weekOffset === 0 ? 'disabled' : ''} aria-label="สัปดาห์ถัดไป">ถัดไป ›</button>
         </div>
+        <p class="sd-headline">${(() => { const m = days.filter(dd => PERIOD_KEYS.some(p => at(dd, p).length)).length;
+          return m ? `วัดความดันแล้ว ${m} จาก 7 วัน${abnDays.length ? ` · <b class="c-high">ผิดปกติ ${abnDays.length} วัน</b>` : ''}` : 'ยังไม่ได้วัดความดันในช่วงนี้'; })()}</p>
         ${list.length ? overview(list) : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${lifeKpis(sleeps, kDays, nDays)}
