@@ -805,71 +805,7 @@
   }
 
   /* =========================================================
-     2. น้ำหนัก / น้ำตาลในเลือด
-     ========================================================= */
-  let metricKind = 'weight';
-  function viewMetrics(el) {
-    const isW = metricKind === 'weight';
-    const lastW = S.list('metrics').filter(m => m.kind === 'weight').pop();
-    el.innerHTML = `
-      <section class="card">
-        <h1>น้ำหนัก และ น้ำตาลในเลือด</h1>
-        <div class="seg-tabs" role="tablist">
-          <button type="button" role="tab" class="${isW ? 'on' : ''}" aria-selected="${isW}" data-kind="weight">น้ำหนัก</button>
-          <button type="button" role="tab" class="${!isW ? 'on' : ''}" aria-selected="${!isW}" data-kind="glucose">น้ำตาลในเลือด</button>
-        </div>
-        <form id="mForm" novalidate autocomplete="off">
-          <div class="bp-display single">
-            ${npField('value', isW ? 'น้ำหนัก' : 'ระดับน้ำตาล', isW ? 'กิโลกรัม' : 'mg/dL', '', 'big', isW)}
-          </div>
-          ${isW && lastW ? `<p class="hint center">ครั้งล่าสุด ${r1(lastW.value)} กก. (${fmtDay(lastW.ts.slice(0, 10))})</p>` : ''}
-          ${isW ? '' : `<fieldset class="seg two"><legend>วัดเมื่อ</legend>
-            ${Object.entries(GLU_CTX).map(([k, v]) => `<label><input type="radio" name="context" value="${k}"><span>${v}</span></label>`).join('')}
-          </fieldset>`}
-          <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
-          <p class="form-error" role="alert"></p>
-          <div class="actions"><button class="btn primary big" type="submit">${isW ? 'บันทึกน้ำหนัก' : 'บันทึกค่าน้ำตาล'}</button></div>
-        </form>
-      </section>
-      <section class="card">
-        <h2>รายการล่าสุด</h2>
-        <div id="mList" class="list"></div>
-      </section>`;
-
-    $$('[data-kind]', el).forEach(b => b.addEventListener('click', () => { metricKind = b.dataset.kind; render(); }));
-    const form = $('#mForm', el);
-    form.ts.value = nowLocal();
-    if (!isW) { const h = new Date().getHours(); form.context.value = h >= 5 && h < 9 ? 'fasting' : 'random'; }
-    attachNumberInputs([form.value], { decimal: isW });
-    form.addEventListener('submit', e => {
-      e.preventDefault();
-      const v = num(form.value.value);
-      const err = $('.form-error', form);
-      const [min, max, label] = isW ? [20, 300, 'น้ำหนัก'] : [20, 600, 'ค่าน้ำตาล'];
-      if (v == null || isNaN(v) || v < min || v > max) { err.textContent = `${label}ควรอยู่ระหว่าง ${min}–${max}`; return; }
-      if (!form.ts.value) { err.textContent = 'กรุณาระบุวันและเวลา'; return; }
-      S.add('metrics', { ts: form.ts.value, kind: metricKind, value: v, ...(isW ? {} : { context: form.context.value }), note: '' });
-      toast('บันทึกแล้ว', 'ok'); render();
-    });
-
-    const list = S.list('metrics').slice(-20).reverse();
-    $('#mList', el).innerHTML = list.length ? list.map(m => `
-      <article class="item">
-        <div class="item-val num sm">${m.kind === 'weight' ? r1(m.value) : m.value}<small>${m.kind === 'weight' ? ' กก.' : ' mg/dL'}</small></div>
-        <div class="item-body"><div class="item-meta">
-          <span class="pchip" style="--c:${m.kind === 'weight' ? '#0e7490' : '#be185d'}">${m.kind === 'weight' ? 'น้ำหนัก' : 'น้ำตาล'}</span>
-          ${fmtDay(m.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(m.ts)}${m.context ? ` · ${GLU_CTX[m.context]}` : ''}
-        </div></div>
-        <div class="item-act"><button class="btn danger sm" data-del="${m.id}">ลบ</button></div>
-      </article>`).join('') : empty('ยังไม่มีข้อมูล');
-    $('#mList', el).addEventListener('click', e => {
-      const b = e.target.closest('[data-del]');
-      if (b && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.del); render(); }
-    });
-  }
-
-  /* =========================================================
-     3. บันทึกการกิน (เมนู + แคลอรี่โดยประมาณ)
+     2. บันทึกการกิน (เมนู + แคลอรี่โดยประมาณ)
      ========================================================= */
   const MEAL_COLORS = { breakfast: '#0284c7', lunch: '#08873d', dinner: '#7c3aed', snack: '#be185d' };
   const MEAL_ART = { breakfast: 'morning', lunch: 'noon', dinner: 'evening', snack: 'snack' };
@@ -1398,7 +1334,7 @@
   }
 
   /* =========================================================
-     3b. การนอน และ ผลเจาะเลือด
+     2b. การนอน และ ผลเจาะเลือด
      ========================================================= */
   const SLEEP_Q = { good: { th: 'หลับดี', c: '#16a34a', art: 'moonGood' }, ok: { th: 'พอใช้', c: '#d97706', art: 'moonOk' }, poor: { th: 'หลับไม่ดี', c: '#dc2626', art: 'moonPoor' } };
   const hm2min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -1670,7 +1606,7 @@
   }
 
   /* =========================================================
-     4–5. สรุปรายสัปดาห์ / รายเดือน
+     3–4. สรุปรายสัปดาห์ / รายเดือน
      ========================================================= */
   let dayOffset = 0, weekOffset = 0, weekMetric = 'sys', monthOffset = 0;
 
@@ -2055,7 +1991,7 @@
   }
 
   /* =========================================================
-     6. รายงานสำหรับหมอ (พิมพ์ / บันทึกเป็น PDF)
+     5. รายงานสำหรับหมอ (พิมพ์ / บันทึกเป็น PDF)
      ========================================================= */
   const rep = { from: null, to: null, days: 30, metrics: true, labs: true, sleep: true, meals: true };
 
@@ -2279,7 +2215,7 @@
   }
 
   /* =========================================================
-     7. ตั้งค่า
+     6. ตั้งค่า
      ========================================================= */
   /* =========================================================
      โปรไฟล์ผู้ป่วย: ต้องกรอกก่อนเข้าใช้ครั้งแรก · แก้ได้ในตั้งค่า

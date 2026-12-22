@@ -1,1 +1,14 @@
 .claude/
+
+# ไฟล์ตัวอย่าง/log ที่ไม่ควรหลุดเข้า public repo
+*.pdf
+.check.*
+*.log
+
+# โฟลเดอร์โปรเจกต์อื่นที่ปนอยู่ในโฟลเดอร์เดียวกัน (ไม่เกี่ยวกับ LEK Health)
+hiking-blocky/
+hiking-video/
+photobooth-tutorial/
+promo-video/
+wedding-photobooth/
+_video/
