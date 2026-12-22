@@ -2,7 +2,7 @@
    1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "อัปเดตตอนนี้"
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → ป๊อปอัป "อัปเดตเสร็จแล้ว" → กด "เริ่มใช้งาน" */
 (() => {
-  const APP_VERSION = '1.25.1';
+  const APP_VERSION = '1.25.2';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -32,7 +32,7 @@
     const info = await fetchInfo();
     if (open || !info || !info.version || info.version === APP_VERSION) return false;
     // กำลังกรอกข้อมูลหรือมีป๊อปอัปเปิดอยู่ → รอก่อน ไม่เด้งทับให้ค่าที่กรอกหาย
-    if (window.BPBusy && window.BPBusy()) { clearTimeout(check._t); check._t = setTimeout(check, 30000); return false; }
+    if (window.BPBusy && window.BPBusy()) { clearTimeout(check._t); check._t = setTimeout(check, document.querySelector('.logo-zoom') ? 1000 : 30000); return false; } // โลโก้เปิดแอปเล่นไม่กี่วินาที ไม่ต้องรอนาน
     if (reg) reg.update().catch(() => {}); // เริ่มโหลดไฟล์ใหม่รอไว้เลย
     showUpdate(info);
     return true;
