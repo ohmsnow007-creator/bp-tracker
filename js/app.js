@@ -15,6 +15,7 @@
   const STATUS = {
     high: { th: 'สูง', mark: '▲' },
     low: { th: 'ต่ำ', mark: '▼' },
+    raised: { th: 'ค่อนข้างสูง', mark: '' }, // ยังไม่ถึงเกณฑ์สูง ไม่นับเป็นผิดปกติ
     normal: { th: 'ปกติ', mark: '' },
   };
   const C_HIGH = '#dc2626', C_LOW = '#d97706', C_SYS = '#0e7490', C_DIA = '#16a34a';
@@ -64,6 +65,12 @@
     return 'normal';
   }
 
+  /** ระดับที่แสดงให้เห็น = ผลข้างบน + แยก "ค่อนข้างสูง" ออกจากปกติ */
+  function bpLevel(sys, dia) {
+    const s = bpStatus(sys, dia), t = S.settings().thresholds;
+    return s === 'normal' && (sys >= t.sysRaised || dia >= t.diaRaised) ? 'raised' : s;
+  }
+
   /* ---------- ตั้งแต่ 1.22 วัดรอบละครั้ง · รายการเก่าที่วัด 2 ครั้งยังเก็บทั้งสองครั้ง (r1/r2) ไม่ใช้ค่าเฉลี่ย · sys/dia/pulse ของรายการ = ครั้งล่าสุด ---------- */
   function mergeBP(a, b) {
     return b ? { ...b, pulse: b.pulse || a.pulse || null, r1: a, r2: b } : { ...a, r1: undefined, r2: undefined };
@@ -75,6 +82,7 @@
     const st = readings(r).map(x => bpStatus(x.sys, x.dia));
     return st.includes('high') ? 'high' : st.includes('low') ? 'low' : 'normal';
   }
+  const recLevel = r => { const l = readings(r).map(x => bpLevel(x.sys, x.dia)); return ['high', 'low', 'raised'].find(k => l.includes(k)) || 'normal'; };
   const isAbn = r => recStatus(r) !== 'normal';
   /** ค่าสูงสุดของหลายรอบ (ใช้วาดกราฟ) */
   const topOf = (rs, k) => (rs.length ? Math.max(...rs.flatMap(readings).map(x => x[k])) : null);
@@ -619,11 +627,11 @@
     const live = () => {
       const two = f.sys2 && f.sys2.value && f.dia2.value;
       const cur = mergeBP({ sys: num(f.sys.value), dia: num(f.dia.value) }, two ? { sys: num(f.sys2.value), dia: num(f.dia2.value) } : null);
-      const st = recStatus(cur);
+      const st = recLevel(cur);
       const box = $('#liveStatus', el);
       if (!f.sys.value || !f.dia.value) { box.innerHTML = ''; box.className = 'live-status'; return; }
       const t = S.settings().thresholds;
-      const msg = { high: `สูงกว่าเกณฑ์ (≥ ${t.sysHigh}/${t.diaHigh})`, low: `ต่ำกว่าเกณฑ์ (< ${t.sysLow}/${t.diaLow})`, normal: 'อยู่ในเกณฑ์ปกติ' }[st];
+      const msg = { high: `สูงกว่าเกณฑ์ (≥ ${t.sysHigh}/${t.diaHigh})`, low: `ต่ำกว่าเกณฑ์ (< ${t.sysLow}/${t.diaLow})`, raised: `ยังไม่ถึงเกณฑ์สูง (${t.sysHigh}/${t.diaHigh})`, normal: 'อยู่ในเกณฑ์ปกติ' }[st];
       box.className = `live-status ${st}`;
       box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
     };
@@ -701,7 +709,7 @@
       const st = recStatus(saved);
       if (st !== 'normal' || anyCrisis(saved)) bpAlert(saved, st === 'normal' ? 'high' : st);
       else if (gBad) toast('บันทึกความดันแล้ว', 'ok'); // น้ำตาลเพิ่งอันตราย ไม่ขึ้นคำชม
-      else if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `<b class="num">${saved.sys}/${saved.dia}</b> ${statusBadge(st)}`);
+      else if (!dayParty()) cheer('yay', 'บันทึกแล้ว เก่งมาก', `<b class="num">${saved.sys}/${saved.dia}</b> ${statusBadge(recLevel(saved))}`);
     });
   }
 
@@ -782,7 +790,7 @@
         <div class="item-meta">${periodChip(r.period)} ${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
         ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
       </div>
-      ${statusBadge(st)}
+      ${statusBadge(recLevel(r))}
       <div class="item-act">
         <button class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>
         <button class="btn danger sm" data-del="${r.id}">ลบ</button>
@@ -1661,18 +1669,20 @@
       }).join('')}</tbody></table></div>`;
   }
 
-  /** ภาพรวมช่วงเวลา: ค่าที่วัดล่าสุด + คำสรุปจากจำนวนรอบ + สัดส่วน ปกติ/สูง/ต่ำ */
-  function overview(list) {
-    const last = list[list.length - 1], st = recStatus(last), n = list.length;
-    const cnt = k => list.filter(r => recStatus(r) === k).length;
-    const nN = cnt('normal'), nH = cnt('high'), nL = cnt('low');
+  /** ภาพรวมช่วงเวลา: ค่าที่วัดล่าสุด + คำสรุปจากจำนวนรอบ + สัดส่วนแต่ละระดับ */
+  function overview(list, forDoctor) { // รายงานแพทย์คงแบบเดิม 3 ระดับ
+    const lv = forDoctor ? recStatus : recLevel;
+    const last = list[list.length - 1], st = lv(last), n = list.length;
+    const cnt = k => list.filter(r => lv(r) === k).length;
+    const nN = cnt('normal'), nR = cnt('raised'), nH = cnt('high'), nL = cnt('low');
     const nC = list.filter(anyCrisis).length;
     const pct = v => Math.round((v / n) * 100);
-    const verdict = !nH && !nL ? 'อยู่ในเกณฑ์ปกติทุกรอบ'
+    const verdict = !nH && !nL && !nR ? 'อยู่ในเกณฑ์ปกติทุกรอบ'
       : nH >= nL && nH / n >= 0.25 ? `สูงกว่าเกณฑ์ ${nH} จาก ${n} รอบ ควรปรึกษาแพทย์`
       : nL / n >= 0.25 ? `ต่ำกว่าเกณฑ์ ${nL} จาก ${n} รอบ ควรปรึกษาแพทย์`
-      : 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ';
-    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(anyCrisis(last) ? 'danger' : { high: 'heartHigh', low: 'heartLow', normal: 'yay' }[st])}</span>
+      : nR && nR >= nN ? `ค่อนข้างสูง ${nR} จาก ${n} รอบ${nH || nL ? '' : ' ยังไม่มีค่าถึงเกณฑ์สูง'}`
+      : nN / n > 0.5 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : `อยู่ในเกณฑ์ปกติ ${nN} จาก ${n} รอบ`;
+    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(anyCrisis(last) ? 'danger' : { high: 'heartHigh', low: 'heartLow', raised: 'heartMid', normal: 'yay' }[st])}</span>
         <div class="ov-main">
           <span class="ov-label">วัดล่าสุด · ${fmtDay(last.ts.slice(0, 10), { year: undefined })} ${PERIODS[last.period].th}</span>
           ${last.r2 ? bpTwo(last) : `<b class="ov-val num">${last.sys}<span>/</span>${last.dia}</b>`}
@@ -1682,26 +1692,27 @@
       </div>
       <p class="ov-verdict">${verdict}</p>
       ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
-      <div class="dist" role="img" aria-label="ปกติ ${nN} ครั้ง สูง ${nH} ครั้ง ต่ำ ${nL} ครั้ง">
-        ${nN ? `<i class="normal" style="flex:${nN}"></i>` : ''}${nH ? `<i class="high" style="flex:${nH}"></i>` : ''}${nL ? `<i class="low" style="flex:${nL}"></i>` : ''}
+      <div class="dist" role="img" aria-label="ปกติ ${nN} ครั้ง ${forDoctor ? '' : `ค่อนข้างสูง ${nR} ครั้ง `}สูง ${nH} ครั้ง ต่ำ ${nL} ครั้ง">
+        ${nN ? `<i class="normal" style="flex:${nN}"></i>` : ''}${nR ? `<i class="raised" style="flex:${nR}"></i>` : ''}${nH ? `<i class="high" style="flex:${nH}"></i>` : ''}${nL ? `<i class="low" style="flex:${nL}"></i>` : ''}
       </div>
       <div class="dist-legend">
         <span class="normal"><i></i>ปกติ <b>${nN}</b> <small>(${pct(nN)}%)</small></span>
+        ${forDoctor ? '' : `<span class="raised"><i></i>ค่อนข้างสูง <b>${nR}</b> <small>(${pct(nR)}%)</small></span>`}
         <span class="high"><i></i>สูง <b>${nH}</b> <small>(${pct(nH)}%)</small></span>
         <span class="low"><i></i>ต่ำ <b>${nL}</b> <small>(${pct(nL)}%)</small></span>
         <span class="tot">วัดทั้งหมด <b>${n}</b> รอบ</span>
       </div>`;
   }
 
-  /** แยกช่วงเวลาแบบแถวกะทัดรัด */
-  function periodRows(list) {
+  /** แยกช่วงเวลาแบบแถวกะทัดรัด · forDoctor = คำเดิมของรายงานแพทย์ */
+  function periodRows(list, forDoctor) {
     return `<div class="prow-list">${PERIOD_KEYS.map(p => {
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
         ${Mascot.scene(p)}<div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
         ${s.n ? `<div class="prow-top num">${bpWord(s.top)}<small>สูงสุด ${onDay(s.top)}</small></div>
         <div class="prow-range num">${bpVal(s.low)}<small>ต่ำสุด ${onDay(s.low)}</small></div>
-        <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : '✓<small>ปกติ</small>'}</div>`
+        <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : `✓<small>${!forDoctor && rs.some(r => recLevel(r) === 'raised') ? 'ไม่ถึงเกณฑ์สูง' : 'ปกติ'}</small>`}</div>`
         : '<div class="prow-none">ไม่มีการวัด</div>'}
       </div>`;
     }).join('')}</div>`;
@@ -1737,7 +1748,7 @@
   /** สรุปของวันนั้นบรรทัดเดียว ให้เห็นภาพรวมได้ทันทีโดยไม่ต้องไล่อ่านทีละบรรทัด */
   function dayHeadline(bp, mt, sl, meals, nC, nAbn) {
     const parts = [];
-    if (bp.length) parts.push(`วัดความดัน ${bp.length} ครั้ง${nC ? ` · <b class="c-high">สูงอันตราย ${nC} ครั้ง</b>` : nAbn ? ` · <b class="c-high">ผิดปกติ ${nAbn} ครั้ง</b>` : ' · ปกติ'}`);
+    if (bp.length) parts.push(`วัดความดัน ${bp.length} ครั้ง${nC ? ` · <b class="c-high">สูงอันตราย ${nC} ครั้ง</b>` : nAbn ? ` · <b class="c-high">ผิดปกติ ${nAbn} ครั้ง</b>` : bp.some(r => recLevel(r) === 'raised') ? ' · ค่อนข้างสูง' : ' · ปกติ'}`);
     const w = ofKind(mt, 'weight'), g = ofKind(mt, 'glucose');
     if (w.length) parts.push(`น้ำหนัก ${r1(w[w.length - 1].value)} กก.`);
     if (g.length) parts.push(`น้ำตาล ${g[g.length - 1].value} mg/dL`);
@@ -1768,7 +1779,7 @@
       naps.length && line('moonOk', 'งีบ', `<b>${fmtDur(naps.reduce((a, r) => a + r.mins, 0))}</b>`),
       meals.length && line('apple', 'อาหาร', `<b>${meals.length} มื้อ</b>${k != null ? `<small>${kc(k)} แคล</small>` : ''}${n ? `<small class="${n.mg > NA_LIMIT ? 'na-high' : ''}">โซเดียม ${naNum(n)} มก.${n.mg > NA_LIMIT ? ' เกินเกณฑ์' : ''}</small>` : ''}`),
     ].filter(Boolean).join('');
-    const tag = crisis ? ['bad', 'สูงอันตราย'] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
+    const tag = crisis ? ['bad', 'สูงอันตราย'] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.some(r => recLevel(r) === 'raised') ? ['mid', 'ความดันค่อนข้างสูง'] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
     return `<article class="dy-card ${abn ? 'abn' : ''}" aria-labelledby="dy-${d}">
         <header class="dy-head"><span class="dy-num num" aria-hidden="true">${day.getDate()}</span>
           <h2 id="dy-${d}">${dayWord(d) || day.toLocaleDateString('th-TH', { weekday: 'long' })}<small>${dayWord(d) ? `${day.toLocaleDateString('th-TH', { weekday: 'long' })} ` : ''}${day.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}</small></h2>
@@ -1815,7 +1826,7 @@
         </div>
         <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${d}" max="${today()}"></label>
         ${dayHeadline(bp, mt, sl, meals, nC, nAbn)}
-        <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge('normal')}</div>
+        <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge(bp.some(r => recLevel(r) === 'raised') ? 'raised' : 'normal')}</div>
         ${PERIOD_KEYS.map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
           `<div class="sd-bp">${readings(r).map(bpWord).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
         ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
@@ -2253,13 +2264,13 @@
       ${sheetHead(from, to, days.length)}
       ${!list.length ? empty('ไม่มีข้อมูลความดันในช่วงวันที่เลือก') : `
       <h2>สรุปภาพรวม</h2>
-      ${overview(list)}
+      ${overview(list, true)}
       ${avgTable(list)}`}
       <div class="sh-find">${list.length ? findings(list, from, to) : ''}${lifeFindings(metrics, sleeps, kDays, nDays)}</div>
       ${lab ? `<p class="sh-lab"><b>ผลเจาะเลือดล่าสุด</b> (${fmtDay(lab.ts.slice(0, 10))}) ${LABS.filter(L => lab.values[L.k] != null).map(L => { const v = lab.values[L.k], q = labStatus(L, v); return `${L.code} ${q[0] === 'ok' ? labVal(v) : `<b>${labVal(v)} ${q[1]}</b>`}`; }).join(' · ')}</p>` : ''}
       ${!list.length ? '' : `
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
-      <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list)}</div>
+      <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list, true)}</div>
       <h2>กราฟค่าสูงสุดของแต่ละวัน</h2>
       ${topChart(list, days, paper ? 165 : 210)}
       ${days.length <= 31 ? `<h2>ความดันรายวัน <small>(mmHg) ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์</small></h2>
@@ -2286,13 +2297,13 @@
       ${sheetHead(from, to, days.length)}
       ${!list.length ? empty('ไม่มีข้อมูลความดันในช่วงวันที่เลือก') : `
       <h2>สรุปภาพรวม</h2>
-      ${overview(list)}
+      ${overview(list, true)}
       ${findings(list, from, to)}${avgTable(list)}`}
       ${lifeFindings(metrics, sleeps, kDays, nDays)}
       ${dailyTable(days, list, metrics, sleeps, meals)}
       ${!list.length ? '' : `
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
-      <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list)}</div>
+      <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list, true)}</div>
       <h2>กราฟค่าสูงสุดของแต่ละวัน</h2>
       ${topChart(list, days, 250)}
       <h2>ค่าความดันทั้งหมด</h2>
@@ -2735,10 +2746,10 @@
   function openLock() {
     if (needProfile() || S.isDemo() || $('#lock')) return;
     if (!installed) return; // หน้าติดตั้งในเบราว์เซอร์ยังไม่ใช่ตัวแอป
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, barColor = $('meta[name=theme-color]').content;
     const k = document.createElement('section');
     k.id = 'lock'; k.className = 'lock no-print'; k.setAttribute('aria-label', 'หน้าบัตรของฉัน');
-    k.innerHTML = `<div class="lk-mid"><div class="lk-top"><b class="lk-time num"></b><span class="lk-date"></span></div>
+    k.innerHTML = `<div class="lk-sky">${Sky.html()}</div><div class="lk-mid"><div class="lk-top"><span class="lk-date"></span><b class="lk-time num"></b></div>
         <p class="lk-hi">${(h => (h < 5 ? 'สวัสดี' : h < 12 ? 'สวัสดีตอนเช้า' : h < 16 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น'))(new Date().getHours())} ${esc(S.settings().name.split(/\s+/)[0])}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
       <div class="lk-bot">
         <div class="lk-slide"><span class="lk-txt">เลื่อนเพื่อเข้าใช้งาน</span><i class="lk-fill"></i>
@@ -2750,7 +2761,7 @@
     document.documentElement.classList.add('locked');
     const behind = [main, $('.app-nav'), $('#hero'), $('#reminderBar')];
     behind.forEach(x => { x.inert = true; });
-    const clock = () => { const d = new Date(); $('.lk-time', k).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', k).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); };
+    const clock = () => { const d = new Date(); $('.lk-time', k).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', k).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); k.dataset.sky = document.documentElement.dataset.sky = Sky.at(d.getHours()); $('meta[name=theme-color]').content = getComputedStyle(k).getPropertyValue('--sky1').trim(); };
     clock(); const tick = setInterval(clock, 5000);
     lockCard = IDCard.mount($('canvas', k));
 
@@ -2768,7 +2779,7 @@
       bar.classList.add('ease', 'done'); set(max());
       try { if (navigator.vibrate) navigator.vibrate(18); } catch { /* ignore */ }
       setTimeout(() => {
-        clearInterval(tick);
+        clearInterval(tick); $('meta[name=theme-color]').content = barColor;
         behind.forEach(b => { b.inert = false; });
         document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
         const end = () => { k.remove(); lockCard = null; };
@@ -2832,14 +2843,24 @@
 
       <section class="card">
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
-        <p class="hint top">เกณฑ์มาตรฐานสำหรับ<b>วัดที่บ้าน</b> ผู้ใหญ่อายุ 18 ปีขึ้นไป<br>135/85 ที่บ้าน เทียบเท่า 140/90 ที่โรงพยาบาล<br>แพทย์อาจตั้งเป้าหมายต่างไปตามโรคของแต่ละคน</p>
+        <p class="hint top">สำหรับ<b>วัดที่บ้าน</b> อายุ 18 ปีขึ้นไป<br>ตามแนวทางสมาคมความดันโลหิตสูงแห่งประเทศไทย</p>
+        <div class="bp-cols" aria-hidden="true"><span>ค่าบน</span><span>ค่าล่าง</span></div>
         <ul class="bp-ref">
-          <li class="low">${Mascot('heartLow')}<b>ต่ำ</b><span class="num">ต่ำกว่า ${t.sysLow}/${t.diaLow}</span></li>
-          <li class="normal">${Mascot('heart')}<b>ปกติ</b><span class="num">${t.sysLow}–${t.sysHigh - 1} / ${t.diaLow}–${t.diaHigh - 1}</span></li>
-          <li class="high">${Mascot('heartHigh')}<b>สูง</b><span class="num">${t.sysHigh}/${t.diaHigh} ขึ้นไป</span></li>
-          <li class="crisis">${Mascot('danger')}<b>สูงอันตราย</b><span class="num">${CRISIS.sys}/${CRISIS.dia} ขึ้นไป</span></li>
+          ${[['normal', 'heart', 'ปกติ', `${t.sysLow}–${t.sysRaised - 1}`, 'และ', `${t.diaLow}–${t.diaRaised - 1}`],
+            ['raised', 'heartMid', 'ค่อนข้างสูง', `${t.sysRaised}–${t.sysHigh - 1}`, 'หรือ', `${t.diaRaised}–${t.diaHigh - 1}`],
+            ['high', 'heartHigh', 'สูง', `${t.sysHigh} ขึ้นไป`, 'หรือ', `${t.diaHigh} ขึ้นไป`],
+            ['crisis', 'danger', 'สูงอันตราย', `${CRISIS.sys} ขึ้นไป`, 'หรือ', `${CRISIS.dia} ขึ้นไป`],
+            ['low', 'heartLow', 'ต่ำ', `ต่ำกว่า ${t.sysLow}`, 'หรือ', `ต่ำกว่า ${t.diaLow}`],
+          ].map(([k, m, n, a, w, d]) => `<li class="${k}">${Mascot(m)}<b>${n}</b><span class="num">${a}</span><i>${w}</i><span class="num">${d}</span></li>`).join('')}
         </ul>
-        <p class="hint">ถ้าค่าบนหรือค่าล่างตัวใดตัวหนึ่งเข้าเกณฑ์ ถือว่าอยู่ในกลุ่มนั้น</p>
+        <p class="hint">ถ้าค่าบนกับค่าล่างอยู่คนละระดับ แอปจะแสดงระดับที่ผิดปกติกว่า<br>แพทย์วินิจฉัยจากค่าเฉลี่ยหลายวัน ไม่ใช่ครั้งเดียว และอาจตั้งเป้าหมายต่างกันในแต่ละคน</p>
+        <details class="rp-more bp-more">
+          <summary>เกณฑ์เมื่อวัดที่โรงพยาบาล</summary>
+          <table class="report-table"><thead><tr><th>ระดับ</th><th>ค่าบน</th><th></th><th>ค่าล่าง</th></tr></thead>
+            <tbody>${[['เหมาะสม', 'ต่ำกว่า 120', 'และ', 'ต่ำกว่า 80'], ['ปกติ', '120–129', 'และ', 'ต่ำกว่า 80'], ['กลุ่มเสี่ยง', '130–139', 'หรือ', '80–89'], ['สูง ระดับ 1', '140–159', 'หรือ', '90–99'], ['สูง ระดับ 2', '160–179', 'หรือ', '100–109'], ['สูง ระดับ 3', '180 ขึ้นไป', 'หรือ', '110 ขึ้นไป']].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>
+          <p class="hint">ค่าที่โรงพยาบาลมักสูงกว่าที่บ้าน: 140/90 ที่โรงพยาบาล เทียบได้กับ 135/85 ที่บ้าน</p>
+          <p class="hint">ที่มา: สมาคมความดันโลหิตสูงแห่งประเทศไทย แนวทางวัดความดันที่บ้าน พ.ศ. 2565 และแนวทางการรักษา พ.ศ. 2567<br>“สูงอันตราย” ใช้ตัวเลขเดียวกับระดับ 3 ของโรงพยาบาล ส่วน “ต่ำ” ใช้เกณฑ์สากลทั่วไป</p>
+        </details>
       </section>
 
       <section class="card">

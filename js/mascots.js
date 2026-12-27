@@ -37,6 +37,7 @@ const Mascot = (() => {
     // หมอหัวใจ กังวล / อ่อนแรง (ผลสูง / ต่ำ)
     heartHigh: `${feet(50, 70, 104)}${heartBody(face(60, 56, { mouth: 'sad' }))}<path d="M100 22q8 10 0 15-8-5 0-15z" fill="#58c4f5" ${L}/>`,
     heartLow: `${feet(50, 70, 104)}${heartBody(face(60, 58, { eyes: 'weak', mouth: 'flat' }))}`,
+    heartMid: `${feet(50, 70, 104)}${heartBody(face(60, 57, { mouth: 'flat' }))}`, // ค่อนข้างสูง
     // ป้ายเตือนตกใจ มีไซเรนบนหัว (สูงอันตราย)
     danger: `${feet(46, 74, 105)}<g class="ms-ring" style="transform-origin:60px 70px"><path d="M27 76Q13 70 10 54M93 76q14-6 17-22" fill="none" ${L}/>
       <path d="M53 31q7-11 14 0l36 64q5 10-6 10H23q-11 0-6-10z" fill="#ffd23f" ${L}/>
