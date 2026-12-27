@@ -360,12 +360,12 @@
 
   /* ---------------- router ---------------- */
   const main = $('#app');
-  const routes = { bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings };
+  const routes = { bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings, card: (el, sub) => IDCard.view(el, sub) };
 
   let dirty = false; // มีค่าที่กรอกไว้แต่ยังไม่บันทึก
   function render() {
     dirty = false;
-    const [name, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
+    const [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
     const view = routes[name] ? name : 'bp';
     if (name === 'metrics') history.replaceState(null, '', '#/bp');
     if (S.isDemo() && view !== 'summary' && view !== 'report') setDemo(false);
@@ -374,8 +374,8 @@
     document.body.classList.toggle('onboard', welcome);
     drawHero(welcome ? (onlyHeight() ? 'height' : 'welcome') : view === 'health' ? (sub || healthTab) : view);
     if (welcome) { $('#reminderBar').hidden = true; viewWelcome(main); return; }
-    $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === view));
-    routes[view](main, sub);
+    $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === (view === 'card' ? 'settings' : view)));
+    routes[view](main, sub, one);
     updateReminderBar();
   }
   /* ---------- ตัวการ์ตูนประจำหน้า ---------- */
@@ -388,6 +388,7 @@
     labs: ['drop', 'ผลเลือดเป็นอย่างไรบ้าง', 'จดไว้ที่นี่ หมอถามก็ตอบได้เลย', '#ffe3e8'],
     summary: ['pill', 'มาดูผลกัน', 'ยิ่งวัดครบ ผลยิ่งแม่น', '#d9f1fb'],
     report: ['board', 'พร้อมไปหาหมอแล้ว', 'ส่งออก PDF ให้หมอดูได้เลย', '#ffefd2'],
+    card: ['yay', 'บัตรของฉัน', 'ใส่รูปและแต่งบัตรได้ตามใจ', '#d9f1fb'],
     settings: ['plaster', 'ปรับให้ถนัดมือ', 'แก้ข้อมูลและขนาดตัวอักษรได้ที่นี่', '#ffeadb'],
   };
   function drawHero(key) {
@@ -401,11 +402,11 @@
   }
 
   /* ---------- สลับหน้า: เลื่อนเข้าตามทิศของเมนู (ใช้เฉพาะ transform/opacity ให้ลื่น) ---------- */
-  const ORDER = ['bp', 'meals', 'health', 'summary', 'report', 'settings'];
-  const SUBS = ['sleep', 'day', 'week', 'labs', 'month'];
+  const ORDER = ['bp', 'meals', 'health', 'summary', 'report', 'settings', 'card'];
+  const SUBS = ['sleep', 'day', 'week', 'labs', 'month', 'template'];
   const place = () => {
-    const [n, sub] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
-    return { view: ORDER.includes(n) ? n : 'bp', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) };
+    const [n, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
+    return { view: ORDER.includes(n) ? n : 'bp', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) + (one ? 0.5 : 0) };
   };
   let at = place();
   function slideIn(from, to) {
@@ -414,8 +415,8 @@
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const els = same ? [$('#hBody') || $('#sumBody') || main] : [main, $('#hero')];
     const anims = els.map(el => el.animate(
-      [{ opacity: 0.01, transform: still ? 'none' : `translate3d(${dir * 36}px, 0, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
-      { duration: still ? 160 : 340, easing: 'cubic-bezier(.2, .75, .25, 1)' }));
+      [{ opacity: 0.01, transform: still ? 'none' : `translate3d(${dir * 64}px, 0, 0) scale(.97)` }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }],
+      { duration: still ? 160 : 380, easing: 'cubic-bezier(.2, .75, .25, 1)' }));
     // ให้เบราว์เซอร์วาดหน้าใหม่ให้เสร็จก่อน แล้วค่อยเริ่มเลื่อน จะได้ไม่สะดุดกลางทาง
     anims.forEach(a => a.pause());
     let gone = false;
@@ -454,7 +455,7 @@
     }
     const from = at;
     bpShown = 20; mealAll = false;
-    if (from.view !== 'summary') { dayOffset = 0; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
+    if (from.view !== 'summary') { dayShown = 7; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
     render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
   });
   /* แตะเบิ้ล: แตะครั้งที่สองไปโดนป๊อปอัปที่เพิ่งเปิด → ไม่นับ (กันเลือก/ปิดโดยไม่ตั้งใจ) */
@@ -526,8 +527,15 @@
 
   let bpShown = 20; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
+  const GONE = 'รายการนี้ถูกลบไปแล้วในอีกหน้าต่าง จึงไม่ได้แก้';
+  /** ปุ่มฟ้ากลางเมนู: ไปหน้าหลักแล้วเริ่มวัดความดัน */
+  $('#navBP').addEventListener('click', () => {
+    if (/^#\/bp|^$/.test(location.hash)) { askRest(); return; }
+    window.addEventListener('hashchange', () => setTimeout(askRest, 260), { once: true });
+    location.hash = '#/bp';
+  });
   function askRest() {
-    if ($('.modal-back')) return;
+    if ($('.modal-back')) { toast('ปิดหน้าต่างที่เปิดอยู่ก่อน', 'warn'); return; }
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<div class="modal ask rest" role="dialog" aria-modal="true" aria-labelledby="rtTitle">
@@ -550,7 +558,7 @@
 
   /** ป๊อปอัปกรอกค่า · rec = แก้ไขรายการเดิม · only = กรอกเฉพาะน้ำหนัก/น้ำตาล */
   function bpForm(rec = null, only = false) {
-    if ($('.modal-back')) return;
+    if ($('.modal-back')) { toast('ปิดหน้าต่างที่เปิดอยู่ก่อน', 'warn'); return; }
     const el = document.createElement('div');
     el.className = 'modal-back';
     el.innerHTML = `<div class="modal bp-modal" role="dialog" aria-modal="true" aria-labelledby="bfTitle">
@@ -702,7 +710,9 @@
       }
       const data = { ts: f.ts.value, period, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
       if (rec) {
-        S.update('bp', rec.id, data); el.remove(); render(); toast('แก้ไขเรียบร้อย', 'ok');
+        const ok = S.update('bp', rec.id, data); el.remove(); render();
+        if (!ok) { toast(GONE, 'warn'); return; }
+        toast('แก้ไขเรียบร้อย', 'ok');
         const now = S.get('bp', rec.id);
         if (now && anyCrisis(now)) bpAlert(now, 'high'); // แก้เป็นค่าสูงอันตราย ต้องเตือนเหมือนตอนบันทึกใหม่
         return;
@@ -1270,7 +1280,8 @@
       const items = D.items.map(it => ({ ...it, na: itemNa(it) })), sum = Math.round(total());
       // รูปเก่า (ก่อน v1.7.3) ยังเก็บไว้ดูได้ ไม่มีการเพิ่มรูปใหม่แล้ว
       const rec = { ts, meal, text, tags, items, kcal: items.length ? sum : null, photo: !!(editRec && editRec.photo) };
-      if (editRec) S.update('meals', id, rec); else S.add('meals', { id, ...rec });
+      if (editRec && !S.update('meals', id, rec)) { resetDraft(); render(); toast(GONE, 'warn'); return; }
+      if (!editRec) S.add('meals', { id, ...rec });
       const wasEdit = !!editRec;
       resetDraft();
       const ks = items.length ? ksTxt(sum, sumNa(items)) : '';
@@ -1608,16 +1619,17 @@
   /* =========================================================
      3–4. สรุปรายสัปดาห์ / รายเดือน
      ========================================================= */
-  let dayOffset = 0, weekOffset = 0, weekMetric = 'sys', monthOffset = 0;
+  let dayShown = 7, weekOffset = 0, weekMetric = 'sys', monthOffset = 0;
 
-  function viewSummary(el, sub) {
+  function viewSummary(el, sub, one) {
     const mode = sub === 'month' || sub === 'week' ? sub : 'day';
     const tab = (k, t) => `<a href="#/summary/${k}" class="${mode === k ? 'active' : ''}" role="tab" aria-selected="${mode === k}">${t}</a>`;
     el.innerHTML = `
       <div class="tabs three" role="tablist">${tab('day', 'รายวัน')}${tab('week', 'รายสัปดาห์')}${tab('month', 'รายเดือน')}</div>
       <div id="sumBody"></div>${demoBtn()}`;
     bindDemo(el);
-    ({ day: viewDay, week: viewWeek, month: viewMonth })[mode]($('#sumBody', el));
+    if (mode === 'day' && /^\d{4}-\d\d-\d\d$/.test(one || '') && one <= today()) viewDay($('#sumBody', el), one);
+    else ({ day: viewDays, week: viewWeek, month: viewMonth })[mode]($('#sumBody', el));
   }
 
   /* ---------- ตัวอย่าง 7 วัน: ดูได้เฉพาะหน้าสรุป/รายงาน ออกแล้วกลับเป็นข้อมูลจริง ---------- */
@@ -1628,7 +1640,7 @@
   function setDemo(on) {
     if (!on && demoLink && !installed) { location.replace(location.pathname); return; }
     S.demo(on ? Demo.build(daysBetween(addDays(today(), -6), today()), (a, b) => mergeBP(b)) : null); // ตัวอย่างวัดรอบละครั้ง
-    dayOffset = 0; weekOffset = 0; monthOffset = 0;
+    dayShown = 7; weekOffset = 0; monthOffset = 0;
     rep.days = on ? 7 : 30;
   }
   function bindDemo(el) {
@@ -1736,7 +1748,6 @@
   /* ---------- น้ำหนัก/น้ำตาล ของช่วงที่เลือก ---------- */
   const ofKind = (ms, k) => ms.filter(m => m.kind === k);
   const chg = (a, b, unit) => { const d = Math.round((b - a) * 10) / 10; return Math.abs(d) < 0.1 ? 'เท่าเดิม' : `${d > 0 ? 'เพิ่ม' : 'ลด'} ${r1(Math.abs(d))}${unit}`; };
-  const metricTxt = ms => ms.map(m => (m.kind === 'weight' ? `<b>น้ำหนัก</b> ${r1(m.value)} กก.` : `<b>น้ำตาล</b> ${m.value} mg/dL <small>${GLU_CTX[m.context] || ''}</small>`)).join(' · ');
   function metricKpis(ms) {
     const w = ofKind(ms, 'weight'), g = ofKind(ms, 'glucose'), fast = g.filter(m => m.context === 'fasting'), gs = fast.length ? fast : g;
     if (!w.length && !g.length) return '';
@@ -1759,19 +1770,72 @@
     return `<p class="sd-headline ${parts.length ? '' : 'empty'}">${parts.length ? parts.join(' · ') : 'ยังไม่ได้บันทึกอะไรในวันนี้'}</p>`;
   }
 
-  function viewDay(el) {
-    const d = addDays(today(), -dayOffset);
+  /** จัดกลุ่มตามวันครั้งเดียว → on(วัน) คืนรายการของวันนั้น (ไม่ต้องไล่กรองซ้ำทุกวัน) */
+  function byDay(list) {
+    const m = new Map();
+    list.forEach(r => { const k = r.ts.slice(0, 10); if (m.has(k)) m.get(k).push(r); else m.set(k, [r]); });
+    return d => m.get(d) || [];
+  }
+  const dayWord = d => (d === today() ? 'วันนี้' : d === addDays(today(), -1) ? 'เมื่อวาน' : '');
+  const goDay = d => { location.hash = `#/summary/day/${d}`; };
+
+  /** การ์ดหนึ่งวัน: หัวข้อวันตัวใหญ่ + เฉพาะข้อมูลของวันนั้น */
+  function dayCard(d, bp, mt, sl, meals) {
+    const abn = bp.filter(isAbn).length, crisis = bp.some(anyCrisis), day = toDate(d);
+    const w = ofKind(mt, 'weight').pop(), g = ofKind(mt, 'glucose'), nights = nightsOf(sl), naps = sl.filter(isNap);
+    const k = dayKcal(meals, d), n = dayNa(meals, d);
+    const line = (art, name, val) => `<div class="dy-line">${Mascot(art)}<span>${name}</span><div>${val}</div></div>`;
+    const lines = [
+      w && line('scale', 'น้ำหนัก', `<b class="num">${r1(w.value)}</b> กก.`),
+      g.length && line('drop', 'น้ำตาล', g.map(m => `<div><b class="num">${m.value}</b> mg/dL <small>${GLU_CTX[m.context] || ''}</small></div>`).join('')),
+      nights.length && line('moonGood', 'นอน', nights.map(r => `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}</div>`).join('')),
+      naps.length && line('moonOk', 'งีบ', `<b>${fmtDur(naps.reduce((a, r) => a + r.mins, 0))}</b>`),
+      meals.length && line('apple', 'อาหาร', `<b>${meals.length} มื้อ</b>${k != null ? `<small>${kc(k)} แคล</small>` : ''}${n ? `<small class="${n.mg > NA_LIMIT ? 'na-high' : ''}">โซเดียม ${naNum(n)} มก.${n.mg > NA_LIMIT ? ' เกินเกณฑ์' : ''}</small>` : ''}`),
+    ].filter(Boolean).join('');
+    const tag = crisis ? ['bad', 'สูงอันตราย'] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
+    return `<article class="dy-card ${abn ? 'abn' : ''}" aria-labelledby="dy-${d}">
+        <header class="dy-head"><span class="dy-num num" aria-hidden="true">${day.getDate()}</span>
+          <h2 id="dy-${d}">${dayWord(d) || day.toLocaleDateString('th-TH', { weekday: 'long' })}<small>${dayWord(d) ? `${day.toLocaleDateString('th-TH', { weekday: 'long' })} ` : ''}${day.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}</small></h2>
+          <span class="dy-tag ${tag[0]}">${tag[1]}</span></header>
+        <div class="dy-body">
+          ${bp.length ? PERIOD_KEYS.map(p => {
+            const rs = bp.filter(r => r.period === p);
+            return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(bpWord).join('') : '<em>ไม่ได้วัด</em>'}</div></div>`;
+          }).join('') : ''}
+          ${lines}${bp.length || lines ? '' : `<p class="dy-empty">ยังไม่ได้บันทึกอะไรในวันนี้</p>`}
+        </div>
+        <a class="btn ghost dy-more" href="#/summary/day/${d}">ดูรายละเอียด${S.isDemo() ? '' : ' / แก้ไข'}</a>
+      </article>`;
+  }
+
+  /** รายวัน: หนึ่งวันหนึ่งการ์ด เรียงจากล่าสุด */
+  function viewDays(el) {
+    const [bp, mt, sl, meals] = ['bp', 'metrics', 'sleep', 'meals'].map(c => S.list(c, null, today()));
+    const on = [bp, mt, sl, meals].map(byDay);
+    const days = [...new Set([today(), ...[...bp, ...mt, ...sl, ...meals].map(r => r.ts.slice(0, 10))])].sort().reverse();
+    const left = days.length - dayShown;
+    el.innerHTML = `
+      <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${today()}" max="${today()}"></label>
+      <div class="dy-list">${days.slice(0, dayShown).map(d => dayCard(d, ...on.map(f => f(d)))).join('')}</div>
+      ${left > 0 ? `<button type="button" class="btn ghost big dy-old" data-old>ดูวันก่อนหน้านี้ (อีก ${kc(left)} วัน)</button>` : ''}`;
+    el.onclick = e => { if (e.target.closest('[data-old]')) { dayShown += 7; viewDays(el); } };
+    $('.sd-jump input', el).addEventListener('change', e => { const v = e.target.value; if (v && v <= today()) goDay(v); });
+  }
+
+  /** รายละเอียดของวันเดียว: ดูครบทุกอย่าง แก้ไข/ลบได้ */
+  function viewDay(el, d) {
     const bp = S.list('bp', d, d), mt = S.list('metrics', d, d), sl = S.list('sleep', d, d), meals = S.list('meals', d, d);
     const k = dayKcal(meals, d), nAbn = bp.filter(isAbn).length, nC = bp.filter(anyCrisis).length;
     const none = '<span class="sd-none">ไม่ได้บันทึก</span>';
     const act = (c, r) => (S.isDemo() ? '' : `<span class="sd-act">${c === 'bp' ? `<button type="button" class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>` : ''}<button type="button" class="btn danger sm" data-rm="${c}:${r.id}">ลบ</button></span>`);
     const row = (art, name, vals) => `<div class="sd-row">${art}<div class="sd-name">${name}</div><div class="sd-val">${vals.join('') || none}</div></div>`;
     el.innerHTML = `
+      <a class="btn ghost dy-back" href="#/summary/day">‹ กลับไปดูทุกวัน</a>
       <section class="card">
         <div class="range-nav">
           <button class="btn ghost sm" data-d="1" aria-label="วันก่อน">‹ ก่อนหน้า</button>
-          <div class="range-title">${['วันนี้', 'เมื่อวาน'][dayOffset] || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}<small>${fmtDay(d)}</small></div>
-          <button class="btn ghost sm" data-d="-1" ${dayOffset === 0 ? 'disabled' : ''} aria-label="วันถัดไป">ถัดไป ›</button>
+          <div class="range-title big">${dayWord(d) || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}<small>${fmtDay(d, { month: 'long', year: 'numeric' })}</small></div>
+          <button class="btn ghost sm" data-d="-1" ${d === today() ? 'disabled' : ''} aria-label="วันถัดไป">ถัดไป ›</button>
         </div>
         <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${d}" max="${today()}"></label>
         ${dayHeadline(bp, mt, sl, meals, nC, nAbn)}
@@ -1797,13 +1861,12 @@
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
-      if (b.dataset.rm) { if (confirm('ลบรายการนี้?')) { const [c, id] = b.dataset.rm.split(':'); S.remove(c, id); viewDay(el); } return; }
+      if (b.dataset.rm) { if (confirm('ลบรายการนี้?')) { const [c, id] = b.dataset.rm.split(':'); S.remove(c, id); viewDay(el, d); } return; }
       if (!b.dataset.d) return;
-      dayOffset = Math.max(0, dayOffset + Number(b.dataset.d)); viewDay(el);
+      const to = addDays(d, -Number(b.dataset.d)); if (to <= today()) location.replace(`#/summary/day/${to}`);
     };
     $('.sd-jump input', el).addEventListener('change', e => {
-      const n = Math.round((toDate(today()) - toDate(e.target.value || today())) / 864e5);
-      dayOffset = Math.max(0, n || 0); viewDay(el);
+      const v = e.target.value; if (v && v <= today()) location.replace(`#/summary/day/${v}`);
     });
   }
 
@@ -1812,18 +1875,20 @@
     const days = daysBetween(start, end);
     const list = S.list('bp', start, end);
     const meals = S.list('meals', start, end);
-    const at = (d, p) => list.filter(r => r.period === p && r.ts.startsWith(d));
+    const bpOn = byDay(list), at = (d, p) => bpOn(d).filter(r => r.period === p);
 
     const series = PERIOD_KEYS.map(p => ({
       label: PERIODS[p].th, color: PERIODS[p].color,
       values: days.map(d => { const rs = at(d, p); return topOf(rs, weekMetric); }),
       flags: days.map(d => at(d, p).some(isAbn)),
     }));
-    const abnDays = days.filter(d => list.some(r => r.ts.startsWith(d) && isAbn(r)));
+    const abnDays = days.filter(d => bpOn(d).some(isAbn));
     const weekMt = S.list('metrics', start, end);
     const sleeps = S.list('sleep', start, end);
     const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null);
     const nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
+    const on = [bpOn, byDay(weekMt), byDay(sleeps), byDay(meals)];
+    const has = days.slice().reverse().filter(d => on.some(f => f(d).length)), gap = days.filter(d => !has.includes(d));
 
     el.innerHTML = `
       <section class="card">
@@ -1836,6 +1901,9 @@
           return m ? `วัดความดันแล้ว ${m} จาก 7 วัน${abnDays.length ? ` · <b class="c-high">ผิดปกติ ${abnDays.length} วัน</b>` : ''}` : 'ยังไม่ได้วัดความดันในช่วงนี้'; })()}</p>
         ${list.length ? overview(list) : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
+      ${has.length ? `<h2 class="dy-title">ทีละวัน</h2>
+      <div class="dy-list">${has.map(d => dayCard(d, ...on.map(f => f(d)))).join('')}</div>
+      ${gap.length ? `<p class="dy-gap">ไม่มีบันทึกวันที่ ${gap.map(d => fmtDay(d, { year: undefined })).join(', ')}</p>` : ''}` : ''}
       ${lifeKpis(sleeps, kDays, nDays)}
       ${metricKpis(weekMt)}
       ${list.length ? `
@@ -1851,28 +1919,7 @@
         ${Charts.legend(series, '<span><i class="ring"></i>ผิดปกติ</span>')}
         ${Charts.line({ width: chartW(), fontPx: chartFont(), xLabels: days.map(d => (chartW() < chartFont() * 32 ? String(toDate(d).getDate()) : fmtDayShort(d))), series, refLines: refLines(weekMetric), ariaLabel: 'กราฟความดันรายสัปดาห์' })}
       </section>
-      <section class="card"><h2>แยกตามช่วงเวลา</h2>${periodRows(list)}</section>` : ''}
-      ${list.length || meals.length || sleeps.length || weekMt.length ? `
-      <section class="card">
-        <div class="card-head"><h2>รายวัน <small>(ความดัน การนอน อาหาร)</small></h2>${!list.length ? '' : abnDays.length ? `<span class="badge high">ผิดปกติ ${abnDays.length} วัน</span>` : '<span class="badge normal">ปกติทุกวัน</span>'}</div>
-        <div class="day-list">${days.slice().reverse().map(d => {
-            const bad = abnDays.includes(d);
-            const ms = meals.filter(m => m.ts.startsWith(d));
-            const tagCount = Object.keys(TAGS).map(t => [t, ms.filter(m => m.tags.includes(t)).length]).filter(([, c]) => c);
-            const any = PERIOD_KEYS.some(p => at(d, p).length);
-            return `<div class="day-row ${bad ? 'abn-row' : ''}">
-              <div class="dr-date">${bad ? '<span class="warn-dot" aria-label="มีค่าผิดปกติ">!</span>' : ''}${fmtDay(d, { weekday: 'long', year: undefined })}</div>
-              ${any ? `<div class="dr-cells">${PERIOD_KEYS.map(p => {
-                const rs = at(d, p);
-                return `<div class="dr-cell ${rs.some(isAbn) ? 'abn' : ''}"><span class="dr-p">${PERIODS[p].th}</span>${
-                  rs.length ? `${rs.flatMap(readings).map(bpVal).join('')}${rs.some(isAbn) ? `<small class="dr-st">${[...new Set(rs.map(recStatus).filter(s => s !== 'normal'))].map(s => STATUS[s].th).join(' / ')}</small>` : ''}` : '<span class="dr-dash">–</span>'}</div>`;
-              }).join('')}</div>` : '<div class="dr-none">ไม่มีการวัด</div>'}
-              ${sleeps.filter(r => r.ts.startsWith(d)).map(r => `<div class="dr-food"><b>การนอน</b> ${fmtDur(r.mins)}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''} ${sleepBadge(r)}</div>`).join('')}
-              ${metricTxt(S.list('metrics', d, d)) ? `<div class="dr-food">${metricTxt(S.list('metrics', d, d))}</div>` : ''}
-              ${ms.length ? `<div class="dr-food"><b>อาหาร</b> ${ms.length} มื้อ${dayKcal(ms, d) != null ? ` · ${ksTxt(dayKcal(ms, d), dayNa(ms, d))}` : ''} ${tagCount.map(([t, c]) => `<span class="tag-chip ${t}">${TAGS[t]}${c > 1 ? ` ×${c}` : ''}</span>`).join(' ')}</div>` : ''}
-            </div>`;
-          }).join('')}</div>
-      </section>` : ''}`;
+      <section class="card"><h2>แยกตามช่วงเวลา</h2>${periodRows(list)}</section>` : ''}`;
 
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -1902,8 +1949,7 @@
     const prev = monthRange(monthOffset + 1);
     const list = S.list('bp', start, end);
     const days = daysBetween(start, end);
-    const dayTop = (d, k) => topOf(list.filter(r => r.ts.startsWith(d)), k);
-    const dayAbn = d => list.some(r => r.ts.startsWith(d) && isAbn(r));
+    const onBp = byDay(list), dayTop = (d, k) => topOf(onBp(d), k), dayAbn = d => onBp(d).some(isAbn);
     const series = [
       { label: 'ค่าบน (SYS) สูงสุดของวัน', color: C_SYS, values: days.map(d => dayTop(d, 'sys')), flags: days.map(dayAbn) },
       { label: 'ค่าล่าง (DIA) สูงสุดของวัน', color: C_DIA, dash: true, values: days.map(d => dayTop(d, 'dia')) },
@@ -2079,10 +2125,11 @@
 
   /** ตารางรวมทุกเรื่อง วันละ 1 แถว (ช่วงไม่เกิน 31 วัน) */
   function dailyTable(days, list, metrics, sleeps, meals) {
-    const bp = (d, p) => { const rs = list.filter(r => r.period === p && r.ts.startsWith(d)); return rs.length ? rs.flatMap(readings).map(x => `<div>${bpVal(x)}</div>`).join('') : '–'; };
-    const val = (d, k) => ofKind(metrics, k).filter(m => m.ts.startsWith(d)).map(m => (k === 'weight' ? r1(m.value) : m.value)).join(', ') || '–';
-    const rows = days.filter(d => [list, metrics, sleeps, meals].some(a => a.some(r => r.ts.startsWith(d)))).map(d => {
-      const sl = sleeps.filter(r => r.ts.startsWith(d)), k = dayKcal(meals, d), n = dayNa(meals, d);
+    const [onB, onM, onS, onF] = [list, metrics, sleeps, meals].map(byDay);
+    const bp = (d, p) => { const rs = onB(d).filter(r => r.period === p); return rs.length ? rs.flatMap(readings).map(x => `<div>${bpVal(x)}</div>`).join('') : '–'; };
+    const val = (d, k) => ofKind(onM(d), k).map(m => (k === 'weight' ? r1(m.value) : m.value)).join(', ') || '–';
+    const rows = days.filter(d => [onB, onM, onS, onF].some(f => f(d).length)).map(d => {
+      const sl = onS(d), k = dayKcal(onF(d), d), n = dayNa(onF(d), d);
       return { d, bps: PERIOD_KEYS.map(p => bp(d, p)), sl: sl.length ? sl.map(r => (isNap(r) ? `<small>งีบ ${fmtDur(r.mins)}</small>` : `<span class="${r.mins < 360 ? 'na-high' : ''}">${fmtDur(r.mins)}</span>`)).join('<br>') : '–',
         w: val(d, 'weight'), g: val(d, 'glucose'), k: k != null ? kc(k) : '–', n: n ? `<span class="${n.mg > NA_LIMIT ? 'na-high' : ''}">${naNum(n)}</span>` : '–' };
     });
@@ -2353,16 +2400,20 @@
       }
       photo = p; show(); return true;
     };
-    const adjust = async img => { const p = await cropPhoto(img); if (p && keep(p)) full = img; };
+    const adjust = async (img, alpha) => {
+      const p = await cropPhoto(img); if (!p || !keep(p)) return;
+      if (alpha != null) try { await IDCard.setPhoto(img, alpha); } catch { /* บัตรใช้รูปโปรไฟล์แทน */ } // รูปใหม่ → บัตรใช้รูปเต็มความละเอียด
+      full = img; f.dispatchEvent(new Event('pf-photo'));
+    };
     $$('[data-photo]', el).forEach(i => i.addEventListener('change', async () => {
       const file = i.files[0]; i.value = '';
       if (!file) return;
-      try { await adjust(await loadPhoto(file, await needFlip(file, i.dataset.photo === 'cam'))); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
+      try { await adjust(await loadPhoto(file, await needFlip(file, i.dataset.photo === 'cam')), /png|webp|gif/.test(file.type)); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
     }));
     $('#pfCrop', el).addEventListener('click', async () => {
       try { await adjust(full || await loadPhoto(photo)); } catch { toast('เปิดรูปนี้ไม่ได้ ลองรูปอื่น', 'warn'); }
     });
-    $('#pfDel', el).addEventListener('click', () => { if (confirm('ลบรูปโปรไฟล์?') && keep('')) full = null; });
+    $('#pfDel', el).addEventListener('click', () => { if (confirm('ลบรูปโปรไฟล์?') && keep('')) { full = null; IDCard.setPhoto(null).catch(() => {}).then(() => f.dispatchEvent(new Event('pf-photo'))); } });
     const live = () => {
       const b = bmiOf(kgOf(f.weight.value), cmOf(f.height.value), num(f.age.value)), box = $('#pfBmi', el);
       box.hidden = !b; box.innerHTML = b ? bmiChip(b) : '';
@@ -2432,7 +2483,7 @@
         ${restoreBtn('ghost big')}
       </section>`;
     bindRestore(el);
-    bindProfile(el, () => { render(); window.scrollTo(0, 0); toast('บันทึกข้อมูลแล้ว', 'ok'); });
+    bindProfile(el, () => { render(); window.scrollTo(0, 0); openLock(); toast('บันทึกข้อมูลแล้ว', 'ok'); });
   }
 
   /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ----------
@@ -2533,6 +2584,71 @@
   }
   $('#brandBtn').addEventListener('click', () => openLogo());
 
+  /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
+  function openLock() {
+    if (needProfile() || S.isDemo() || $('#lock')) return;
+    if (!installed) return; // หน้าติดตั้งในเบราว์เซอร์ยังไม่ใช่ตัวแอป
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const k = document.createElement('section');
+    k.id = 'lock'; k.className = 'lock no-print'; k.setAttribute('aria-label', 'หน้าบัตรของฉัน');
+    k.innerHTML = `<div class="lk-top"><b class="lk-time num"></b><span class="lk-date"></span></div>
+      <div class="lk-mid"><p class="lk-hi">สวัสดี ${esc(S.settings().name)}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
+      <div class="lk-bot">
+        <div class="lk-slide"><span class="lk-txt">เลื่อนเพื่อเข้าใช้งาน</span><i class="lk-fill"></i>
+          <button type="button" class="lk-knob" aria-label="เข้าใช้งาน"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ar" d="M5 12h13M12.5 6l6 6-6 6"/><path class="ok" d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
+        <button type="button" class="lk-tap" hidden>แตะตรงนี้เพื่อเข้าใช้งาน</button>
+      </div>`;
+    k.style.top = `${$('.app-header').offsetHeight}px`;
+    document.body.append(k);
+    document.documentElement.classList.add('locked');
+    const behind = [main, $('.app-nav'), $('#hero'), $('#reminderBar')];
+    behind.forEach(x => { x.inert = true; });
+    const clock = () => { const d = new Date(); $('.lk-time', k).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', k).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); };
+    clock(); const tick = setInterval(clock, 5000);
+    IDCard.mount($('canvas', k));
+
+    const bar = $('.lk-slide', k), knob = $('.lk-knob', k), fill = $('.lk-fill', k), txt = $('.lk-txt', k);
+    let x = 0, from = null, moved = false, done = false, miss = 0;
+    const max = () => bar.clientWidth - knob.offsetWidth - 2 * knob.offsetLeft;
+    const set = v => {
+      x = Math.min(max(), Math.max(0, v)); const p = x / (max() || 1);
+      knob.style.transform = `translate3d(${x}px, 0, 0)`; fill.style.transform = `scaleX(${(x + knob.offsetWidth + knob.offsetLeft) / bar.clientWidth})`;
+      fill.style.opacity = Math.min(1, p * 3); txt.style.opacity = Math.max(0, 1 - p * 1.8);
+    };
+    const back = () => { bar.classList.add('ease'); set(0); if (++miss >= 2) $('.lk-tap', k).hidden = false; }; // เลื่อนไม่ถนัด → มีปุ่มให้แตะแทน
+    const unlock = () => {
+      if (done) return; done = true;
+      bar.classList.add('ease', 'done'); set(max());
+      try { if (navigator.vibrate) navigator.vibrate(18); } catch { /* ignore */ }
+      setTimeout(() => {
+        clearInterval(tick);
+        behind.forEach(b => { b.inert = false; });
+        document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
+        const end = () => k.remove();
+        if (!k.animate) { end(); return; }
+        const ease = 'cubic-bezier(.3, .7, .2, 1)';
+        k.style.pointerEvents = 'none';
+        k.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.18)' }], { duration: still ? 160 : 460, easing: 'ease-in', fill: 'forwards' }).onfinish = end;
+        setTimeout(end, 700);
+        if (!still) [[$('#hero'), 0], [main, 70], [$('.app-nav'), 160]].forEach(([b, delay]) => b.animate(
+          [{ opacity: 0, transform: b === main || b === $('#hero') ? 'translateY(46px) scale(.9)' : 'translateY(100%)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay, easing: ease, fill: 'backwards' }));
+      }, still ? 0 : 230);
+    };
+    knob.addEventListener('pointerdown', e => {
+      if (done) return;
+      bar.classList.remove('ease'); bar.classList.add('grab'); from = e.clientX - x; moved = false;
+      try { knob.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    knob.addEventListener('pointermove', e => { if (from == null || done) return; if (Math.abs(e.clientX - from - x) > 3) moved = true; set(e.clientX - from); });
+    const drop = () => { if (from == null) return; from = null; bar.classList.remove('grab'); if (x >= max() * 0.82) unlock(); else if (moved) back(); };
+    knob.addEventListener('pointerup', drop); knob.addEventListener('pointercancel', drop);
+    knob.addEventListener('click', e => {
+      if (e.detail === 0) { unlock(); return; } // คีย์บอร์ด / โปรแกรมอ่านหน้าจอ
+      if (!moved && !done) { bar.classList.add('ease'); set(max() * 0.22); setTimeout(() => { if (from == null && !done) back(); }, 260); } // แตะเฉยๆ → ขยับให้ดูว่าต้องเลื่อน
+    });
+    $('.lk-tap', k).addEventListener('click', unlock);
+  }
+
   function viewSettings(el) {
     const st = S.settings(), t = st.thresholds, rm = st.reminders;
     const ui = uiPrefs();
@@ -2543,6 +2659,8 @@
       <section class="card">
         <h2>ข้อมูลผู้ป่วย</h2>
         <p class="hint top">ชื่อและอายุแสดงในรายงาน · เก็บในเครื่องนี้เท่านั้น</p>
+        <a class="idc-mini" href="#/card" aria-label="เปิดบัตร HEALTH ID"><canvas class="idc-cv" id="pfCard"></canvas></a>
+        <a class="btn ghost idc-open" href="#/card">เปิดบัตร HEALTH ID</a>
         ${profileForm('บันทึกข้อมูล')}
       </section>
 
@@ -2603,7 +2721,13 @@
     }));
     $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
 
-    bindProfile(el, () => toast('บันทึกข้อมูลแล้ว', 'ok'));
+    bindProfile(el, () => { dirty = false; toast('บันทึกข้อมูลแล้ว', 'ok'); });
+    // บัตรตัวอย่างเปลี่ยนตามที่พิมพ์ทันที
+    const pf = $('#pfForm', el), sx = () => $('[name=sex]:checked', pf);
+    const drawCard = IDCard.mount($('#pfCard', el), { over: () => ({ name: pf.elements.name.value.trim(), age: num(pf.age.value), height: cmOf(pf.height.value), weight: kgOf(pf.weight.value), sex: sx() ? sx().value : '' }) });
+    pf.addEventListener('input', () => drawCard(true));
+    pf.addEventListener('change', () => drawCard(true));
+    pf.addEventListener('pf-photo', () => drawCard());
 
 
     $('#rmOn', el).addEventListener('change', async e => {
@@ -2740,8 +2864,13 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   /* ---------------- start ---------------- */
+  IDCard.init({
+    data: () => { const p = S.settings(), w = lastWeight(); return { name: p.name, age: p.age, sex: p.sex, height: p.height, weight: w ? w.value : null, photo: p.photo }; },
+    esc, toast, loadPhoto, needFlip,
+  });
   if (demoLink) { if (!/^#\/(summary|report)/.test(location.hash)) history.replaceState(null, '', '#/report'); setDemo(true); }
   render();
+  openLock();
   if (document.documentElement.classList.contains('boot')) { window.bootStarted = true; openLogo(true); }
   else $('#splash').remove();
   checkReminders();

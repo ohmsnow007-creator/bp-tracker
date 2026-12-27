@@ -172,10 +172,11 @@ const Store = (() => {
     update(coll, id, patch) {
       sync();
       const r = data[coll].find(x => x.id === id);
-      if (!r) return;
+      if (!r) return false; // ถูกลบไปแล้วจากอีกหน้าต่าง
       const old = { ...r };
       Object.assign(r, patch); sortColl(coll);
       try { save(); } catch (e) { Object.assign(r, old); sortColl(coll); throw e; } // เก็บไม่สำเร็จ → คืนค่าเดิม
+      return true;
     },
     remove(coll, id) { sync(); data[coll] = data[coll].filter(r => r.id !== id); save(); },
 

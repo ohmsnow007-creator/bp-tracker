@@ -3,13 +3,13 @@
    - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
    - เปลี่ยนเวอร์ชัน: ผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.25.2';
+const VERSION = '1.26.0';
 const CACHE = `bplog-${VERSION}`;
-const FONT_CACHE = 'bplog-fonts';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/app.js', 'js/install.js', 'js/update.js',
+  './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/app.js', 'js/install.js', 'js/update.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
+  'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/logo-lek-health.png',
+  ...[400, 500, 600, 700].flatMap(w => [`fonts/plex-thai-thai-${w}.woff2`, `fonts/plex-thai-latin-${w}.woff2`]),
 ];
 
 self.addEventListener('install', e => {
@@ -37,7 +37,7 @@ self.addEventListener('notificationclick', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k.startsWith('bplog-') && k !== CACHE && k !== FONT_CACHE).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k.startsWith('bplog-') && k !== CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -56,14 +56,6 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    e.respondWith(caches.open(FONT_CACHE).then(async c => {
-      const hit = await c.match(req);
-      const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit);
-      return hit || net;
-    }));
-    return;
-  }
   if (url.origin !== location.origin) return;
   if (url.pathname.endsWith('/version.json')) return; // ดึงจากเน็ตเสมอ
 
