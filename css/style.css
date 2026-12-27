@@ -1651,3 +1651,4 @@ html[data-fs="l"] .rt-tips li, html[data-fs="xl"] .rt-tips li { grid-template-co
 .sx.m { background: #e3f2fd; color: #0668b3; } .sx.f { background: #fdeaf1; color: #b3245f; }
 .sx:active, .sx:focus-visible { border-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .rt-pal .mascot { animation: none; } }
+.pf-name { margin: 6px 0 0; font-size: .95rem; font-weight: 600; color: var(--low); }

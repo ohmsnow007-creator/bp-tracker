@@ -2367,6 +2367,10 @@
       .some(m => Math.abs(Date.now() - new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) < 180000);
   }
 
+  /** ชื่อบนบัตรต้องอยู่บรรทัดเดียว: ไม่เกิน 25 ตัวอักษร (สระบน/ล่างและวรรณยุกต์ไม่กินที่ จึงไม่นับ) */
+  const NAME_MAX = 25;
+  const nameLen = s => [...s.trim().replace(/\p{M}/gu, '')].length;
+
   const profileForm = btn => {
     const st = S.settings(), w = lastWeight();
     return `<form id="pfForm" novalidate>
@@ -2377,7 +2381,8 @@
           <button type="button" class="btn ghost" id="pfCrop" ${st.photo ? '' : 'hidden'}>ปรับรูป</button>
           <button type="button" class="btn ghost" id="pfDel" ${st.photo ? '' : 'hidden'}>ลบรูป</button>
         </div></div>
-      <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล"></label>
+      <label class="field"><span>ชื่อผู้ป่วย</span><input name="name" type="text" maxlength="80" autocomplete="name" value="${esc(st.name)}" placeholder="ชื่อ-นามสกุล" aria-describedby="pfNameHint"></label>
+      <p class="pf-name" id="pfNameHint" aria-live="polite" hidden></p>
       <div class="pf-two pf-three">
         <label class="field"><span>อายุ <small>(ปี)</small></span><input name="age" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${st.age || ''}" placeholder="เช่น 60"></label>
         <label class="field"><span>ส่วนสูง <small>(ซม.)</small></span><input name="height" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="${st.height || ''}" placeholder="เช่น 160"></label>
@@ -2424,9 +2429,27 @@
       box.hidden = !b; box.innerHTML = b ? bmiChip(b) : '';
     };
     [f.age, f.height, f.weight].forEach(i => i.addEventListener('input', live)); live();
+    // ชื่อเต็มแล้ว → พิมพ์ต่อไม่ได้ · ชื่อเดิมที่ยาวเกินอยู่แล้ว ลบให้สั้นลงได้แต่เพิ่มไม่ได้
+    let okName = f.name.value, capped = false; // capped = เพิ่งตัดตัวอักษรทิ้ง → สระที่พิมพ์ตามมาต้องไม่ไปเกาะตัวก่อนหน้า
+    const lockName = () => {
+      if (capped && [...f.name.value].length > [...okName].length) f.name.value = okName; else capped = false;
+      const over = nameLen(f.name.value) > NAME_MAX;
+      if (over && nameLen(f.name.value) >= nameLen(okName)) {
+        const seg = [...f.name.value.matchAll(/\P{M}\p{M}*/gu)].map(m => m[0]); // ตัวอักษรพร้อมสระ/วรรณยุกต์ของมัน
+        while (nameLen(okName) <= NAME_MAX && nameLen(seg.join('')) > NAME_MAX) seg.pop();
+        f.name.value = nameLen(okName) > NAME_MAX ? okName : seg.join(''); capped = true;
+      }
+      okName = f.name.value;
+      const n = nameLen(okName), h = $('#pfNameHint', el);
+      h.hidden = n < NAME_MAX;
+      h.textContent = n < NAME_MAX ? '' : n === NAME_MAX ? `ครบ ${NAME_MAX} ตัวอักษรแล้ว` : `ยาวเกิน ${NAME_MAX} ตัวอักษร ตัวหนังสือบนบัตรจะเล็ก`;
+    };
+    f.name.addEventListener('input', e => { if (!e.isComposing) lockName(); });
+    f.name.addEventListener('compositionend', lockName);
     f.addEventListener('submit', e => {
       e.preventDefault();
       const height = cmOf(f.height.value);
+      lockName();
       const name = f.name.value.trim(), age = num(f.age.value), w = num(f.weight.value.replace(',', '.')), sx = $('[name=sex]:checked', f);
       const bad = !name ? ['name', 'กรุณาใส่ชื่อผู้ป่วย']
         : !(Number.isInteger(age) && age >= 1 && age <= 120) ? ['age', 'กรุณาใส่อายุเป็นตัวเลข 1–120 ปี']

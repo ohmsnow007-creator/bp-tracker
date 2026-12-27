@@ -115,8 +115,8 @@ const IDCard = (() => {
   const setFont = (g, s) => { g.font = `${g.heavy ? 600 : 500} ${s}px ${FONT}`; }; // หัวข้อหนา ที่เหลือหนาปานกลาง
   const put = (g, t, x, y, s) => { setFont(g, s); g.fillText(t, x, y); };
 
-  /** ข้อความในกรอบ: ย่อจนพอดี → ไม่พอ ตัดสองบรรทัด → ยังไม่พอ ใส่ … */
-  function fit(g, text, x, y, w, h, size, align = 'left') {
+  /** ข้อความในกรอบ: ย่อจนพอดี → ไม่พอ ตัดสองบรรทัด → ยังไม่พอ ใส่ … · one = บรรทัดเดียวเสมอ (ชื่อ) ย่อได้มากกว่า */
+  function fit(g, text, x, y, w, h, size, align = 'left', one = false) {
     const wide = (t, s) => { setFont(g, s); return g.measureText(t).width; };
     const ax = align === 'center' ? x + w / 2 : x;
     g.textAlign = align; g.textBaseline = 'alphabetic';
@@ -124,12 +124,12 @@ const IDCard = (() => {
     const down = (t, s) => { setFont(g, s); const m = g.measureText(t); return /[\u0E00-\u0E7F]/.test(t) ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent + g.measureText('ก').actualBoundingBoxAscent) / 4 : s * 0.35; };
     let s = Math.min(size, h * 0.78);
     if (/[\u0E00-\u0E7F]/.test(text)) { setFont(g, s); const m = g.measureText(text), tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; if (tall > h * 0.8) s *= h * 0.8 / tall; }
-    const floor = s * 0.55;
+    const floor = s * (one ? 0.34 : 0.55);
     while (s > floor && wide(text, s) > w) s -= 1;
     if (wide(text, s) <= w) { put(g, text, ax, y + h / 2 + down(text, s), s); return; }
     const cuts = [...text].map((c, i) => (c === ' ' ? i : -1)).filter(i => i > 0);
     const chars = [...text];
-    if (cuts.length) {
+    if (cuts.length && !one) {
       const cut = cuts.reduce((a, b) => (Math.abs(b - chars.length / 2) < Math.abs(a - chars.length / 2) ? b : a));
       const two = [chars.slice(0, cut).join(''), chars.slice(cut + 1).join('')];
       s = Math.min(size * 0.55, h * 0.33);
@@ -227,7 +227,7 @@ const IDCard = (() => {
     text(g, l) { g.fillStyle = l.color; g.heavy = l.id === 'title'; fit(g, l.text, l.x, l.y, l.w, l.h, l.size, l.align); g.heavy = false; },
     name(g, l, { data }) {
       rr(g, l.x, l.y, l.w, l.h, 64); g.fillStyle = l.fill; g.fill(); g.lineWidth = 8; g.strokeStyle = BLUE; g.stroke();
-      g.fillStyle = l.color; fit(g, valueOf('name', data), l.x + 44, l.y, l.w - 88, l.h, l.size, 'center');
+      g.fillStyle = l.color; fit(g, valueOf('name', data), l.x + 44, l.y, l.w - 88, l.h, l.size, 'center', true);
     },
     row(g, l, { data, tpl }) {
       const lw = l.w * 0.435;
