@@ -46,6 +46,7 @@ const Store = (() => {
   const DEFAULT_SETTINGS = {
     name: '', age: null, height: null, sex: '', photo: '', // sex: m / f / '' = ไม่ระบุ
     thresholds: { sysHigh: 135, diaHigh: 85, sysLow: 90, diaLow: 60 }, // เกณฑ์ความดันที่วัดที่บ้าน (เท่ากับ 140/90 ที่โรงพยาบาล)
+    showAvg: false, // ค่าเฉลี่ยความดันในรายงานแพทย์ (ปิดไว้ก่อน)
     reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
   };
 
@@ -73,7 +74,7 @@ const Store = (() => {
       sleep: good(d.sleep),
       labs: good(d.labs).filter(r => r.values),
       settings: {
-        ...base.settings, ...s,
+        ...base.settings, ...s, showAvg: s.showAvg === true,
         thresholds: { ...base.settings.thresholds }, // มาตรฐานทางการแพทย์ แก้ไม่ได้
         reminders: { ...base.settings.reminders, ...(s.reminders || {}) },
       },
@@ -118,6 +119,7 @@ const Store = (() => {
     if (Number.isInteger(o.age) && o.age >= 1 && o.age <= 120) out.age = o.age;
     if (isNum(o.height) && o.height >= 50 && o.height <= 250) out.height = o.height;
     if (o.sex === 'm' || o.sex === 'f') out.sex = o.sex;
+    if (o.showAvg === true) out.showAvg = true;
     if (typeof o.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(o.photo)) out.photo = o.photo;
     const rm = o.reminders && typeof o.reminders === 'object' ? o.reminders : {}, r = {};
     ['morning', 'noon', 'evening'].forEach(p => { if (/^\d\d:\d\d$/.test(rm[p])) r[p] = rm[p]; });

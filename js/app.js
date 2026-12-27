@@ -42,7 +42,6 @@
   const thaiDigits = s => String(s).replace(/[๐-๙]/g, d => THD.indexOf(d));
   const num = v => { if (v === '' || v == null) return null; const n = Number(thaiDigits(v)); return Number.isNaN(n) ? null : n; };
 
-  const PERIOD_HOURS = { morning: '04:00–10:59 น.', noon: '11:00–15:59 น.', evening: 'ตั้งแต่ 16:00 น.' }; // ตรงกับ suggestPeriod
   function suggestPeriod(ts) {
     const h = Number(ts.slice(11, 13));
     if (h >= 4 && h < 11) return 'morning';
@@ -144,31 +143,6 @@
     };
   }
 
-  /** ถามว่าจะกรอกน้ำหนัก/น้ำตาลด้วยไหม → true = ไม่กรอก บันทึกเลย, false = กลับไปกรอก */
-  function askExtras(miss) {
-    return new Promise(resolve => {
-      const what = miss.join('กับ'), box = document.createElement('div');
-      box.className = 'modal-back';
-      box.innerHTML = `<div class="modal ask" role="dialog" aria-modal="true" aria-labelledby="axTitle">
-          <div class="sr-pal">${Mascot('drop')}</div>
-          <h2 id="axTitle">กรอก${what}ด้วยไหม?</h2>
-          <p>ยังไม่ได้กรอก${what} ถ้าไม่ได้วัด ข้ามได้เลย</p>
-          <div class="modal-actions">
-            <button type="button" class="btn primary big" data-ax="back">กลับไปกรอก</button>
-            <button type="button" class="btn ghost big" data-ax="save">ไม่กรอก บันทึกเลย</button>
-          </div></div>`;
-      document.body.appendChild(box);
-      $('[data-ax=back]', box).focus({ preventScroll: true });
-      box.addEventListener('click', e => {
-        const b = e.target.closest('[data-ax]');
-        if (!b && e.target !== box) return;
-        box.remove();
-        resolve(!!b && b.dataset.ax === 'save');
-      });
-    });
-  }
-
-  /** ป๊อปอัปให้เลือก 1 ข้อ → Promise<key | null> */
   function choose({ title, sub = '', options, suggested, sugTag = 'ตามเวลาตอนนี้' }) {
     return new Promise(resolve => {
       const box = document.createElement('div');
@@ -350,9 +324,10 @@
     document.documentElement.dataset.fs = u.fs;
     document.documentElement.dataset.btn = u.btn;
   }
-  const chartFont = () => parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.78;
+  let paper = false; // กำลังทำ PDF: กราฟใช้ขนาดกระดาษ ไม่ใช่ขนาดจอ
+  const chartFont = () => (paper ? 11 : parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.78);
 
-  const chartW = () => Math.round(Math.min(760, Math.max(300, main.clientWidth - 64)));
+  const chartW = () => (paper ? 704 : Math.round(Math.min(760, Math.max(300, main.clientWidth - 64))));
 
   const periodChip = p => `<span class="pchip" style="--c:${PERIODS[p].color}">${PERIODS[p].th}</span>`;
   const statusBadge = st => `<span class="badge ${st}">${STATUS[st].mark} ${STATUS[st].th}</span>`;
@@ -579,6 +554,11 @@
           ${rec && rec.r2 ? `<p class="lcd-round">ครั้งที่ 2 <small>(ลบค่าออกทั้งหมด = ใช้ครั้งแรกครั้งเดียว)</small></p>${lcdTwo}` : ''}
           <p class="lcd-hint">กรอกตามหน้าจอเครื่องวัด เรียงจากซ้ายไปขวา</p>
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
+          <fieldset class="pd">
+            <legend>ช่วงเวลา <small>(เลือกให้ตามเวลา แตะเปลี่ยนได้)</small></legend>
+            <div class="seg three">${PERIOD_KEYS.map(p => `<label><input type="radio" name="period" value="${p}"><span>${PERIODS[p].th}</span></label>`).join('')}</div>
+            <p class="pd-hint" id="pdHint" aria-live="polite" hidden></p>
+          </fieldset>
           </div>
 
           ${rec ? '' : `<fieldset class="extra">
@@ -611,10 +591,17 @@
     document.body.appendChild(el);
 
     const f = $('#bpForm', el);
-    let chosen = null; // เลือกช่วงแล้ว แต่กลับไปกรอกน้ำหนัก/น้ำตาล → กดบันทึกอีกครั้งไม่ต้องเลือกซ้ำ
+    let pdSet = !!rec; // เลือกช่วงเอง (หรือแก้รายการเดิม) → ไม่เปลี่ยนตามเวลา
     let tsSet = false; // ผู้ใช้แก้เวลาเอง
     let dayOk = ''; // วันที่เก่ามากที่ยืนยันแล้ว
-    f.ts.addEventListener('change', () => { chosen = null; tsSet = true; });
+    const showPd = () => {
+      if (!pdSet && f.ts.value) f.period.value = suggestPeriod(f.ts.value);
+      const day = f.ts.value.slice(0, 10), dup = !rec && day && S.list('bp', day, day).some(r => r.period === f.period.value);
+      $('#pdHint', f).hidden = !dup;
+      $('#pdHint', f).textContent = dup ? `${day === today() ? 'วันนี้' : 'วันนั้น'}บันทึกช่วง${PERIODS[f.period.value].th}แล้ว บันทึกเพิ่มได้` : '';
+    };
+    f.ts.addEventListener('change', () => { tsSet = true; showPd(); });
+    $$('[name=period]', f).forEach(i => i.addEventListener('change', () => { pdSet = true; showPd(); }));
 
     if (rec) {
       const a = rec.r1 || rec;
@@ -623,10 +610,11 @@
         f.sys2.value = rec.r2.sys; f.dia2.value = rec.r2.dia; f.pulse2.value = rec.r2.pulse ?? '';
         attachNumberInputs([f.sys2, f.dia2, f.pulse2], { onChange: () => live() });
       }
-      f.ts.value = rec.ts; f.note.value = rec.note || '';
+      f.ts.value = rec.ts; f.note.value = rec.note || ''; f.period.value = rec.period;
     } else {
       f.ts.value = nowLocal();
     }
+    showPd();
 
     const live = () => {
       const two = f.sys2 && f.sys2.value && f.dia2.value;
@@ -667,9 +655,11 @@
       if (!hasBP && !only) return err('ยังไม่ได้กรอกค่าความดัน');
       if (w != null && (isNaN(w) || w < 20 || w > 300)) return err('น้ำหนักควรอยู่ระหว่าง 20–300 กก.');
       if (g != null && (g < 20 || g > 600)) return err('น้ำตาลกรอกได้ 20–600 mg/dL · ถ้าเครื่องขึ้น LO หรือ HI ให้ติดต่อโรงพยาบาลทันที');
-      if (!rec && !tsSet) f.ts.value = nowLocal(); // เปิดหน้าค้างไว้นาน → ใช้เวลาที่กดบันทึกจริง
+      const seenPd = f.period.value;
+      if (!rec && !tsSet) { f.ts.value = nowLocal(); showPd(); } // เปิดหน้าค้างไว้นาน → ใช้เวลาที่กดบันทึกจริง
       if (!f.ts.value) return err('กรุณาระบุวันและเวลา');
       if (isFuture(f.ts.value)) return err('วันและเวลาเลยเวลาปัจจุบัน ลองตรวจอีกครั้ง');
+      if (hasBP && f.period.value !== seenPd) return err(`ตอนนี้เป็นช่วง${PERIODS[f.period.value].th}แล้ว ตรวจช่วงเวลา แล้วกดบันทึกอีกครั้ง`);
       const day = f.ts.value.slice(0, 10);
       if (day !== dayOk && !(rec && rec.ts.startsWith(day))) { if (!oldOk(day)) return err('แก้วันที่ให้ถูก แล้วกดบันทึกอีกครั้ง'); dayOk = day; }
       const saveMetrics = () => {
@@ -694,26 +684,7 @@
         if (bad2) return err(`ครั้งที่ 2: ${bad2}`);
       }
       err('');
-      const period = chosen || await choose({
-        title: 'วัดช่วงไหน?',
-        sub: `<b class="num">${sys}/${dia}</b>${pulse ? ` · ชีพจร ${pulse}` : ''}`,
-        options: PERIOD_KEYS.map(p => ({ k: p, label: PERIODS[p].th, color: PERIODS[p].color, art: Mascot.scene(p), hint: `<span>${PERIOD_HOURS[p]}</span><span class="pk-st">${todayStatusNow(p).replace('เวลา', 'นัดวัด')}</span>` })),
-        suggested: rec ? rec.period : suggestPeriod(f.ts.value),
-        sugTag: rec ? 'ช่วงเดิม' : 'ตามเวลา',
-      });
-      if (!period) return;
-      // ยังไม่ได้กรอกน้ำหนัก/น้ำตาล → ถามครั้งเดียวก่อนบันทึก (ค่าสูงอันตราย ไม่ถาม ให้เห็นคำเตือนทันที)
-      const had = k => S.list('metrics', day, day).some(m => m.kind === k); // วันนั้นมีแล้ว ไม่ถามซ้ำ
-      const miss = rec || chosen || isCrisis({ sys, dia }) ? []
-        : [w == null && !had('weight') && 'น้ำหนัก', g == null && !had('glucose') && 'น้ำตาล'].filter(Boolean);
-      if (miss.length && !(await askExtras(miss))) {
-        chosen = period;
-        const to = miss[0] === 'น้ำหนัก' ? f.weight : f.glucose;
-        to.focus({ preventScroll: true });
-        $('.extra', f).scrollIntoView({ block: 'center', behavior: 'smooth' });
-        return;
-      }
-      const data = { ts: f.ts.value, period, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
+      const data = { ts: f.ts.value, period: f.period.value, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
       if (rec) {
         const ok = S.update('bp', rec.id, data); el.remove(); render();
         if (!ok) { toast(GONE, 'warn'); return; }
@@ -2044,39 +2015,58 @@
   /* =========================================================
      5. รายงานสำหรับหมอ (พิมพ์ / บันทึกเป็น PDF)
      ========================================================= */
-  const rep = { from: null, to: null, days: 30, metrics: true, labs: true, sleep: true, meals: true };
+  const rep = { from: null, to: null, days: 30, metrics: true, labs: true, sleep: true, meals: true, open: false };
+  const REP_KEY = 'bplog.rep'; // แบบรายงานที่เลือกไว้ในเครื่องนี้: short = ย่อ 1 หน้า
+  const isShort = () => localStorage.getItem(REP_KEY) === 'short';
+  const sheetHtml = () => (isShort() ? reportShort() : reportSheet());
+  const paperHtml = () => { paper = true; try { return sheetHtml(); } finally { paper = false; } };
 
   function viewReport(el) {
     if (rep.days) { rep.to = today(); rep.from = addDays(rep.to, -(rep.days - 1)); } // เปิดแอปค้างข้ามวัน ช่วงต้องเลื่อนตามวันนี้
     el.innerHTML = `
       <section class="card no-print">
-        <h1>รายงานสำหรับแพทย์</h1>
-        <p class="hint top">เลือกช่วงวัน แล้วกดส่งออกเป็น PDF ไปให้แพทย์ดู</p>
-        <div class="seg-tabs presets">
-          ${[7, 30, 90].map(n => `<button type="button" class="${rep.days === n ? 'on' : ''}" data-preset="${n}">${n} วัน</button>`).join('')}
+        <h1>ส่งรายงานให้หมอ</h1>
+        <button type="button" class="btn primary big rp-send" id="sendBtn">ส่ง PDF ให้หมอ</button>
+        <p class="hint rp-what" id="rpWhat"></p>
+        <div class="seg two" role="group" aria-label="แบบรายงาน">
+          ${[['full', 'แบบเต็ม'], ['short', 'แบบย่อ 1 หน้า']].map(([k, v]) => `<label><input type="radio" name="repKind" value="${k}" ${(k === 'short') === isShort() ? 'checked' : ''}><span>${v}</span></label>`).join('')}
         </div>
-        <div class="row2">
-          <label class="field"><span>ตั้งแต่วันที่</span><input type="date" id="rFrom" value="${rep.from}"></label>
-          <label class="field"><span>ถึงวันที่</span><input type="date" id="rTo" value="${rep.to}"></label>
-        </div>
-        <p class="ck-label">ใส่อะไรในรายงานบ้าง <small>(นอกจากความดัน)</small></p>
-        <div class="checks tiles">
-          <label><input type="checkbox" id="rMetrics" ${rep.metrics ? 'checked' : ''}> ${Mascot('scale')}<span>น้ำหนัก น้ำตาล</span></label>
-          <label><input type="checkbox" id="rLabs" ${rep.labs ? 'checked' : ''}> ${Mascot('drop')}<span>ผลเจาะเลือด</span></label>
-          <label><input type="checkbox" id="rSleep" ${rep.sleep ? 'checked' : ''}> ${Mascot('moonGood')}<span>การนอน</span></label>
-          <label><input type="checkbox" id="rMeals" ${rep.meals ? 'checked' : ''}> ${Mascot('apple')}<span>อาหารที่กิน</span></label>
-        </div>
-        <div class="actions">
-          <button class="btn primary big" id="printBtn">ส่งออก PDF / พิมพ์</button>
-        </div>
-        <p class="hint">เลือก <b>“บันทึกเป็น PDF”</b> ในหน้าต่างพิมพ์</p>
-        ${demoBtn()}
+        <details class="rp-more" ${rep.open ? 'open' : ''}>
+          <summary>ปรับเพิ่มเติม</summary>
+          <div class="seg-tabs presets">
+            ${[7, 30, 90].map(n => `<button type="button" class="${rep.days === n ? 'on' : ''}" data-preset="${n}">${n} วัน</button>`).join('')}
+          </div>
+          <div class="row2">
+            <label class="field"><span>ตั้งแต่วันที่</span><input type="date" id="rFrom" value="${rep.from}"></label>
+            <label class="field"><span>ถึงวันที่</span><input type="date" id="rTo" value="${rep.to}"></label>
+          </div>
+          <p class="ck-label">ใส่อะไรในรายงานบ้าง <small>(นอกจากความดัน)</small></p>
+          <div class="checks tiles">
+            <label><input type="checkbox" id="rMetrics" ${rep.metrics ? 'checked' : ''}> ${Mascot('scale')}<span>น้ำหนัก น้ำตาล</span></label>
+            <label><input type="checkbox" id="rLabs" ${rep.labs ? 'checked' : ''}> ${Mascot('drop')}<span>ผลเจาะเลือด</span></label>
+            <label><input type="checkbox" id="rSleep" ${rep.sleep ? 'checked' : ''}> ${Mascot('moonGood')}<span>การนอน</span></label>
+            <label><input type="checkbox" id="rMeals" ${rep.meals ? 'checked' : ''}> ${Mascot('apple')}<span>อาหารที่กิน</span></label>
+          </div>
+          <div class="actions"><button type="button" class="btn ghost" id="printBtn">พิมพ์ลงกระดาษ</button></div>
+          ${demoBtn()}
+        </details>
       </section>
       <h2 class="sheet-title no-print">ตัวอย่างรายงาน</h2>
-      <div class="sheet" id="sheet">${reportSheet()}</div>`;
+      <div class="sheet" id="sheet"></div>`;
 
     bindDemo(el);
-    const rerender = () => { $('#sheet', el).innerHTML = reportSheet(); };
+    const rerender = () => {
+      const sh = $('#sheet', el), a = rep.from < rep.to ? rep.from : rep.to, z = rep.from < rep.to ? rep.to : rep.from;
+      sh.classList.toggle('short', isShort()); sh.innerHTML = sheetHtml();
+      $('#rpWhat', el).innerHTML = `${rep.days ? `${rep.days} วันล่าสุด` : `${daysBetween(a, z).length} วัน`} · ${fmtDay(a, { year: undefined })} – ${fmtDay(z)}`;
+    };
+    rerender();
+    $('.rp-more', el).addEventListener('toggle', e => { rep.open = e.target.open; });
+    $$('[name=repKind]', el).forEach(i => i.addEventListener('change', () => {
+      try { localStorage.setItem(REP_KEY, i.value); } catch { /* ignore */ }
+      rerender();
+    }));
+    $('#sendBtn', el).addEventListener('click', e => sendReport(e.currentTarget));
     const custom = () => { rep.days = 0; $$('[data-preset]', el).forEach(b => b.classList.remove('on')); rerender(); };
     $('#rFrom', el).addEventListener('change', e => { rep.from = e.target.value || rep.from; custom(); });
     $('#rTo', el).addEventListener('change', e => { rep.to = e.target.value || rep.to; custom(); });
@@ -2087,11 +2077,63 @@
     $$('[data-preset]', el).forEach(b => b.addEventListener('click', () => {
       rep.days = Number(b.dataset.preset); viewReport(el);
     }));
-    $('#printBtn', el).addEventListener('click', () => {
-      const old = document.title;
-      document.title = `รายงานความดัน_${rep.from}_ถึง_${rep.to}`;
+    $('#printBtn', el).addEventListener('click', async () => {
+      const old = document.title, sh = $('#sheet', el);
+      if (isShort()) { // ย่อให้พอดีกระดาษแผ่นเดียว
+        const html = paperHtml();
+        try { sh.style.setProperty('--rep-zoom', await Pdf.zoomFor(html)); sh.innerHTML = html; } catch { /* พิมพ์ขนาดปกติ */ }
+        window.addEventListener('afterprint', rerender, { once: true });
+      }
+      document.title = reportName();
       window.print();
       document.title = old;
+    });
+  }
+
+  const reportName = () => {
+    const [a, z] = [rep.from, rep.to].sort();
+    return `รายงานความดัน_${S.isDemo() ? 'ตัวอย่าง_' : ''}${a}_ถึง_${z}`;
+  };
+  /** ทำไฟล์ PDF แล้วเปิดหน้าส่งของเครื่อง (LINE อีเมล ฯลฯ) · คอมพิวเตอร์ = ดาวน์โหลด */
+  async function sendReport(btn) {
+    const [a, z] = [rep.from, rep.to].sort();
+    // ผลเลือดเก่ากว่าช่วงที่เลือก รายงานใช้ผลล่าสุด จึงนับด้วย
+    if (!['bp', 'metrics', 'labs', 'sleep', 'meals'].some(k => (k === 'bp' || rep[k]) && S.list(k, k === 'labs' ? null : a, z).length)) { toast('ยังไม่มีข้อมูลในช่วงนี้ เลือกช่วงวันใหม่', 'warn'); return; }
+    const label = btn.textContent, name = reportName();
+    btn.disabled = true; btn.textContent = 'กำลังทำไฟล์...';
+    let file;
+    try { file = new File([(await Pdf.build(paperHtml(), { title: `รายงานความดัน ${fmtDay(a, { year: undefined })} – ${fmtDay(z)}`, one: isShort() })).blob], `${name}.pdf`, { type: 'application/pdf' }); }
+    catch (e) { console.warn('pdf', e); toast('ทำไฟล์ไม่สำเร็จ ลองอีกครั้ง หรือกด “ปรับเพิ่มเติม” แล้วเลือกพิมพ์', 'warn'); return; }
+    finally { btn.disabled = false; btn.textContent = label; }
+    if (!btn.isConnected) return; // ออกจากหน้านี้หรือเปลี่ยนช่วงวันไปแล้ว
+    if (!(matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] }))) {
+      download(file.name, file, file.type); toast('บันทึกไฟล์ PDF ในเครื่องแล้ว', 'ok'); return;
+    }
+    const share = async () => {
+      try { await navigator.share({ files: [file] }); return true; }
+      catch (e) {
+        if (e && e.name === 'AbortError') return true; // กดยกเลิกเอง
+        if (e && e.name === 'NotAllowedError') return false; // ทำไฟล์นาน เครื่องขอให้แตะอีกครั้ง
+        download(file.name, file, file.type); toast('บันทึกไฟล์ PDF ในเครื่องแล้ว', 'ok'); return true;
+      }
+    };
+    if (await share() || $('.modal-back')) return;
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = `<div class="modal ask" role="dialog" aria-modal="true" aria-labelledby="pdTitle">
+        <div class="sr-pal">${Mascot('board')}</div>
+        <h2 id="pdTitle">ไฟล์พร้อมแล้ว</h2>
+        <p>แตะปุ่มข้างล่าง แล้วเลือก LINE หรือแอปที่ใช้ส่ง</p>
+        <div class="modal-actions">
+          <button type="button" class="btn primary big" data-ax="send">ส่ง PDF ให้หมอ</button>
+          <button type="button" class="btn ghost big" data-ax="back">ปิด</button>
+        </div></div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', async e => {
+      const b = e.target.closest('[data-ax]');
+      if (!b && e.target !== box) return;
+      if (b && b.dataset.ax === 'send' && !(await share())) { download(file.name, file, file.type); toast('บันทึกไฟล์ PDF ในเครื่องแล้ว', 'ok'); }
+      box.remove();
     });
   }
 
@@ -2151,13 +2193,85 @@
         <p>นอน <b>${r.sl}</b> · น้ำหนัก <b>${r.w}</b> กก. · น้ำตาล <b>${r.g}</b><br><b>${r.k}</b> แคล / โซเดียม <b>${r.n}</b> มก.</p></div>`).join('')}</div>`;
   }
 
+  /** ค่าเฉลี่ยจากทุกครั้งที่วัด (เปิด/ปิดในตั้งค่า ค่าเริ่มต้นปิด) */
+  function avgTable(list) {
+    if (!S.settings().showAvg || !list.length) return '';
+    const cell = rs => {
+      const all = rs.flatMap(readings);
+      return all.length ? `${bpVal({ sys: r0(avg(all.map(x => x.sys))), dia: r0(avg(all.map(x => x.dia))) })}<br><small>${all.length} ครั้ง</small>` : '–';
+    };
+    return `<h2>ค่าเฉลี่ยความดัน <small>(mmHg)</small></h2>
+      <table class="report-table avg-table"><thead><tr>${PERIOD_KEYS.map(p => `<th>${PERIODS[p].th}</th>`).join('')}<th>รวมทั้งหมด</th></tr></thead>
+        <tbody><tr>${PERIOD_KEYS.map(p => `<td class="num">${cell(list.filter(r => r.period === p))}</td>`).join('')}<td class="num">${cell(list)}</td></tr></tbody></table>`;
+  }
+
+  const sheetHead = (from, to, n) => {
+    const st = S.settings(), t = st.thresholds;
+    return `<header class="sheet-head">
+        <div>
+          <p class="sheet-brand">LEK Health${S.isDemo() ? ' · ตัวอย่าง ข้อมูลสมมติ' : ''}</p>
+          <h1>รายงานสุขภาพ (วัดที่บ้าน)</h1>
+          <p>ช่วงวันที่ <b>${fmtDay(from, { month: 'long', year: 'numeric' })} – ${fmtDay(to, { month: 'long', year: 'numeric' })}</b> (${n} วัน)</p>
+        </div>
+        <dl>
+          <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
+          ${st.age ? `<div><dt>อายุ</dt><dd>${st.age} ปี</dd></div>` : ''}
+          ${st.height ? `<div><dt>ส่วนสูง</dt><dd>${r1(st.height)} ซม.</dd></div>` : ''}
+          ${st.sex ? `<div><dt>เพศ</dt><dd>${st.sex === 'm' ? 'ชาย' : 'หญิง'}</dd></div>` : ''}
+          <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
+          <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg (วัดที่บ้าน ผู้ใหญ่)</dd></div>
+        </dl>
+      </header>`;
+  };
+  /** กราฟค่าสูงสุดของแต่ละวัน */
+  function topChart(list, days, height) {
+    const t = S.settings().thresholds, dayTop = (d, k) => topOf(list.filter(r => r.ts.startsWith(d)), k);
+    return `${Charts.legend([{ label: 'ค่าบน (SYS)', color: C_SYS }, { label: 'ค่าล่าง (DIA)', color: C_DIA, dash: true }], '<span><i class="ring"></i>วันที่มีค่าเกินเกณฑ์</span>')}
+      ${Charts.line({ width: chartW(), fontPx: chartFont(),
+        xLabels: days.map(d => fmtDay(d, { year: undefined })),
+        height, endGap: paper ? 1 : 0,
+        series: [
+          { label: 'SYS', color: C_SYS, values: days.map(d => dayTop(d, 'sys')), flags: days.map(d => list.some(r => r.ts.startsWith(d) && isAbn(r))) },
+          { label: 'DIA', color: C_DIA, dash: true, values: days.map(d => dayTop(d, 'dia')) },
+        ],
+        refLines: [{ y: t.sysHigh, label: `SYS ${t.sysHigh}`, color: C_HIGH }, { y: t.diaHigh, label: `DIA ${t.diaHigh}`, color: C_HIGH }],
+      })}`;
+  }
+
+  /** แบบย่อ: สรุปทุกเรื่องใน 1 หน้า */
+  function reportShort() {
+    let { from, to } = rep;
+    if (from > to) [from, to] = [to, from];
+    const list = S.list('bp', from, to), days = daysBetween(from, to);
+    const metrics = rep.metrics ? S.list('metrics', from, to) : [], sleeps = rep.sleep ? S.list('sleep', from, to) : [], meals = rep.meals ? S.list('meals', from, to) : [];
+    const kDays = days.map(d => dayKcal(meals, d)).filter(v => v != null), nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
+    const lab = rep.labs ? S.list('labs', null, to).pop() : null; // ผลเลือดล่าสุด
+    const on = byDay(list), rows = days.filter(d => on(d).length), half = Math.ceil(rows.length / 2);
+    const tbl = ds => (ds.length ? `<table class="report-table"><thead><tr><th>วันที่</th>${PERIOD_KEYS.map(p => `<th>${PERIODS[p].th}</th>`).join('')}</tr></thead>
+        <tbody>${ds.map(d => `<tr><td>${fmtDay(d, { year: undefined })}</td>${PERIOD_KEYS.map(p => `<td class="num">${on(d).filter(r => r.period === p).flatMap(readings).map(bpVal).join('<br>') || '–'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
+    return `
+      ${sheetHead(from, to, days.length)}
+      ${!list.length ? empty('ไม่มีข้อมูลความดันในช่วงวันที่เลือก') : `
+      <h2>สรุปภาพรวม</h2>
+      ${overview(list)}
+      ${avgTable(list)}`}
+      <div class="sh-find">${list.length ? findings(list, from, to) : ''}${lifeFindings(metrics, sleeps, kDays, nDays)}</div>
+      ${lab ? `<p class="sh-lab"><b>ผลเจาะเลือดล่าสุด</b> (${fmtDay(lab.ts.slice(0, 10))}) ${LABS.filter(L => lab.values[L.k] != null).map(L => { const v = lab.values[L.k], q = labStatus(L, v); return `${L.code} ${q[0] === 'ok' ? labVal(v) : `<b>${labVal(v)} ${q[1]}</b>`}`; }).join(' · ')}</p>` : ''}
+      ${!list.length ? '' : `
+      <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
+      <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list)}</div>
+      <h2>กราฟค่าสูงสุดของแต่ละวัน</h2>
+      ${topChart(list, days, paper ? 165 : 210)}
+      ${days.length <= 31 ? `<h2>ความดันรายวัน <small>(mmHg) ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์</small></h2>
+      <div class="sh-two">${tbl(rows.slice(0, half))}${tbl(rows.slice(half))}</div>` : '<p class="small">ช่วงยาวกว่า 31 วัน ค่ารายวันดูได้ในรายงานแบบเต็ม</p>'}`}
+      <footer class="sheet-foot">ข้อมูลบันทึกด้วยตนเองจากเครื่องวัดความดันที่บ้าน · ใช้ประกอบการพิจารณาของแพทย์</footer>`;
+  }
+
   function reportSheet() {
     let { from, to } = rep;
     if (from > to) [from, to] = [to, from];
-    const st = S.settings(), t = st.thresholds;
     const list = S.list('bp', from, to);
     const days = daysBetween(from, to), twoCol = list.some(r => r.r2);
-    const dayTop = (d, k) => topOf(list.filter(r => r.ts.startsWith(d)), k);
     const metrics = rep.metrics ? S.list('metrics', from, to) : [];
     const meals = rep.meals ? S.list('meals', from, to) : [];
     // ผลเลือด: ในช่วงที่เลือก ถ้าไม่มีให้ใช้ผลล่าสุดก่อนหน้า
@@ -2169,41 +2283,18 @@
     const nDays = days.map(d => dayNa(meals, d)).filter(Boolean).map(n => n.mg);
 
     return `
-      <header class="sheet-head">
-        <div>
-          <p class="sheet-brand">LEK Health${S.isDemo() ? ' · ตัวอย่าง ข้อมูลสมมติ' : ''}</p>
-          <h1>รายงานสุขภาพ (วัดที่บ้าน)</h1>
-          <p>ช่วงวันที่ <b>${fmtDay(from, { month: 'long', year: 'numeric' })} – ${fmtDay(to, { month: 'long', year: 'numeric' })}</b> (${days.length} วัน)</p>
-        </div>
-        <dl>
-          <div><dt>ชื่อ</dt><dd>${esc(st.name) || '................................'}</dd></div>
-          ${st.age ? `<div><dt>อายุ</dt><dd>${st.age} ปี</dd></div>` : ''}
-          ${st.height ? `<div><dt>ส่วนสูง</dt><dd>${r1(st.height)} ซม.</dd></div>` : ''}
-          ${st.sex ? `<div><dt>เพศ</dt><dd>${st.sex === 'm' ? 'ชาย' : 'หญิง'}</dd></div>` : ''}
-          <div><dt>ออกรายงาน</dt><dd>${fmtDay(today(), { month: 'long', year: 'numeric' })}</dd></div>
-          <div><dt>เกณฑ์ที่ใช้</dt><dd>สูง ≥ ${t.sysHigh}/${t.diaHigh} · ต่ำ &lt; ${t.sysLow}/${t.diaLow} mmHg (วัดที่บ้าน ผู้ใหญ่)</dd></div>
-        </dl>
-      </header>
+      ${sheetHead(from, to, days.length)}
       ${!list.length ? empty('ไม่มีข้อมูลความดันในช่วงวันที่เลือก') : `
       <h2>สรุปภาพรวม</h2>
       ${overview(list)}
-      ${findings(list, from, to)}`}
+      ${findings(list, from, to)}${avgTable(list)}`}
       ${lifeFindings(metrics, sleeps, kDays, nDays)}
       ${dailyTable(days, list, metrics, sleeps, meals)}
       ${!list.length ? '' : `
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
       <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list)}</div>
       <h2>กราฟค่าสูงสุดของแต่ละวัน</h2>
-      ${Charts.legend([{ label: 'ค่าบน (SYS)', color: C_SYS }, { label: 'ค่าล่าง (DIA)', color: C_DIA, dash: true }], '<span><i class="ring"></i>วันที่มีค่าเกินเกณฑ์</span>')}
-      ${Charts.line({ width: chartW(), fontPx: chartFont(),
-        xLabels: days.map(d => fmtDay(d, { year: undefined })),
-        height: 250,
-        series: [
-          { label: 'SYS', color: C_SYS, values: days.map(d => dayTop(d, 'sys')), flags: days.map(d => list.some(r => r.ts.startsWith(d) && isAbn(r))) },
-          { label: 'DIA', color: C_DIA, dash: true, values: days.map(d => dayTop(d, 'dia')) },
-        ],
-        refLines: [{ y: t.sysHigh, label: `SYS ${t.sysHigh}`, color: C_HIGH }, { y: t.diaHigh, label: `DIA ${t.diaHigh}`, color: C_HIGH }],
-      })}
+      ${topChart(list, days, 250)}
       <h2>ค่าความดันทั้งหมด</h2>
       <p class="small">หน่วย mmHg (ค่าบน/ค่าล่าง) · ▲ สูงกว่าเกณฑ์ ▼ ต่ำกว่าเกณฑ์</p>
       <table class="report-table bp-table ${twoCol ? '' : 'one'}">
@@ -2752,6 +2843,12 @@
       </section>
 
       <section class="card">
+        <h2>รายงานสำหรับแพทย์</h2>
+        <label class="switch"><input type="checkbox" id="avgOn" ${st.showAvg ? 'checked' : ''}><span></span> แสดงค่าเฉลี่ยความดัน</label>
+        <p class="hint">เปิดแล้ว รายงานจะมีค่าเฉลี่ยเพิ่ม แยกเช้า กลางวัน เย็น</p>
+      </section>
+
+      <section class="card">
         <h2>เตือนเวลาวัดความดัน</h2>
         <label class="switch"><input type="checkbox" id="rmOn" ${rm.enabled ? 'checked' : ''}><span></span> เตือนตอนเปิดแอปอยู่</label>
         ${rm.enabled && 'Notification' in window && Notification.permission === 'denied' ? '<p class="hint">เครื่องนี้ปิดการแจ้งเตือนของแอปไว้ จะเห็นเฉพาะข้อความในแอป เปิดได้ในการตั้งค่าของเครื่อง</p>' : ''}
@@ -2786,6 +2883,10 @@
     pf.addEventListener('pf-photo', () => drawCard());
 
 
+    $('#avgOn', el).addEventListener('change', e => {
+      S.setSettings({ showAvg: e.target.checked });
+      toast(e.target.checked ? 'รายงานจะแสดงค่าเฉลี่ย' : 'รายงานจะไม่แสดงค่าเฉลี่ย', 'ok');
+    });
     $('#rmOn', el).addEventListener('change', async e => {
       const on = e.target.checked;
       if (on && 'Notification' in window && Notification.permission === 'default') {
@@ -2822,10 +2923,6 @@
 
   /* ---------------- แจ้งเตือน (ทำงานขณะเปิดแอป) ---------------- */
   const NOTI_KEY = 'bplog.notified';
-  function todayStatusNow(p) {
-    const st = periodStatus(S.list('bp', today(), today()))[p];
-    return st === 'done' ? 'วันนี้วัดแล้ว' : st === 'late' ? 'วันนี้ยังไม่ได้วัด' : `เวลา ${S.settings().reminders[p]} น.`;
-  }
   /** สถานะแต่ละช่วงของวันนี้: done = วัดแล้ว, late = ถึง/เลยเวลาแล้วแต่ยังไม่วัด, wait = ยังไม่ถึงเวลา */
   function periodStatus(todays) {
     const rm = S.settings().reminders;

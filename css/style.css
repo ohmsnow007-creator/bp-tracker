@@ -1133,7 +1133,6 @@ html[data-fs="xl"] .lcd-top { flex-direction: column; align-items: flex-start; g
 .pk-art .scene { width: 112px; flex: none; display: block; align-self: stretch; height: auto; min-height: 92px; }
 .pk-art .pk-label { justify-content: center; font-size: 1.3rem; padding: 8px 0; min-width: 0; color: var(--c); }
 .pk-art .pk-label small { display: flex; flex-direction: column; font-size: .85rem; line-height: 1.4; color: var(--ink-2); }
-.pk-art .pk-st { font-weight: 700; color: var(--ink); }
 .pk-art { position: relative; }
 .pk-art .pk-tag { position: absolute; top: 10px; right: 10px; }
 .pk-art .pk-label, .pk-art .pk-label small { white-space: nowrap; }
@@ -1652,3 +1651,44 @@ html[data-fs="l"] .rt-tips li, html[data-fs="xl"] .rt-tips li { grid-template-co
 .sx:active, .sx:focus-visible { border-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .rt-pal .mascot { animation: none; } }
 .pf-name { margin: 6px 0 0; font-size: .95rem; font-weight: 600; color: var(--low); }
+
+/* ---------- 1.28 ส่ง PDF · แบบย่อ 1 หน้า · ช่วงเวลาในฟอร์มวัดความดัน ---------- */
+.rp-send { width: 100%; min-height: 64px; font-size: 1.25rem; margin-top: 8px; }
+.rp-what { text-align: center; margin: 8px 0 14px; }
+.rp-more { margin-top: 14px; border-top: 1px solid var(--line); }
+.rp-more summary { display: flex; align-items: center; min-height: 52px; font-weight: 700; color: var(--primary); cursor: pointer; list-style: none; }
+.rp-more summary::-webkit-details-marker { display: none; }
+.rp-more summary::after { content: ""; width: 10px; height: 10px; margin: 0 4px 4px auto; border: solid var(--ink-2); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.rp-more[open] summary::after { transform: rotate(-135deg); margin-bottom: -4px; }
+.avg-table td, .avg-table th { text-align: center !important; }
+.sh-lab { margin: 10px 0 0; }
+.bp-table td:last-child small, .sheet-head dd { overflow-wrap: anywhere; min-width: 0; }
+.sh-two { display: flex; gap: 14px; align-items: flex-start; }
+.sh-two table { flex: 1 1 0; width: auto; }
+@media (max-width: 560px) { .sh-two { display: block; } .sh-two table { width: 100%; } .sh-two table + table thead { display: none; } }
+.sh-two td:last-child { text-align: center !important; }
+@media print {
+  .sheet.short { zoom: var(--rep-zoom, 1); }
+  .sheet.short .sheet-head { padding-bottom: 8px; }
+  .sheet.short .sheet-head dl { grid-template-columns: auto auto; gap: 0 18px; align-content: start; }
+  .sheet.short .sheet-head dt { min-width: 62px; }
+  .sheet.short .sheet-head dl div:last-child { grid-column: 1 / -1; }
+  .sheet.short h2 { margin: 8px 0 5px; padding-bottom: 2px; }
+  .sheet.short .ov { padding: 4px 14px; }
+  .sheet.short .ov-verdict, .sheet.short .ov-crisis { margin-top: 5px; }
+  .sheet.short .dist { margin: 6px 0 4px; height: 10px; }
+  .sheet.short .sh-find { display: flex; gap: 10px; }
+  .sheet.short .sh-find .findings { flex: 1 1 0; margin: 6px 0 0; padding: 3px 10px 3px 24px; }
+  .sheet.short .findings li { margin: 1px 0; }
+  .sheet.short .sh-lab { margin-top: 6px; }
+  .sheet.short table td, .sheet.short table th { padding-top: 1px; padding-bottom: 1px; }
+  .sheet.short .stats td br { display: none; }
+  .sheet.short .stats td small { display: inline; margin-left: 6px; }
+  .sheet.short .stats td.num { font-size: 12px; }
+  .sheet.short .legend { margin-bottom: 2px; }
+  .sheet.short .sheet-foot { margin-top: 8px; padding-top: 4px; }
+}
+.pd { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.pd legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
+.pd .seg { margin-bottom: 0; }
+.pd-hint { margin: 6px 0 0; color: var(--ink-2); font-size: .92rem; }
