@@ -10,7 +10,7 @@
 const IDCard = (() => {
   'use strict';
   const W = 1580, H = 996, KEY = 'bplog.card', PHOTO = 'card-photo', LOGO = 'icons/logo-lek-health.png';
-  const FONT = '"IBM Plex Sans Thai", "Noto Sans Thai", "Leelawadee UI", system-ui, sans-serif';
+  const FONT = '"Mitr", "IBM Plex Sans Thai", "Noto Sans Thai", "Leelawadee UI", system-ui, sans-serif';
   const NAVY = '#0a2a6b', BLUE = '#0b4fae', SKY = '#0a93e4';
   let A = null; // เครื่องมือจาก app.js: { data, esc, toast, loadPhoto, needFlip, rerender }
 
@@ -27,13 +27,13 @@ const IDCard = (() => {
   const row = (id, y) => ({ id, type: 'row', field: id, x: 52, y, w: 784, h: 92, size: 54, color: NAVY, fill: SKY });
   const deco = (id, kind, x, y, w, h, color, name) => ({ id, type: 'decor', kind, x, y, w, h, color, name });
   const base = () => ({
-    v: 1, lang: 'en', bg: { kind: 'theme', theme: 'sky' }, logo: '',
+    v: 2, lang: 'en', bg: { kind: 'theme', theme: 'sky' }, logo: '',
     layers: [
       deco('wave', 'wave', 850, 8, 730, 122, '#19c2f7'),
       { id: 'footer', type: 'panel', x: 0, y: 862, w: W, h: 134, fill: '#ffffff', name: 'แถบล่าง' },
-      { id: 'logo', type: 'logo', x: 54, y: 24, w: 162, h: 162 },
-      { id: 'divider', type: 'panel', x: 246, y: 52, w: 8, h: 98, fill: BLUE, name: 'เส้นคั่น' },
-      { id: 'title', type: 'text', text: 'HEALTH ID', x: 284, y: 42, w: 550, h: 118, size: 108, color: NAVY, name: 'หัวข้อบัตร' },
+      { id: 'logo', type: 'logo', x: 52, y: 34, w: 152, h: 152 },
+      { id: 'sub', type: 'text', text: 'LEK Health', x: 234, y: 134, w: 500, h: 50, size: 46, color: SKY, name: 'ชื่อแอป' },
+      { id: 'title', type: 'text', text: 'HEALTH ID', x: 230, y: 32, w: 600, h: 104, size: 104, color: NAVY, name: 'หัวข้อบัตร' },
       { id: 'name', type: 'name', x: 46, y: 218, w: 790, h: 156, size: 104, color: NAVY, fill: '#ffffff' },
       row('age', 406), row('sex', 513), row('height', 620), row('weight', 727),
       { id: 'photo', type: 'photo', x: 868, y: 122, w: 664, h: 730, r: 62, color: BLUE },
@@ -50,6 +50,22 @@ const IDCard = (() => {
   });
   const layerName = l => l.name || ({ logo: 'โลโก้', name: 'ชื่อ', photo: 'รูปภาพ', frame: 'ขอบบัตร', text: `ข้อความ “${l.text}”`, row: LABELS[l.field] && LABELS[l.field][1], decor: DECOR[l.kind] }[l.type]) || 'ส่วนประกอบ';
 
+  /* v1.27 จัดหัวบัตรใหม่: ชิ้นที่ผู้ใช้ไม่เคยแก้ → เปลี่ยนตามแบบใหม่ · ชิ้นที่แก้เองแล้ว คงไว้ */
+  const WAS = {
+    logo: { x: 54, y: 24, w: 162, h: 162 },
+    divider: { x: 246, y: 52, w: 8, h: 98, fill: BLUE },
+    title: { text: 'HEALTH ID', x: 284, y: 42, w: 550, h: 118, size: 108, color: NAVY },
+  };
+  function upgrade(t) {
+    if (t.v !== 1) return t;
+    t.v = 2;
+    const at = id => t.layers.findIndex(l => l.id === id), nu = base().layers;
+    if (!t.logo && Object.keys(WAS).every(id => at(id) >= 0 && !t.layers[at(id)].hidden && Object.entries(WAS[id]).every(([k, v]) => t.layers[at(id)][k] === v))) {
+      [['logo', 'logo'], ['divider', 'sub'], ['title', 'title']].forEach(([o, n]) => { t.layers[at(o)] = nu.find(l => l.id === n); });
+    }
+    return t;
+  }
+
   /* ---------------- เก็บ/อ่าน ---------------- */
   const copy = o => JSON.parse(JSON.stringify(o));
   const okTpl = t => t && Array.isArray(t.layers) && t.bg && t.layers.every(l => l && l.id && l.type && [l.x, l.y, l.w, l.h].every(Number.isFinite));
@@ -60,8 +76,8 @@ const IDCard = (() => {
     const p = d.pos || {};
     st = {
       pos: { z: p.z >= 1 && p.z <= 4 ? p.z : 1, x: +p.x || 0, y: +p.y || 0 },
-      cur: okTpl(d.cur) ? d.cur : base(),
-      saved: Array.isArray(d.saved) ? d.saved.filter(s => s && okTpl(s.tpl)) : [],
+      cur: okTpl(d.cur) ? upgrade(d.cur) : base(),
+      saved: Array.isArray(d.saved) ? d.saved.filter(s => s && okTpl(s.tpl)).map(s => ({ ...s, tpl: upgrade(s.tpl) })) : [],
       imgs: Array.isArray(d.imgs) ? d.imgs : [],
     };
     return st;
@@ -83,7 +99,7 @@ const IDCard = (() => {
     return cache.get(src);
   };
   let fonts = null;
-  const loadFonts = () => fonts || (fonts = Promise.all(['HEALTH 0', 'ชื่อ'].map(t => document.fonts.load(`700 60px ${FONT}`, t))).catch(() => {}));
+  const loadFonts = () => fonts || (fonts = Promise.all([500, 600].flatMap(w => ['HEALTH 0', 'ชื่อ'].map(t => document.fonts.load(`${w} 60px ${FONT}`, t)))).catch(() => {}));
   async function assets(tpl, data) {
     const [logo, bg, photo] = await Promise.all([
       (tpl.logo ? Photos.url(tpl.logo) : Promise.resolve(null)).then(u => image(u || LOGO)),
@@ -96,16 +112,16 @@ const IDCard = (() => {
 
   /* ---------------- วาด ---------------- */
   const rr = (g, x, y, w, h, r) => { r = Math.max(0, Math.min(r, w / 2, h / 2)); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const setFont = (g, s) => { g.font = `700 ${s}px ${FONT}`; };
-  const put = (g, t, x, y, s) => { g.lineJoin = 'round'; g.lineWidth = s * 0.035; g.strokeStyle = g.fillStyle; g.strokeText(t, x, y); g.fillText(t, x, y); }; // เส้นขอบมน ให้ตัวอักษรดูนุ่ม
+  const setFont = (g, s) => { g.font = `${g.heavy ? 600 : 500} ${s}px ${FONT}`; }; // หัวข้อหนา ที่เหลือหนาปานกลาง
+  const put = (g, t, x, y, s) => { setFont(g, s); g.fillText(t, x, y); };
 
   /** ข้อความในกรอบ: ย่อจนพอดี → ไม่พอ ตัดสองบรรทัด → ยังไม่พอ ใส่ … */
   function fit(g, text, x, y, w, h, size, align = 'left') {
     const wide = (t, s) => { setFont(g, s); return g.measureText(t).width; };
     const ax = align === 'center' ? x + w / 2 : x;
     g.textAlign = align; g.textBaseline = 'alphabetic';
-    // กึ่งกลางแนวตั้ง: อังกฤษยึดความสูงตัวพิมพ์ใหญ่ · ไทยยึดขอบจริง (รวมสระบน/ล่าง)
-    const down = (t, s) => { setFont(g, s); const m = g.measureText(t); return /[\u0E00-\u0E7F]/.test(t) ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 : s * 0.35; };
+    // กึ่งกลางแนวตั้ง: อังกฤษยึดความสูงตัวพิมพ์ใหญ่ · ไทยเฉลี่ยตัวพยัญชนะกับขอบจริง (รวมสระบน/ล่าง)
+    const down = (t, s) => { setFont(g, s); const m = g.measureText(t); return /[\u0E00-\u0E7F]/.test(t) ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent + g.measureText('ก').actualBoundingBoxAscent) / 4 : s * 0.35; };
     let s = Math.min(size, h * 0.78);
     if (/[\u0E00-\u0E7F]/.test(text)) { setFont(g, s); const m = g.measureText(text), tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; if (tall > h * 0.8) s *= h * 0.8 / tall; }
     const floor = s * 0.55;
@@ -205,10 +221,10 @@ const IDCard = (() => {
     logo(g, l, { as, tpl }) {
       if (!as.logo) return;
       const k = Math.min(l.w / as.logo.width, l.h / as.logo.height), w = as.logo.width * k, h = as.logo.height * k; // คงสัดส่วนเดิมเสมอ
-      if (!tpl.logo) { rr(g, l.x + (l.w - w) / 2, l.y + (l.h - h) / 2, w, h, w * 0.09); g.clip(); }
+      if (!tpl.logo) { rr(g, l.x + (l.w - w) / 2, l.y + (l.h - h) / 2, w, h, w * 0.24); g.clip(); }
       g.drawImage(as.logo, l.x + (l.w - w) / 2, l.y + (l.h - h) / 2, w, h);
     },
-    text(g, l) { g.fillStyle = l.color; fit(g, l.text, l.x, l.y, l.w, l.h, l.size, l.align); },
+    text(g, l) { g.fillStyle = l.color; g.heavy = l.id === 'title'; fit(g, l.text, l.x, l.y, l.w, l.h, l.size, l.align); g.heavy = false; },
     name(g, l, { data }) {
       rr(g, l.x, l.y, l.w, l.h, 64); g.fillStyle = l.fill; g.fill(); g.lineWidth = 8; g.strokeStyle = BLUE; g.stroke();
       g.fillStyle = l.color; fit(g, valueOf('name', data), l.x + 44, l.y, l.w - 88, l.h, l.size, 'center');

@@ -12,6 +12,13 @@
 @font-face { font-family: "IBM Plex Sans Thai"; font-weight: 600; font-display: swap; src: url(../fonts/plex-thai-latin-600.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "IBM Plex Sans Thai"; font-weight: 700; font-display: swap; src: url(../fonts/plex-thai-thai-700.woff2) format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
 @font-face { font-family: "IBM Plex Sans Thai"; font-weight: 700; font-display: swap; src: url(../fonts/plex-thai-latin-700.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+/* Mitr ไม่ใช้ตัวเลข: เลข 0 ของฟอนต์นี้มีขีดทับ อ่านเป็น 8 ได้ → ตัวเลขใช้ IBM Plex ตัวหนา */
+@font-face { font-family: "Mitr"; font-weight: 500; font-display: swap; src: url(../fonts/plex-thai-latin-700.woff2) format("woff2"); unicode-range: U+0030-0039; }
+@font-face { font-family: "Mitr"; font-weight: 600; font-display: swap; src: url(../fonts/plex-thai-latin-700.woff2) format("woff2"); unicode-range: U+0030-0039; }
+@font-face { font-family: "Mitr"; font-weight: 500; font-display: swap; src: url(../fonts/mitr-thai-500.woff2) format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Mitr"; font-weight: 500; font-display: swap; src: url(../fonts/mitr-latin-500.woff2) format("woff2"); unicode-range: U+0000-002F, U+003A-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Mitr"; font-weight: 600; font-display: swap; src: url(../fonts/mitr-thai-600.woff2) format("woff2"); unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: "Mitr"; font-weight: 600; font-display: swap; src: url(../fonts/mitr-latin-600.woff2) format("woff2"); unicode-range: U+0000-002F, U+003A-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 :root {
   --bg: #eef5f7;
   --surface: #ffffff;
@@ -33,6 +40,7 @@
   --normal-soft: #dcf3e8;
   --radius: 18px;
   --shadow: 0 1px 2px rgba(11, 31, 38, .06), 0 4px 14px rgba(11, 31, 38, .06);
+  --head: "Mitr", "IBM Plex Sans Thai", "Noto Sans Thai", system-ui, sans-serif;
   --font: "IBM Plex Sans Thai", "Noto Sans Thai", "Leelawadee UI", "Sarabun", system-ui, sans-serif;
 }
 
@@ -1602,3 +1610,44 @@ html.locked .app-nav { visibility: hidden; }
 #sumBody > .sd-jump { margin: 0 0 16px; }
 .range-title.big { font-size: 1.35rem; } .range-title.big small { font-size: .95rem; }
 @media (max-width: 374px) { .dy-bp, .dy-line { grid-template-columns: minmax(64px, .7fr) minmax(0, 1.6fr); } .dy-bp .scene, .dy-line .mascot { display: none; } }
+
+/* ===================== v1.27: ฟอนต์หัวข้อ หน้าเปิดบัตร ป๊อปอัปก่อนวัด ===================== */
+h1, h2, h3, .btn, button.brand, .lz-name, .lz-mini, .hero-say b, .lock, .modal .btn { font-family: var(--head); font-weight: 500; }
+.sheet h1, .sheet h2, .sheet h3 { font-family: var(--font); font-weight: 700; } /* รายงานแพทย์คงเดิม */
+
+html.locked, html.locked body { background: #0279b8; }
+html.locked .app-header { z-index: 41; background: transparent; box-shadow: none; }
+.lock { top: 0; justify-content: flex-start; gap: 0; background: radial-gradient(110% 46% at 50% 46%, rgba(94, 205, 255, .85), rgba(94, 205, 255, 0) 72%), linear-gradient(#0279b8, #0365a6 58%, #02447c); }
+.lk-mid { position: relative; margin: auto; padding: 8px 0 22px; }
+.lk-time { font-size: clamp(3rem, 17vw, 5rem); letter-spacing: 0; font-variant-numeric: normal; }
+.lk-date { display: block; margin-top: 6px; font-size: 1.1rem; }
+.lk-hi { margin: clamp(14px, 4vh, 34px) 0 12px; font-size: 1.3rem; font-weight: 500; }
+.lk-card { box-shadow: 0 0 0 5px rgba(255, 255, 255, .32), 0 22px 48px rgba(2, 25, 60, .42); }
+.lk-bot { position: relative; flex: none; }
+.lk-slide { height: 74px; border-radius: 37px; background: rgba(2, 30, 66, .42); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .28), inset 0 3px 10px rgba(0, 12, 34, .35); }
+.lk-knob { left: 6px; top: 6px; width: 76px; height: 62px; border-radius: 31px; }
+.lk-txt { font-weight: 500; inset: 0 18px 0 88px; }
+.lk-tap { font-family: var(--head); font-weight: 500; border-radius: 27px; }
+@media (max-height: 560px) { .lk-time { font-size: 2.2rem; } .lk-hi { margin: 8px 0; } }
+
+.modal.rest, .modal.sexask { border-top: 0; border-radius: 28px; }
+.modal.rest { padding: 0 20px 20px; overflow: hidden auto; }
+.rt-top { position: relative; display: grid; place-items: end center; height: 112px; margin: 0 -20px; background: radial-gradient(130% 120% at 50% 0, #46b8f3, #0a78c8); border-radius: 0 0 50% 50%/0 0 34px 34px; }
+.rt-pal { display: grid; place-items: center; width: 124px; height: 124px; margin-bottom: -34px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 10px rgba(255, 255, 255, .28), 0 8px 22px rgba(6, 60, 110, .2); }
+.rt-pal .mascot { width: 92px; height: 89px; animation: breath 5s ease-in-out infinite; } .rt-pal .ms-wave { animation: none; }
+.modal.rest h2 { margin: 48px 0 16px; font-size: 1.6rem; line-height: 1.3; color: #0a3d78; }
+.modal.rest h2 small { display: block; font-size: 1.05rem; font-weight: 500; color: var(--ink-3); }
+.rt-tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rt-tips li { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 12px 4px 10px; border-radius: 18px; background: #e8f5fd; font-size: .98rem; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.rt-tips svg { width: 34px; height: 34px; fill: none; stroke: #0a78c8; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html[data-fs="l"] .rt-tips, html[data-fs="xl"] .rt-tips { grid-template-columns: 1fr; }
+html[data-fs="l"] .rt-tips li, html[data-fs="xl"] .rt-tips li { grid-template-columns: 40px auto; justify-content: start; align-items: center; gap: 14px; padding: 8px 18px; text-align: left; }
+.modal.sexask { outline: none; }
+.modal.rest .btn.primary { border-color: transparent; background: linear-gradient(160deg, #1a86d6, #0668b3); box-shadow: 0 8px 20px rgba(6, 104, 179, .32); }
+.modal.rest .btn, .modal.sexask .btn { border-radius: 18px; }
+.sx-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.sx { display: grid; justify-items: center; gap: 8px; padding: 18px 8px 14px; border: 2.5px solid transparent; border-radius: 22px; font: 500 1.35rem var(--head); cursor: pointer; }
+.sx svg { width: 76px; height: 76px; fill: currentColor; }
+.sx.m { background: #e3f2fd; color: #0668b3; } .sx.f { background: #fdeaf1; color: #b3245f; }
+.sx:active, .sx:focus-visible { border-color: currentColor; }
+@media (prefers-reduced-motion: reduce) { .rt-pal .mascot { animation: none; } }

@@ -374,8 +374,9 @@
     document.body.classList.toggle('onboard', welcome);
     drawHero(welcome ? (onlyHeight() ? 'height' : 'welcome') : view === 'health' ? (sub || healthTab) : view);
     if (welcome) { $('#reminderBar').hidden = true; viewWelcome(main); return; }
-    $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === (view === 'card' ? 'settings' : view)));
+    $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === (view === 'card' ? 'settings' : view === 'health' ? (sub || healthTab) : view)));
     routes[view](main, sub, one);
+    askSex();
     updateReminderBar();
   }
   /* ---------- ตัวการ์ตูนประจำหน้า ---------- */
@@ -538,13 +539,17 @@
     if ($('.modal-back')) { toast('ปิดหน้าต่างที่เปิดอยู่ก่อน', 'warn'); return; }
     const box = document.createElement('div');
     box.className = 'modal-back';
+    const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
     box.innerHTML = `<div class="modal ask rest" role="dialog" aria-modal="true" aria-labelledby="rtTitle">
-        <div class="sr-pal breathing">${Mascot('heart')}</div>
-        <h2 id="rtTitle">นั่งพัก 5 นาทีก่อนวัด</h2>
-        <p>นั่งพิงหลัง วางเท้าราบกับพื้น ไม่พูดคุย</p>
-        <p>วัดเสร็จแล้ว กด<b>ตกลง</b>เพื่อกรอกค่า</p>
+        <div class="rt-top"><span class="rt-pal">${Mascot('heart')}</span></div>
+        <h2 id="rtTitle">นั่งพัก 5 นาที<small>ก่อนวัดความดัน</small></h2>
+        <ul class="rt-tips">
+          <li>${ic('M7 3v10h9.500v8M7 13v8')}<span>นั่งพิงหลัง</span></li>
+          <li>${ic('M9 3v9.500c0 2.500-5 2-5 5.500h10V3M3 21h18')}<span>วางเท้าราบ</span></li>
+          <li>${ic('M8 5h12v11h-2M14.500 16H12l-5 4v-4H4V5M3 2.500l18 19')}<span>ไม่พูดคุย</span></li>
+        </ul>
         <div class="modal-actions">
-          <button type="button" class="btn primary big" data-rest="ok">ตกลง</button>
+          <button type="button" class="btn primary big" data-rest="ok">วัดเสร็จแล้ว กรอกค่า</button>
           <button type="button" class="btn ghost big" data-ax="back">ไว้ทีหลัง</button>
         </div></div>`;
     document.body.appendChild(box);
@@ -2379,8 +2384,8 @@
         <label class="field"><span>น้ำหนัก <small>(กก.)</small></span><input name="weight" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="${w ? w.value : ''}" placeholder="เช่น 65"></label>
       </div>
       <p class="bmi-live" id="pfBmi" aria-live="polite" hidden></p>
-      <fieldset class="seg three pf-sex"><legend>เพศ <small>(ใช้ดูเกณฑ์ผลเลือด)</small></legend>
-        ${[['m', 'ชาย'], ['f', 'หญิง'], ['', 'ไม่ระบุ']].map(([k, v]) => `<label><input type="radio" name="sex" value="${k}" ${(st.sex || (st.name ? '' : null)) === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+      <fieldset class="seg two pf-sex"><legend>เพศ <small>(ใช้ดูเกณฑ์ผลเลือด)</small></legend>
+        ${[['m', 'ชาย'], ['f', 'หญิง']].map(([k, v]) => `<label><input type="radio" name="sex" value="${k}" ${st.sex === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
       </fieldset>
       <p class="pf-err" id="pfErr" role="alert" hidden></p>
       <button class="btn primary big" type="submit">${btn}</button>
@@ -2426,7 +2431,7 @@
       const bad = !name ? ['name', 'กรุณาใส่ชื่อผู้ป่วย']
         : !(Number.isInteger(age) && age >= 1 && age <= 120) ? ['age', 'กรุณาใส่อายุเป็นตัวเลข 1–120 ปี']
         : !height ? ['height', 'กรุณาใส่ส่วนสูงเป็นเซนติเมตร เช่น 160']
-        : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : !sx ? ['sex', 'กรุณาเลือกเพศ หรือเลือกไม่ระบุ'] : null;
+        : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : !sx ? ['sex', 'กรุณาเลือกเพศ'] : null;
       err.hidden = !bad;
       if (bad) { err.textContent = bad[1]; (bad[0] === 'sex' ? $('[name=sex]', f) : f.elements[bad[0]]).focus(); return; }
       if (!bmiOk(w, height)) return;
@@ -2437,6 +2442,32 @@
       if (last && last.ts.startsWith(today())) { if (last.value !== w) S.update('metrics', last.id, { value: w }); }
       else if (!last || last.value !== w) S.add('metrics', { ts: nowLocal(), kind: 'weight', value: w, note: '' });
       done();
+    });
+  }
+
+  /** ยังไม่ได้เลือกเพศ → ถามทันที ปิดไม่ได้จนกว่าจะเลือก (รอให้โลโก้และป๊อปอัปอื่นปิดก่อน) */
+  const needSex = () => !needProfile() && !S.isDemo() && !S.settings().sex;
+  function askSex() {
+    clearTimeout(askSex.t);
+    if (!needSex()) return;
+    if (document.body.classList.contains('gated') || $('.modal-back, .logo-zoom')) { askSex.t = setTimeout(askSex, 500); return; }
+    const box = document.createElement('div');
+    box.className = 'modal-back';
+    box.innerHTML = `<div class="modal ask sexask" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="sxTitle">
+        <h2 id="sxTitle">เลือกเพศของผู้ป่วย</h2>
+        <p>ใช้แสดงบนบัตรและดูเกณฑ์ผลเลือด<br>แก้ได้ในตั้งค่า</p>
+        <div class="sx-pick">
+          <button type="button" class="sx m" data-sex="m"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12" r="7"/><path d="M12 42V30a8 8 0 0 1 8-8h8a8 8 0 0 1 8 8v12z"/></svg>ชาย</button>
+          <button type="button" class="sx f" data-sex="f"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12" r="7"/><path d="M24 21c6 0 8 3 9.500 8L38 42H10l4.500-13c1.500-5 3.500-8 9.500-8z"/></svg>หญิง</button>
+        </div></div>`;
+    document.body.appendChild(box);
+    $('.sexask', box).focus({ preventScroll: true });
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-sex]'); if (!b) return;
+      S.setSettings({ sex: b.dataset.sex });
+      box.remove();
+      if (!window.BPBusy()) render();
+      if (lockCard) lockCard(); else toast('บันทึกเพศแล้ว', 'ok');
     });
   }
 
@@ -2582,30 +2613,32 @@
     z.addEventListener('click', close);
     z.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') kb = true; if (e.key === 'Escape') close(); });
   }
-  $('#brandBtn').addEventListener('click', () => openLogo());
+  // แตะชื่อแอปบนแถบหัว: กลับหน้าหลัก · อยู่หน้าหลักแล้ว = ดูโลโก้เต็มจอ
+  $('#brandBtn').addEventListener('click', () => { if ($('#lock') || needProfile() || /^#\/bp|^$/.test(location.hash)) openLogo(); else location.hash = '#/bp'; });
 
   /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
+  let lockCard = null; // วาดบัตรบนหน้านี้ใหม่ เมื่อข้อมูลเปลี่ยน
   function openLock() {
     if (needProfile() || S.isDemo() || $('#lock')) return;
     if (!installed) return; // หน้าติดตั้งในเบราว์เซอร์ยังไม่ใช่ตัวแอป
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const k = document.createElement('section');
     k.id = 'lock'; k.className = 'lock no-print'; k.setAttribute('aria-label', 'หน้าบัตรของฉัน');
-    k.innerHTML = `<div class="lk-top"><b class="lk-time num"></b><span class="lk-date"></span></div>
-      <div class="lk-mid"><p class="lk-hi">สวัสดี ${esc(S.settings().name)}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
+    k.innerHTML = `<div class="lk-mid"><div class="lk-top"><b class="lk-time num"></b><span class="lk-date"></span></div>
+        <p class="lk-hi">${(h => (h < 5 ? 'สวัสดี' : h < 12 ? 'สวัสดีตอนเช้า' : h < 16 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น'))(new Date().getHours())} ${esc(S.settings().name.split(/\s+/)[0])}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
       <div class="lk-bot">
         <div class="lk-slide"><span class="lk-txt">เลื่อนเพื่อเข้าใช้งาน</span><i class="lk-fill"></i>
           <button type="button" class="lk-knob" aria-label="เข้าใช้งาน"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ar" d="M5 12h13M12.5 6l6 6-6 6"/><path class="ok" d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
         <button type="button" class="lk-tap" hidden>แตะตรงนี้เพื่อเข้าใช้งาน</button>
       </div>`;
-    k.style.top = `${$('.app-header').offsetHeight}px`;
+    k.style.paddingTop = `${$('.app-header').offsetHeight + 8}px`;
     document.body.append(k);
     document.documentElement.classList.add('locked');
     const behind = [main, $('.app-nav'), $('#hero'), $('#reminderBar')];
     behind.forEach(x => { x.inert = true; });
     const clock = () => { const d = new Date(); $('.lk-time', k).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', k).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); };
     clock(); const tick = setInterval(clock, 5000);
-    IDCard.mount($('canvas', k));
+    lockCard = IDCard.mount($('canvas', k));
 
     const bar = $('.lk-slide', k), knob = $('.lk-knob', k), fill = $('.lk-fill', k), txt = $('.lk-txt', k);
     let x = 0, from = null, moved = false, done = false, miss = 0;
@@ -2624,7 +2657,7 @@
         clearInterval(tick);
         behind.forEach(b => { b.inert = false; });
         document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
-        const end = () => k.remove();
+        const end = () => { k.remove(); lockCard = null; };
         if (!k.animate) { end(); return; }
         const ease = 'cubic-bezier(.3, .7, .2, 1)';
         k.style.pointerEvents = 'none';
