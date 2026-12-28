@@ -1710,6 +1710,13 @@ html[data-fs="l"] .rt-tips li, html[data-fs="xl"] .rt-tips li { grid-template-co
 .bp-modal input { scroll-margin-bottom: 130px; } html[data-fs="xl"] .bp-modal input { scroll-margin-bottom: 170px; }
 @media (max-height: 380px) { .bp-save { position: static; } }
 
+/* ---------- 1.31 เลือกกรอบบัตร ---------- */
+.idc-frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px; }
+.idc-frames button { display: grid; gap: 6px; padding: 8px 8px 10px; border: 3px solid var(--line-soft); border-radius: 16px; background: #fff; font: 700 1rem/1.3 var(--font); color: var(--ink); text-align: center; cursor: pointer; }
+.idc-frames canvas { display: block; width: 100%; height: auto; border-radius: 8px; }
+.idc-frames .on { border-color: var(--primary); background: var(--primary-soft); } .idc-frames .on span::before { content: "✓ "; }
+.idc-frames + .btn { margin-top: 14px; }
+
 /* ค่าที่สูงเป็นสีอ่อน (ค่าเริ่มต้น) · เปิด "ใช้สีมาตรฐาน" ในตั้งค่า = สีแดง
    รายงานแพทย์ ปุ่มลบ ข้อความกรอกผิด และคำแนะนำฉุกเฉิน ใช้สีแดงเสมอ */
 html:not([data-red]) { --high: #a44d67; --high-soft: #fdeff3; --c-high: #a44d67; --hi-mark: #d07f95; --hi-bar: #d07f95; --hi-lab: #a44d67; --hi-line: #eec3ce; }

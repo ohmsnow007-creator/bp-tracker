@@ -2836,6 +2836,12 @@
       </section>
 
       <section class="card">
+        <h2>กรอบบัตร HEALTH ID</h2>
+        <p class="hint top">แตะแบบที่ชอบ ใช้ได้ทันที</p>
+        <div id="cardFrames"></div>
+      </section>
+
+      <section class="card">
         <h2>ขนาดตัวอักษรและปุ่ม</h2>
         <p class="hint top">ใช้เฉพาะเครื่องนี้</p>
         <fieldset class="seg four size-opts"><legend>ขนาดตัวอักษร</legend>
@@ -2921,7 +2927,8 @@
     const drawCard = IDCard.mount($('#pfCard', el), { over: () => ({ name: pf.elements.name.value.trim(), age: num(pf.age.value), height: cmOf(pf.height.value), weight: kgOf(pf.weight.value), sex: sx() ? sx().value : '' }) });
     pf.addEventListener('input', () => drawCard(true));
     pf.addEventListener('change', () => drawCard(true));
-    pf.addEventListener('pf-photo', () => drawCard());
+    const thumbs = IDCard.picker($('#cardFrames', el), () => drawCard());
+    pf.addEventListener('pf-photo', () => { drawCard(); thumbs(); });
 
 
     $('#redOn', el).addEventListener('change', e => { setUiPrefs({ red: e.target.checked }); toast(e.target.checked ? 'ใช้สีแดงมาตรฐานแล้ว' : 'ใช้สีอ่อนแล้ว', 'ok'); });

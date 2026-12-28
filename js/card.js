@@ -3,7 +3,7 @@
    ---------------------------------------------------------
    วาดบน canvas ตัวเดียวกันทั้งตัวอย่าง ไฟล์ PNG และการพิมพ์ จึงตรงกันเสมอ
    ทุกชิ้นบนบัตรเป็น layer (เรียงจากล่างขึ้นบน) แก้ได้ในหน้า "ตั้งค่าเทมเพลตบัตร"
-     localStorage "bplog.card" = { pos: { z, x, y }, cur: เทมเพลตที่ใช้, saved: [{ id, name, tpl }], imgs: [id รูปที่อัปโหลด] }
+     localStorage "bplog.card" = { pos: { z, x, y }, cur: เทมเพลตที่ใช้ (cur.f = กรอบ), by: { กรอบ: แบบที่แต่งค้างไว้ }, saved: [{ id, name, tpl }], imgs: [id รูปที่อัปโหลด] }
      IndexedDB (Photos)        = "card-photo" รูปบุคคลเต็มความละเอียด · "card-img-…" พื้นหลัง/โลโก้
    ข้อมูลบุคคลไม่ถูกเก็บซ้ำที่นี่ อ่านจากข้อมูลผู้ป่วยทุกครั้งที่วาด
    ========================================================= */
@@ -27,7 +27,7 @@ const IDCard = (() => {
   const row = (id, y) => ({ id, type: 'row', field: id, x: 52, y, w: 784, h: 92, size: 54, color: NAVY, fill: SKY });
   const deco = (id, kind, x, y, w, h, color, name) => ({ id, type: 'decor', kind, x, y, w, h, color, name });
   const base = () => ({
-    v: 2, lang: 'en', bg: { kind: 'theme', theme: 'sky' }, logo: '',
+    v: 2, f: 'classic', lang: 'en', bg: { kind: 'theme', theme: 'sky' }, logo: '',
     layers: [
       deco('wave', 'wave', 850, 8, 730, 122, '#19c2f7'),
       { id: 'footer', type: 'panel', x: 0, y: 862, w: W, h: 134, fill: '#ffffff', name: 'แถบล่าง' },
@@ -48,7 +48,58 @@ const IDCard = (() => {
       { id: 'frame', type: 'frame', color: BLUE, size: 12, x: 0, y: 0, w: W, h: H },
     ],
   });
-  const layerName = l => l.name || ({ logo: 'โลโก้', name: 'ชื่อ', photo: 'รูปภาพ', frame: 'ขอบบัตร', text: `ข้อความ “${l.text}”`, row: LABELS[l.field] && LABELS[l.field][1], decor: DECOR[l.kind] }[l.type]) || 'ส่วนประกอบ';
+
+  /* ---------------- กรอบ PNG ----------------
+     รูปผู้ใช้อยู่ใต้กรอบ (ช่องโปร่งใส) ข้อมูลอยู่บนกรอบ · พิกัดวัดจากภาพตัวอย่าง 1580 × 996
+     tags = ป้ายหัวข้อในรูป [x, y, กว้าง, สูง] ใช้ตอนเปลี่ยนเป็นภาษาไทย · sex = ไอคอน ♀ ในรูป วาดทับเมื่อไม่ใช่หญิง */
+  const SKINS = {
+    penguin: {
+      th: 'เพนกวินหมอ', src: 'img/card-penguin.webp', r: 84, ink: '#1c2f60', photo: [147, 121, 476, 729], logo: [691, 64, 298, 206],
+      name: { x: 946, y: 318, w: 468, h: 141, size: 100, long: [800, 382, 640, 78] },
+      rows: { age: [802, 552, 186, 86], sex: [1141, 552, 222, 86], height: [772, 735, 208, 88], weight: [1137, 735, 170, 88] }, size: 57,
+      tags: { name: [795, 331, 144, 46], age: [785, 517, 105, 42], sex: [1138, 517, 147, 42], height: [771, 697, 143, 42], weight: [1126, 696, 148, 42] }, tag: '#bcdffa',
+      sex: { x: 1077, y: 576, r: 26, cover: [1055, 590, 42, 33], disc: 33, paper: '#fdfdfd', line: '#4f93d2', fill: '#a9d3f7' },
+    },
+    bear: {
+      th: 'หมีกับกระต่าย', src: 'img/card-bear.webp', r: 68, ink: '#1f3a70', photo: [823, 107, 674, 786], logo: [87, 67, 221, 173],
+      name: { x: 162, y: 326, w: 570, h: 141, size: 110 },
+      rows: { age: [478, 498, 250, 78], sex: [554, 594, 182, 78], height: [549, 692, 190, 78], weight: [557, 790, 182, 78] }, size: 46,
+      tags: { name: [155, 291, 173, 55], age: [354, 514, 150, 50], sex: [354, 611, 176, 50], height: [354, 708, 170, 52], weight: [360, 806, 170, 52] }, tag: '#d4e9fd', bare: '#fdfdfd',
+      sex: { x: 238, y: 635, r: 18, cover: [206, 602, 64, 64], paper: '#dcedfc', line: '#1f6cbd' },
+    },
+  };
+  const FRAMES = { ...Object.fromEntries(Object.entries(SKINS).map(([k, v]) => [k, v.th])), classic: 'แบบเดิม' };
+  function frameTpl(k) {
+    const s = SKINS[k]; if (!s) return base();
+    const box = ([x, y, w, h]) => ({ x, y, w, h });
+    return {
+      v: 2, f: k, lang: 'en', bg: { kind: 'theme', theme: 'sky' }, logo: '',
+      layers: [
+        { id: 'photo', type: 'photo', skin: 1, r: 0, color: '', ...box(s.photo) },
+        { id: 'skin', type: 'skin', x: 0, y: 0, w: W, h: H },
+        { id: 'name', type: 'name', skin: 1, color: s.ink, ...s.name },
+        ...Object.entries(s.rows).map(([f, b]) => ({ id: f, type: 'row', field: f, skin: 1, size: s.size, color: s.ink, ...box(b) })),
+      ],
+    };
+  }
+  const flat = o => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v));
+  /** ยังไม่เคยแต่งเอง (ไม่นับภาษากับโลโก้ ซึ่งตามไปทุกกรอบ) */
+  const plain = t => flat({ ...t, lang: 0, logo: 0 }) === flat({ ...frameTpl(t.f), lang: 0, logo: 0 });
+  /** บัตรจากรุ่นก่อน (ไม่มี f): ไม่เคยแต่ง → กรอบใหม่ · แต่งเองแล้ว → คงไว้ */
+  function adopt(t) {
+    if (t.f) return Object.keys(FRAMES).includes(t.f) ? t : { ...t, f: 'classic' };
+    const o = { ...t, f: 'classic' };
+    return plain(o) ? { ...frameTpl('penguin'), lang: o.lang, logo: o.logo } : o;
+  }
+  const inFrame = (s, k) => (k === s.cur.f ? s.cur : { ...(s.by[k] || frameTpl(k)), lang: s.cur.lang, logo: s.cur.logo });
+  function setFrame(k) {
+    const s = state(), c = s.cur; if (c.f === k) return;
+    const next = inFrame(s, k);
+    if (plain(c)) delete s.by[c.f]; else s.by[c.f] = c; // แบบที่แต่งไว้ไม่หาย กลับมาเลือกกรอบเดิมก็เจอ
+    s.cur = next; save();
+  }
+
+  const layerName = l => l.name || ({ logo: 'โลโก้', name: 'ชื่อ', photo: 'รูปภาพ', frame: 'ขอบบัตร', skin: 'กรอบ', text: `ข้อความ “${l.text}”`, row: LABELS[l.field] && LABELS[l.field][1], decor: DECOR[l.kind] }[l.type]) || 'ส่วนประกอบ';
 
   /* v1.27 จัดหัวบัตรใหม่: ชิ้นที่ผู้ใช้ไม่เคยแก้ → เปลี่ยนตามแบบใหม่ · ชิ้นที่แก้เองแล้ว คงไว้ */
   const WAS = {
@@ -73,11 +124,12 @@ const IDCard = (() => {
   function state() {
     if (st) return st;
     let d = {}; try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* ใช้ค่าเริ่มต้น */ }
-    const p = d.pos || {};
+    const p = d.pos || {}, by = {};
+    if (d.by) Object.keys(FRAMES).forEach(k => { if (okTpl(d.by[k])) by[k] = d.by[k]; });
     st = {
       pos: { z: p.z >= 1 && p.z <= 4 ? p.z : 1, x: +p.x || 0, y: +p.y || 0 },
-      cur: okTpl(d.cur) ? upgrade(d.cur) : base(),
-      saved: Array.isArray(d.saved) ? d.saved.filter(s => s && okTpl(s.tpl)).map(s => ({ ...s, tpl: upgrade(s.tpl) })) : [],
+      cur: okTpl(d.cur) ? adopt(upgrade(d.cur)) : frameTpl('penguin'), by,
+      saved: Array.isArray(d.saved) ? d.saved.filter(s => s && okTpl(s.tpl)).map(s => ({ ...s, tpl: { f: 'classic', ...upgrade(s.tpl) } })) : [],
       imgs: Array.isArray(d.imgs) ? d.imgs : [],
     };
     return st;
@@ -101,19 +153,20 @@ const IDCard = (() => {
   let fonts = null;
   const loadFonts = () => fonts || (fonts = Promise.all([500, 600].flatMap(w => ['HEALTH 0', 'ชื่อ'].map(t => document.fonts.load(`${w} 60px ${FONT}`, t)))).catch(() => {}));
   async function assets(tpl, data) {
-    const [logo, bg, photo] = await Promise.all([
+    const [logo, bg, photo, skin] = await Promise.all([
       (tpl.logo ? Photos.url(tpl.logo) : Promise.resolve(null)).then(u => image(u || LOGO)),
       tpl.bg.kind === 'image' ? Photos.url(tpl.bg.img).then(image) : null,
       Photos.url(PHOTO).then(u => image(u || data.photo)),
+      SKINS[tpl.f] ? image(SKINS[tpl.f].src) : null,
       loadFonts(),
     ]);
-    return { logo, bg, photo };
+    return { logo, bg, photo, skin };
   }
 
   /* ---------------- วาด ---------------- */
   const rr = (g, x, y, w, h, r) => { r = Math.max(0, Math.min(r, w / 2, h / 2)); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   const setFont = (g, s) => { g.font = `${g.heavy ? 600 : 500} ${s}px ${FONT}`; }; // หัวข้อหนา ที่เหลือหนาปานกลาง
-  const put = (g, t, x, y, s) => { setFont(g, s); g.fillText(t, x, y); };
+  const put = (g, t, x, y, s) => { setFont(g, s); if (g.round) { g.lineJoin = 'round'; g.lineWidth = s * g.round; g.strokeStyle = g.fillStyle; g.strokeText(t, x, y); } g.fillText(t, x, y); }; // round = ตัวอ้วนมน
 
   /** ข้อความในกรอบ: ย่อจนพอดี → ไม่พอ ตัดสองบรรทัด → ยังไม่พอ ใส่ … · one = บรรทัดเดียวเสมอ (ชื่อ) ย่อได้มากกว่า */
   function fit(g, text, x, y, w, h, size, align = 'left', one = false) {
@@ -225,11 +278,39 @@ const IDCard = (() => {
       g.drawImage(as.logo, l.x + (l.w - w) / 2, l.y + (l.h - h) / 2, w, h);
     },
     text(g, l) { g.fillStyle = l.color; g.heavy = l.id === 'title'; fit(g, l.text, l.x, l.y, l.w, l.h, l.size, l.align); g.heavy = false; },
+    skin(g, l, { data, as, tpl }) {
+      const s = SKINS[tpl.f], th = tpl.lang === 'th'; g.drawImage(as.skin, 1, 0); // รูปกว้าง 1578 วางตรงกลางแบบไม่ย่อขยาย ภาพจึงคม
+      if (tpl.logo && as.logo) { const [x, y, w, h] = s.logo; g.fillStyle = '#fff'; rr(g, x, y, w, h, 18); g.fill(); g.save(); TYPES.logo(g, { x: x + 10, y: y + 10, w: w - 20, h: h - 20 }, { as, tpl }); g.restore(); }
+      if (th) Object.entries(s.tags).forEach(([f, [x, y, w, h]]) => {
+        const pill = f === 'name' || !s.bare; g.fillStyle = pill ? s.tag : s.bare; rr(g, x, y, w, h, pill ? h / 2 : 0); g.fill();
+        g.fillStyle = s.ink; g.heavy = true; fit(g, LABELS[f][1], pill ? x + 8 : x + 6, y, w - 16, h, pill ? 34 : 42, pill ? 'center' : 'left', true); g.heavy = false;
+      });
+      if (data.sex !== 'f') { // ในรูปเป็น ♀ → ชาย ♂ / ไม่ระบุ รูปคน
+        const c = s.sex, r = c.r, [x, y, w, h] = c.cover; g.fillStyle = c.paper; rr(g, x, y, w, h, c.disc ? 0 : 20); g.fill();
+        if (c.disc) { g.beginPath(); g.arc(c.x, c.y - 12, c.disc, 0, 7); g.fill(); }
+        g.beginPath(); g.lineCap = g.lineJoin = 'round';
+        if (data.sex === 'm') { const a = c.x - r * 0.28, b = c.y + r * 0.28, q = r * 0.78; g.arc(a, b, q, 0, 7); g.moveTo(a + q * 0.71, b - q * 0.71); g.lineTo(c.x + r, c.y - r); g.moveTo(c.x + r * 0.2, c.y - r); g.lineTo(c.x + r, c.y - r); g.lineTo(c.x + r, c.y - r * 0.2); }
+        else { g.arc(c.x, c.y - r * 0.5, r * 0.5, 0, 7); g.moveTo(c.x - r * 0.9, c.y + r); g.quadraticCurveTo(c.x - r * 0.9, c.y + r * 0.25, c.x, c.y + r * 0.25); g.quadraticCurveTo(c.x + r * 0.9, c.y + r * 0.25, c.x + r * 0.9, c.y + r); }
+        g.strokeStyle = c.line; g.lineWidth = r * (c.fill ? 0.46 : 0.36); g.stroke();
+        if (c.fill) { g.strokeStyle = c.fill; g.lineWidth = r * 0.22; g.stroke(); }
+      }
+    },
     name(g, l, { data }) {
+      if (l.skin) {
+        const v = valueOf('name', data), n = l.long; let b = [l.x, l.y, l.w, l.h];
+        g.fillStyle = l.color; g.heavy = true; g.round = /[\u0E00-\u0E7F]/.test(v) ? 0.012 : 0.03;
+        setFont(g, l.size * 0.58); const beside = !n || g.measureText(v).width <= l.w; // ชื่อยาว → ย้ายลงใต้ป้าย ได้ที่กว้างกว่า ตัวไม่เล็กเกินไป
+        if (!beside) b = [n[0] + l.x - SKINS.penguin.name.x, n[1] + l.y - SKINS.penguin.name.y, n[2], n[3]];
+        fit(g, v, ...b, l.size, 'center', true); g.heavy = false; g.round = 0; return;
+      }
       rr(g, l.x, l.y, l.w, l.h, 64); g.fillStyle = l.fill; g.fill(); g.lineWidth = 8; g.strokeStyle = BLUE; g.stroke();
       g.fillStyle = l.color; fit(g, valueOf('name', data), l.x + 44, l.y, l.w - 88, l.h, l.size, 'center', true);
     },
     row(g, l, { data, tpl }) {
+      if (l.skin) {
+        const v = l.field === 'age' && tpl.lang !== 'th' && data.age ? String(data.age) : valueOf(l.field, data, tpl.lang);
+        g.fillStyle = l.color; g.heavy = true; g.round = /[\u0E00-\u0E7F]/.test(v) ? 0.02 : 0.03; fit(g, v, l.x, l.y, l.w, l.h, l.size, 'left', true); g.heavy = false; g.round = 0; return;
+      }
       const lw = l.w * 0.435;
       g.save(); rr(g, l.x, l.y, l.w, l.h, 26); g.clip();
       g.fillStyle = '#fff'; g.fillRect(l.x, l.y, l.w, l.h);
@@ -247,12 +328,12 @@ const IDCard = (() => {
       g.fillStyle = bg; g.fillRect(l.x, l.y, l.w, l.h);
       if (as.photo) { const b = photoBox(l, as.photo, pos); g.drawImage(as.photo, b.x, b.y, b.w, b.h); }
       else { // ยังไม่มีรูป → เงาคน
-        const u = Math.min(l.w, l.h), cx = l.x + l.w / 2, cy = l.y + l.h * 0.4;
+        const u = Math.min(l.w, l.h), cx = l.x + l.w / 2, ry = Math.min(l.h * 0.6 - u * 0.24, u * 0.45), cy = l.y + l.h - ry - u * 0.24;
         g.fillStyle = 'rgba(255,255,255,.88)';
         g.beginPath(); g.arc(cx, cy, u * 0.18, 0, 7); g.fill();
-        g.beginPath(); g.ellipse(cx, l.y + l.h, u * 0.36, l.y + l.h - cy - u * 0.24, 0, 0, 7); g.fill();
+        g.beginPath(); g.ellipse(cx, l.y + l.h, u * 0.36, ry, 0, 0, 7); g.fill();
       }
-      g.restore();
+      g.restore(); if (l.skin) return; // กรอบ PNG วางทับขอบรูปอยู่แล้ว
       rr(g, l.x, l.y, l.w, l.h, l.r); g.lineWidth = 9; g.strokeStyle = l.color; g.stroke();
     },
     decor(g, l) { if (PAINT[l.kind]) { g.fillStyle = g.strokeStyle = l.color; PAINT[l.kind](g, l); } },
@@ -260,9 +341,10 @@ const IDCard = (() => {
   };
 
   function draw(cv, tpl, data, as, pos, sel) {
+    if (SKINS[tpl.f] && !as.skin) tpl = { ...base(), lang: tpl.lang, logo: tpl.logo }; // เปิดไฟล์กรอบไม่ได้ → ใช้แบบเดิม บัตรไม่ว่างเปล่า
     const g = cv.getContext('2d'), k = cv.width / W;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(k, 0, 0, k, 0, 0);
-    g.save(); rr(g, 2, 2, W - 4, H - 4, 68); g.clip();
+    g.save(); rr(g, 2, 2, W - 4, H - 4, SKINS[tpl.f] ? SKINS[tpl.f].r : 68); g.clip();
     const th = THEMES[tpl.bg.theme] || THEMES.sky;
     if (tpl.bg.kind === 'color') { g.fillStyle = tpl.bg.color; g.fillRect(0, 0, W, H); }
     else {
@@ -273,7 +355,7 @@ const IDCard = (() => {
     tpl.layers.forEach(l => { if (!l.hidden && TYPES[l.type]) { g.save(); TYPES[l.type](g, l, { data, as, tpl, pos }); g.restore(); } });
     g.restore();
     const s = sel && tpl.layers.find(l => l.id === sel);
-    if (s && s.type !== 'frame') { g.setLineDash([18, 12]); g.lineWidth = 7; g.strokeStyle = '#fff'; g.strokeRect(s.x - 8, s.y - 8, s.w + 16, s.h + 16); g.lineDashOffset = 15; g.strokeStyle = '#e11d48'; g.strokeRect(s.x - 8, s.y - 8, s.w + 16, s.h + 16); g.setLineDash([]); }
+    if (s && s.type !== 'frame' && s.type !== 'skin') { g.setLineDash([18, 12]); g.lineWidth = 7; g.strokeStyle = '#fff'; g.strokeRect(s.x - 8, s.y - 8, s.w + 16, s.h + 16); g.lineDashOffset = 15; g.strokeStyle = '#e11d48'; g.strokeRect(s.x - 8, s.y - 8, s.w + 16, s.h + 16); g.setLineDash([]); }
   }
 
   /** ผูกบัตรกับ canvas → ฟังก์ชันวาดใหม่ · over() = ค่าที่กำลังพิมพ์ (ยังไม่บันทึก) · sel() = layer ที่เลือก */
@@ -297,6 +379,18 @@ const IDCard = (() => {
     redraw.photo = () => ready && ready.photo;
     redraw.done = redraw();
     return redraw;
+  }
+
+  /** ตัวเลือกกรอบ: ภาพย่อวาดด้วยข้อมูลจริง แตะแล้วใช้ทันที · done() = ให้หน้านั้นวาดบัตรใหม่ */
+  function picker(box, done) {
+    box.className = 'idc-frames'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'กรอบบัตร');
+    box.innerHTML = Object.entries(FRAMES).map(([k, v]) => `<button type="button" data-frame="${k}"><canvas width="640" height="${Math.round(640 * H / W)}" aria-hidden="true"></canvas><span>${v}</span></button>`).join('');
+    const all = box.querySelectorAll('[data-frame]');
+    const mark = () => all.forEach(b => { const on = b.dataset.frame === state().cur.f; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    const thumbs = async () => { const s = state(), data = A.data(); for (const b of all) { const t = inFrame(s, b.dataset.frame); draw(b.firstElementChild, t, data, await assets(t, data), s.pos); } };
+    box.addEventListener('click', e => { const b = e.target.closest('[data-frame]'); if (!b || b.dataset.frame === state().cur.f) return; setFrame(b.dataset.frame); mark(); if (done) done(); A.toast(`ใช้กรอบ “${FRAMES[b.dataset.frame]}” แล้ว`, 'ok'); });
+    mark(); thumbs();
+    return thumbs;
   }
 
   /** ไฟล์ PNG เต็มความละเอียด 1580 × 996 */
@@ -370,17 +464,18 @@ const IDCard = (() => {
         <p class="hint">บัตรมีข้อมูลส่วนตัว ส่งให้เฉพาะคนที่ไว้ใจ</p>
       </section>
       <section class="card idc">
-        <h2>แต่งบัตร</h2>
-        <p class="hint top">เปลี่ยนพื้นหลัง โลโก้ สี ตำแหน่ง และลายตกแต่ง</p>
-        <a class="btn ghost big" href="#/card/template">ตั้งค่าเทมเพลตบัตร</a>
+        <h2>กรอบบัตร</h2>
+        <p class="hint top">แตะแบบที่ชอบ ใช้ได้ทันที</p>
+        <div id="idcFrames"></div>
+        <a class="btn ghost big" href="#/card/template">แต่งเองเพิ่มเติม</a>
       </section>`;
     const $ = s => el.querySelector(s), cv = $('#idcCv'), zoom = $('#idcAdj input'), pos = () => state().pos;
-    const redraw = mount(cv);
+    const redraw = mount(cv), thumbs = picker($('#idcFrames'), () => redraw());
     let own = false;
     const sync = async () => {
       await redraw(); own = !!(await Photos.url(PHOTO));
       if (!cv.isConnected) return;
-      $('#idcAdjBtn').hidden = !redraw.photo(); $('#idcDel').hidden = !own; zoom.value = pos().z;
+      $('#idcAdjBtn').hidden = !redraw.photo(); $('#idcDel').hidden = !own; zoom.value = pos().z; thumbs();
       if (!redraw.photo()) adjust(false);
     };
     const adjust = on => { $('#idcAdj').hidden = !on; $('#idcAdjBtn').hidden = on || !redraw.photo(); cv.classList.toggle('drag', on); };
@@ -441,9 +536,10 @@ const IDCard = (() => {
      ========================================================= */
   function editor(el) {
     const s = state(), esc = A.esc;
-    let sel = 'title', undo = [], last = JSON.stringify(s.cur);
+    const first = () => (s.cur.layers.some(l => l.id === 'title') ? 'title' : 'name');
+    let sel = first(), undo = [], last = JSON.stringify(s.cur);
     // ลบรูปที่ไม่มีเทมเพลตไหนใช้แล้ว
-    const used = JSON.stringify([s.cur, s.saved]);
+    const used = JSON.stringify([s.cur, s.saved, s.by]);
     s.imgs = s.imgs.filter(id => used.includes(id) || (Photos.del(id).catch(() => {}), false));
     el.innerHTML = `
       <section class="card idc idc-stage"><canvas class="idc-cv drag" id="idcCv"></canvas>
@@ -460,21 +556,21 @@ const IDCard = (() => {
       undo.push(last); if (undo.length > 40) undo.shift(); last = now; save(); redraw(!full); layers(); tools();
     };
     const tools = () => { $('[data-e=undo]').disabled = !undo.length; };
-    const useTpl = t => { s.cur = copy(t); if (!L()) sel = 'title'; commit(true); prop(); baseUI(); };
+    const useTpl = t => { s.cur = copy(t); if (!L()) sel = first(); commit(true); prop(); baseUI(); };
 
     const range = (k, label, min, max, v) => `<label class="idc-range"><span>${label} <b class="num">${Math.round(v)}</b></span><input type="range" data-k="${k}" min="${min}" max="${max}" step="1" value="${Math.round(v)}"></label>`;
     const color = (k, label, v) => `<label class="idc-color"><span>${label}</span><input type="color" data-k="${k}" value="${esc(v)}"></label>`;
     function prop() {
       const l = L(), box = $('#idcProp');
       if (!l) { box.innerHTML = '<p>ยังไม่ได้เลือกชิ้นส่วน</p>'; return; }
-      const txt = ['text', 'name', 'row'].includes(l.type), fr = l.type === 'frame';
+      const txt = ['text', 'name', 'row'].includes(l.type), fr = l.type === 'frame' || l.type === 'skin';
       box.innerHTML = `<h3>${esc(layerName(l))}</h3>
         ${l.type === 'text' ? `<label class="field"><span>ข้อความ</span><input type="text" data-k="text" maxlength="60" value="${esc(l.text)}"></label>` : ''}
-        ${fr ? range('size', 'ความหนา', 4, 30, l.size) : `
+        ${l.type === 'skin' ? '<p>กรอบนี้เป็นรูป ขยับไม่ได้ เปลี่ยนกรอบได้ที่หน้าบัตร</p>' : fr ? range('size', 'ความหนา', 4, 30, l.size) : `
         ${range('x', 'ซ้าย – ขวา', -100, W - 20, l.x)}${range('y', 'บน – ล่าง', -60, H - 20, l.y)}
         ${txt ? range('size', 'ขนาดตัวอักษร', 20, 180, l.size) : ''}
         ${l.type === 'logo' ? range('wh', 'ขนาด', 60, 500, l.w) : `${range('w', 'กว้าง', 8, W, l.w)}${range('h', 'สูง', 8, H, l.h)}`}
-        ${l.type === 'photo' ? range('r', 'ความมนของมุม', 0, 330, l.r) : ''}`}
+        ${l.type === 'photo' && !l.skin ? range('r', 'ความมนของมุม', 0, 330, l.r) : ''}`}
         <div class="idc-colors">${l.color ? color('color', txt ? 'สีข้อความ' : 'สี', l.color) : ''}${l.fill ? color('fill', txt ? 'สีพื้น' : 'สี', l.fill) : ''}</div>`;
     }
     function layers() {
@@ -487,11 +583,11 @@ const IDCard = (() => {
       box.scrollTop = y;
     }
     function baseUI() {
-      const t = T();
+      const t = T(), png = !!SKINS[t.f]; // กรอบ PNG มีพื้นหลังในตัว
       $('#idcBase').innerHTML = `
-        <div class="idc-chips">${Object.entries(THEMES).map(([k, v]) => `<button type="button" class="idc-th ${t.bg.kind === 'theme' && t.bg.theme === k ? 'on' : ''}" data-theme="${k}" style="--a:${v[1]};--b:${v[2]}">${v[0]}</button>`).join('')}</div>
-        <div class="idc-colors">${`<label class="idc-color"><span>เลือกสีพื้นเอง</span><input type="color" id="idcBg" value="${esc(t.bg.color || '#d8f1fd')}"></label>`}</div>
-        <div class="idc-btns pf-btns"><label class="btn ghost">ใช้รูปเป็นพื้นหลัง<input type="file" accept="image/*" data-img="bg"></label>
+        ${png ? '' : `<div class="idc-chips">${Object.entries(THEMES).map(([k, v]) => `<button type="button" class="idc-th ${t.bg.kind === 'theme' && t.bg.theme === k ? 'on' : ''}" data-theme="${k}" style="--a:${v[1]};--b:${v[2]}">${v[0]}</button>`).join('')}</div>
+        <div class="idc-colors"><label class="idc-color"><span>เลือกสีพื้นเอง</span><input type="color" id="idcBg" value="${esc(t.bg.color || '#d8f1fd')}"></label></div>`}
+        <div class="idc-btns pf-btns">${png ? '' : '<label class="btn ghost">ใช้รูปเป็นพื้นหลัง<input type="file" accept="image/*" data-img="bg"></label>'}
           <label class="btn ghost">เปลี่ยนโลโก้<input type="file" accept="image/*" data-img="logo"></label>
           ${t.logo ? '<button type="button" class="btn ghost" data-e="logo0">ใช้โลโก้ LEK Health</button>' : ''}</div>
         <div class="seg two idc-lang">${[['en', 'English'], ['th', 'ภาษาไทย']].map(([k, v]) => `<label><input type="radio" name="idcLang" value="${k}" ${t.lang === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>`;
@@ -504,7 +600,7 @@ const IDCard = (() => {
     gestures(cv, {
       start: (p, n) => {
         if (n) return false;
-        const hit = T().layers.slice().reverse().find(l => !l.hidden && l.type !== 'frame' && p.x >= l.x - 12 && p.x <= l.x + l.w + 12 && p.y >= l.y - 12 && p.y <= l.y + l.h + 12);
+        const hit = T().layers.slice().reverse().find(l => !l.hidden && l.type !== 'frame' && l.type !== 'skin' && p.x >= l.x - 12 && p.x <= l.x + l.w + 12 && p.y >= l.y - 12 && p.y <= l.y + l.h + 12);
         if (!hit) return false;
         sel = hit.id; prop(); layers(); redraw(true); return true;
       },
@@ -555,7 +651,7 @@ const IDCard = (() => {
       else if (d.use) { const x = s.saved.find(v => v.id === d.use); if (x) { useTpl(x.tpl); A.toast(`ใช้ “${x.name}” แล้ว`, 'ok'); } }
       else if (d.del) { if (confirm('ลบเทมเพลตนี้?')) { s.saved = s.saved.filter(v => v.id !== d.del); save(); savedUI(); } }
       else if (d.e === 'undo') { if (undo.length) { last = undo.pop(); s.cur = JSON.parse(last); save(); redraw(); prop(); layers(); baseUI(); tools(); } }
-      else if (d.e === 'reset') { if (confirm('คืนบัตรเป็นแบบมาตรฐาน?')) useTpl(base()); }
+      else if (d.e === 'reset') { if (confirm('คืนบัตรเป็นแบบมาตรฐาน?')) useTpl({ ...frameTpl(T().f), lang: T().lang }); }
       else if (d.e === 'logo0') { T().logo = ''; commit(true); baseUI(); }
       else if (d.e === 'save') {
         const name = $('#idcName').value.trim(); if (!name) { $('#idcName').focus(); A.toast('ใส่ชื่อเทมเพลตก่อน', 'warn'); return; }
@@ -566,5 +662,5 @@ const IDCard = (() => {
     prop(); layers(); baseUI(); savedUI(); tools();
   }
 
-  return { init(a) { A = a; }, mount, view, setPhoto, png, W, H };
+  return { init(a) { A = a; }, mount, picker, view, setPhoto, png, W, H };
 })();
