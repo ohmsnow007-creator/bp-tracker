@@ -2921,7 +2921,7 @@
     }));
     $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
 
-    bindProfile(el, () => { dirty = false; toast('บันทึกข้อมูลแล้ว', 'ok'); });
+    bindProfile(el, () => { dirty = false; toast('บันทึกข้อมูลแล้ว', 'ok'); thumbs(); });
     // บัตรตัวอย่างเปลี่ยนตามที่พิมพ์ทันที
     const pf = $('#pfForm', el), sx = () => $('[name=sex]:checked', pf);
     const drawCard = IDCard.mount($('#pfCard', el), { over: () => ({ name: pf.elements.name.value.trim(), age: num(pf.age.value), height: cmOf(pf.height.value), weight: kgOf(pf.weight.value), sex: sx() ? sx().value : '' }) });

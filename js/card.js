@@ -55,7 +55,7 @@ const IDCard = (() => {
   const SKINS = {
     penguin: {
       th: 'เพนกวินหมอ', src: 'img/card-penguin.webp', r: 84, ink: '#1c2f60', photo: [147, 121, 476, 729], logo: [691, 64, 298, 206],
-      name: { x: 946, y: 318, w: 468, h: 141, size: 100, long: [800, 382, 640, 78] },
+      name: { x: 800, y: 318, w: 640, h: 141, size: 100, side: 1 }, // side = ป้าย NAME อยู่ซ้ายบนของกล่อง
       rows: { age: [802, 552, 186, 86], sex: [1141, 552, 222, 86], height: [772, 735, 208, 88], weight: [1137, 735, 170, 88] }, size: 57,
       tags: { name: [795, 331, 144, 46], age: [785, 517, 105, 42], sex: [1138, 517, 147, 42], height: [771, 697, 143, 42], weight: [1126, 696, 148, 42] }, tag: '#bcdffa',
       sex: { x: 1077, y: 576, r: 26, cover: [1055, 590, 42, 33], disc: 33, paper: '#fdfdfd', line: '#4f93d2', fill: '#a9d3f7' },
@@ -85,18 +85,27 @@ const IDCard = (() => {
   const flat = o => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v));
   /** ยังไม่เคยแต่งเอง (ไม่นับภาษากับโลโก้ ซึ่งตามไปทุกกรอบ) */
   const plain = t => flat({ ...t, lang: 0, logo: 0 }) === flat({ ...frameTpl(t.f), lang: 0, logo: 0 });
+  /** แบบที่เก็บไว้ → ใช้ได้แน่นอน: กรอบที่ไม่รู้จักไม่ทำให้บัตรว่าง · ช่องรูปตรงกับกรอบ PNG เสมอ */
+  function known(t) {
+    const png = t.layers.some(l => l.type === 'skin'), f = Object.keys(FRAMES).includes(t.f) ? t.f : '';
+    if (!SKINS[f]) return png ? { ...frameTpl('penguin'), lang: t.lang, logo: t.logo } : { ...t, f: 'classic' };
+    const [photo, skin] = frameTpl(f).layers;
+    const rest = t.layers.filter(l => l.id !== 'photo' && l.type !== 'skin').map(l => (l.long ? { ...l, x: l.x - 146, w: l.w + 172, long: undefined, side: 1 } : l)); // long = กล่องชื่อของ 1.31.0
+    return { ...t, layers: [photo, skin, ...rest] };
+  }
   /** บัตรจากรุ่นก่อน (ไม่มี f): ไม่เคยแต่ง → กรอบใหม่ · แต่งเองแล้ว → คงไว้ */
   function adopt(t) {
-    if (t.f) return Object.keys(FRAMES).includes(t.f) ? t : { ...t, f: 'classic' };
+    if (t.f || t.layers.some(l => l.type === 'skin')) return known(t);
     const o = { ...t, f: 'classic' };
     return plain(o) ? { ...frameTpl('penguin'), lang: o.lang, logo: o.logo } : o;
   }
   const inFrame = (s, k) => (k === s.cur.f ? s.cur : { ...(s.by[k] || frameTpl(k)), lang: s.cur.lang, logo: s.cur.logo });
+  /** เก็บแบบที่แต่งไว้ของกรอบปัจจุบันก่อนเปลี่ยน กลับมาเลือกกรอบเดิมก็เจอ */
+  function stash() { const s = state(), c = s.cur; if (plain(c)) delete s.by[c.f]; else s.by[c.f] = copy(c); }
   function setFrame(k) {
     const s = state(), c = s.cur; if (c.f === k) return;
     const next = inFrame(s, k);
-    if (plain(c)) delete s.by[c.f]; else s.by[c.f] = c; // แบบที่แต่งไว้ไม่หาย กลับมาเลือกกรอบเดิมก็เจอ
-    s.cur = next; save();
+    stash(); s.cur = next; save();
   }
 
   const layerName = l => l.name || ({ logo: 'โลโก้', name: 'ชื่อ', photo: 'รูปภาพ', frame: 'ขอบบัตร', skin: 'กรอบ', text: `ข้อความ “${l.text}”`, row: LABELS[l.field] && LABELS[l.field][1], decor: DECOR[l.kind] }[l.type]) || 'ส่วนประกอบ';
@@ -125,11 +134,11 @@ const IDCard = (() => {
     if (st) return st;
     let d = {}; try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* ใช้ค่าเริ่มต้น */ }
     const p = d.pos || {}, by = {};
-    if (d.by) Object.keys(FRAMES).forEach(k => { if (okTpl(d.by[k])) by[k] = d.by[k]; });
+    if (d.by) Object.keys(FRAMES).forEach(k => { if (okTpl(d.by[k])) by[k] = known({ ...d.by[k], f: k }); });
     st = {
       pos: { z: p.z >= 1 && p.z <= 4 ? p.z : 1, x: +p.x || 0, y: +p.y || 0 },
       cur: okTpl(d.cur) ? adopt(upgrade(d.cur)) : frameTpl('penguin'), by,
-      saved: Array.isArray(d.saved) ? d.saved.filter(s => s && okTpl(s.tpl)).map(s => ({ ...s, tpl: { f: 'classic', ...upgrade(s.tpl) } })) : [],
+      saved: Array.isArray(d.saved) ? d.saved.filter(s => s && okTpl(s.tpl)).map(s => ({ ...s, tpl: known(upgrade(s.tpl)) })) : [],
       imgs: Array.isArray(d.imgs) ? d.imgs : [],
     };
     return st;
@@ -177,7 +186,7 @@ const IDCard = (() => {
     const down = (t, s) => { setFont(g, s); const m = g.measureText(t); return /[\u0E00-\u0E7F]/.test(t) ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent + g.measureText('ก').actualBoundingBoxAscent) / 4 : s * 0.35; };
     let s = Math.min(size, h * 0.78);
     if (/[\u0E00-\u0E7F]/.test(text)) { setFont(g, s); const m = g.measureText(text), tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; if (tall > h * 0.8) s *= h * 0.8 / tall; }
-    const floor = s * (one ? 0.34 : 0.55);
+    const floor = s * (one ? 0.2 : 0.55);
     while (s > floor && wide(text, s) > w) s -= 1;
     if (wide(text, s) <= w) { put(g, text, ax, y + h / 2 + down(text, s), s); return; }
     const cuts = [...text].map((c, i) => (c === ' ' ? i : -1)).filter(i => i > 0);
@@ -269,6 +278,13 @@ const IDCard = (() => {
     return { w, h, ox: x, oy: y, x: l.x + l.w / 2 + x - w / 2, y: l.y + l.h / 2 + y - h / 2 };
   }
 
+  /** เลื่อนรูปในช่อง ไม่เกินขอบรูป */
+  function pan(l, img, dx, dy) {
+    const p = state().pos; p.x += dx / l.w; p.y += dy / l.h;
+    const b = photoBox(l, img, p); p.x = b.ox / l.w; p.y = b.oy / l.h;
+  }
+  const fixed = l => l.type === 'skin' || (l.type === 'photo' && !!l.skin); // กรอบ PNG กับช่องรูป: ตำแหน่งตายตัว
+
   const TYPES = {
     panel(g, l) { g.fillStyle = l.fill; rr(g, l.x, l.y, l.w, l.h, l.h > 90 && l.w < 40 ? l.w / 2 : l.r || 0); g.fill(); },
     logo(g, l, { as, tpl }) {
@@ -280,7 +296,7 @@ const IDCard = (() => {
     text(g, l) { g.fillStyle = l.color; g.heavy = l.id === 'title'; fit(g, l.text, l.x, l.y, l.w, l.h, l.size, l.align); g.heavy = false; },
     skin(g, l, { data, as, tpl }) {
       const s = SKINS[tpl.f], th = tpl.lang === 'th'; g.drawImage(as.skin, 1, 0); // รูปกว้าง 1578 วางตรงกลางแบบไม่ย่อขยาย ภาพจึงคม
-      if (tpl.logo && as.logo) { const [x, y, w, h] = s.logo; g.fillStyle = '#fff'; rr(g, x, y, w, h, 18); g.fill(); g.save(); TYPES.logo(g, { x: x + 10, y: y + 10, w: w - 20, h: h - 20 }, { as, tpl }); g.restore(); }
+      if (tpl.logo && as.logo) { const [x, y, w, h] = s.logo; g.fillStyle = '#fff'; rr(g, x - 4, y - 4, w + 8, h + 8, 20); g.fill(); g.save(); TYPES.logo(g, { x: x + 10, y: y + 10, w: w - 20, h: h - 20 }, { as, tpl }); g.restore(); }
       if (th) Object.entries(s.tags).forEach(([f, [x, y, w, h]]) => {
         const pill = f === 'name' || !s.bare; g.fillStyle = pill ? s.tag : s.bare; rr(g, x, y, w, h, pill ? h / 2 : 0); g.fill();
         g.fillStyle = s.ink; g.heavy = true; fit(g, LABELS[f][1], pill ? x + 8 : x + 6, y, w - 16, h, pill ? 34 : 42, pill ? 'center' : 'left', true); g.heavy = false;
@@ -297,10 +313,10 @@ const IDCard = (() => {
     },
     name(g, l, { data }) {
       if (l.skin) {
-        const v = valueOf('name', data), n = l.long; let b = [l.x, l.y, l.w, l.h];
+        const v = valueOf('name', data), b = l.side ? [l.x + l.w * 0.228, l.y, l.w * 0.731, l.h] : [l.x, l.y, l.w, l.h];
         g.fillStyle = l.color; g.heavy = true; g.round = /[\u0E00-\u0E7F]/.test(v) ? 0.012 : 0.03;
-        setFont(g, l.size * 0.58); const beside = !n || g.measureText(v).width <= l.w; // ชื่อยาว → ย้ายลงใต้ป้าย ได้ที่กว้างกว่า ตัวไม่เล็กเกินไป
-        if (!beside) b = [n[0] + l.x - SKINS.penguin.name.x, n[1] + l.y - SKINS.penguin.name.y, n[2], n[3]];
+        setFont(g, l.size * 0.58); // ชื่อยาว → ย้ายลงใต้ป้าย ได้ที่กว้างกว่า ตัวไม่เล็กเกินไป
+        if (l.side && g.measureText(v).width > b[2]) b.splice(0, 4, l.x, l.y + l.h * 0.454, l.w, l.h * 0.546);
         fit(g, v, ...b, l.size, 'center', true); g.heavy = false; g.round = 0; return;
       }
       rr(g, l.x, l.y, l.w, l.h, 64); g.fillStyle = l.fill; g.fill(); g.lineWidth = 8; g.strokeStyle = BLUE; g.stroke();
@@ -556,17 +572,17 @@ const IDCard = (() => {
       undo.push(last); if (undo.length > 40) undo.shift(); last = now; save(); redraw(!full); layers(); tools();
     };
     const tools = () => { $('[data-e=undo]').disabled = !undo.length; };
-    const useTpl = t => { s.cur = copy(t); if (!L()) sel = first(); commit(true); prop(); baseUI(); };
+    const useTpl = t => { if (t.f !== T().f) stash(); s.cur = copy(t); if (!L()) sel = first(); commit(true); prop(); baseUI(); };
 
     const range = (k, label, min, max, v) => `<label class="idc-range"><span>${label} <b class="num">${Math.round(v)}</b></span><input type="range" data-k="${k}" min="${min}" max="${max}" step="1" value="${Math.round(v)}"></label>`;
     const color = (k, label, v) => `<label class="idc-color"><span>${label}</span><input type="color" data-k="${k}" value="${esc(v)}"></label>`;
     function prop() {
       const l = L(), box = $('#idcProp');
       if (!l) { box.innerHTML = '<p>ยังไม่ได้เลือกชิ้นส่วน</p>'; return; }
-      const txt = ['text', 'name', 'row'].includes(l.type), fr = l.type === 'frame' || l.type === 'skin';
+      const txt = ['text', 'name', 'row'].includes(l.type), fr = l.type === 'frame' || fixed(l);
       box.innerHTML = `<h3>${esc(layerName(l))}</h3>
         ${l.type === 'text' ? `<label class="field"><span>ข้อความ</span><input type="text" data-k="text" maxlength="60" value="${esc(l.text)}"></label>` : ''}
-        ${l.type === 'skin' ? '<p>กรอบนี้เป็นรูป ขยับไม่ได้ เปลี่ยนกรอบได้ที่หน้าบัตร</p>' : fr ? range('size', 'ความหนา', 4, 30, l.size) : `
+        ${fixed(l) ? `<p>${l.type === 'skin' ? 'กรอบนี้เป็นรูป ขยับไม่ได้ เปลี่ยนกรอบได้ที่หน้าบัตร' : 'ลากที่รูปบนบัตรเพื่อเลื่อน · ย่อขยายได้ที่หน้าบัตร'}</p>` : fr ? range('size', 'ความหนา', 4, 30, l.size) : `
         ${range('x', 'ซ้าย – ขวา', -100, W - 20, l.x)}${range('y', 'บน – ล่าง', -60, H - 20, l.y)}
         ${txt ? range('size', 'ขนาดตัวอักษร', 20, 180, l.size) : ''}
         ${l.type === 'logo' ? range('wh', 'ขนาด', 60, 500, l.w) : `${range('w', 'กว้าง', 8, W, l.w)}${range('h', 'สูง', 8, H, l.h)}`}
@@ -577,9 +593,9 @@ const IDCard = (() => {
       const box = $('#idcLayers'), y = box.scrollTop;
       box.innerHTML = T().layers.slice().reverse().map(l => `<div class="idc-ly ${l.id === sel ? 'on' : ''} ${l.hidden ? 'off' : ''}">
         <button type="button" class="ly-n" data-sel="${esc(l.id)}">${esc(layerName(l))}</button>
-        <button type="button" data-up="${esc(l.id)}" aria-label="เลื่อน ${esc(layerName(l))} ขึ้นบน">▲</button><button type="button" data-dn="${esc(l.id)}" aria-label="เลื่อน ${esc(layerName(l))} ลงล่าง">▼</button>
+        ${fixed(l) ? '' : `<button type="button" data-up="${esc(l.id)}" aria-label="เลื่อน ${esc(layerName(l))} ขึ้นบน">▲</button><button type="button" data-dn="${esc(l.id)}" aria-label="เลื่อน ${esc(layerName(l))} ลงล่าง">▼</button>
         <button type="button" data-hide="${esc(l.id)}">${l.hidden ? 'แสดง' : 'ซ่อน'}</button>
-        ${l.type === 'decor' || l.type === 'panel' || l.type === 'text' ? `<button type="button" class="ly-x" data-rm="${esc(l.id)}">ลบ</button>` : '<i></i>'}</div>`).join('');
+        ${l.type === 'decor' || l.type === 'panel' || l.type === 'text' ? `<button type="button" class="ly-x" data-rm="${esc(l.id)}">ลบ</button>` : '<i></i>'}`}</div>`).join('');
       box.scrollTop = y;
     }
     function baseUI() {
@@ -604,8 +620,8 @@ const IDCard = (() => {
         if (!hit) return false;
         sel = hit.id; prop(); layers(); redraw(true); return true;
       },
-      move: (dx, dy) => { const l = L(); l.x = Math.min(W - 20, Math.max(20 - l.w, l.x + dx)); l.y = Math.min(H - 20, Math.max(20 - l.h, l.y + dy)); redraw(true); },
-      end: () => { const l = L(); l.x = Math.round(l.x); l.y = Math.round(l.y); commit(); prop(); },
+      move: (dx, dy) => { const l = L(); if (fixed(l)) { if (redraw.photo()) { pan(l, redraw.photo(), dx, dy); redraw(true); } return; } l.x = Math.min(W - 20, Math.max(20 - l.w, l.x + dx)); l.y = Math.min(H - 20, Math.max(20 - l.h, l.y + dy)); redraw(true); },
+      end: () => { const l = L(); if (fixed(l)) { save(); return; } l.x = Math.round(l.x); l.y = Math.round(l.y); commit(); prop(); },
     });
     el.oninput = e => {
       e.stopPropagation();
@@ -636,7 +652,7 @@ const IDCard = (() => {
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       const d = b.dataset, ls = T().layers, at = id => ls.findIndex(l => l.id === id);
-      const swap = (i, j) => { if (i < 0 || j < 0 || j >= ls.length) return; [ls[i], ls[j]] = [ls[j], ls[i]]; commit(); };
+      const swap = (i, j) => { if (i < 0 || j < 0 || j >= ls.length || fixed(ls[i]) || fixed(ls[j])) return; [ls[i], ls[j]] = [ls[j], ls[i]]; commit(); };
       if (d.sel) { sel = d.sel; prop(); layers(); redraw(true); }
       else if (d.up) swap(at(d.up), at(d.up) + 1);
       else if (d.dn) swap(at(d.dn), at(d.dn) - 1);
