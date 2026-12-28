@@ -139,6 +139,8 @@
   /** ตัวเลข + ลูกศร + คำ เช่น 145/92 ▲ สูง */
   const bpWord = x => { const s = bpStatus(x.sys, x.dia); return `<span class="bpv"><b class="num">${x.sys}/${x.dia}</b>${s === 'normal' ? '' : `<span class="mkw">${STATUS[s].mark} ${STATUS[s].th}</span>`}</span>`; };
   /** วัด 2 ครั้ง → แสดงสองบรรทัด */
+  /** ในแอป: บอก "ค่อนข้างสูง" ต่อท้ายด้วย (รายงานแพทย์ใช้ bpWord เดิม) */
+  const bpWordLv = x => (bpLevel(x.sys, x.dia) === 'raised' ? bpWord(x).replace(/<\/span>$/, `<span class="mkw rs">${STATUS.raised.th}</span></span>`) : bpWord(x));
   const bpTwo = r => `<div class="bp2">${readings(r).map((x, i) => `<div><span>ครั้งที่ ${i + 1}</span>${bpWord(x)}</div>`).join('')}</div>`;
 
   function bpStats(list) {
@@ -324,13 +326,15 @@
   /* ขนาดตัวอักษร/ปุ่ม: เก็บใน localStorage แยกจากข้อมูลสุขภาพ (ไม่ติดไปกับไฟล์สำรอง) */
   const UI_KEY = 'bplog.ui';
   function uiPrefs() {
-    try { const u = JSON.parse(localStorage.getItem(UI_KEY)) || {}; return { fs: u.fs || 'm', btn: u.btn || 'm' }; }
-    catch { return { fs: 'm', btn: 'm' }; }
+    try { const u = JSON.parse(localStorage.getItem(UI_KEY)) || {}; return { fs: u.fs || 'm', btn: u.btn || 'm', red: !!u.red }; }
+    catch { return { fs: 'm', btn: 'm', red: false }; }
   }
-  function setUiPrefs(u) {
+  function setUiPrefs(p) {
+    const u = { ...uiPrefs(), ...p };
     localStorage.setItem(UI_KEY, JSON.stringify(u));
     document.documentElement.dataset.fs = u.fs;
     document.documentElement.dataset.btn = u.btn;
+    document.documentElement.toggleAttribute('data-red', !!u.red); // ค่าสูงเป็นสีแดงมาตรฐาน (ปิดไว้ = สีอ่อน)
   }
   let paper = false; // กำลังทำ PDF: กราฟใช้ขนาดกระดาษ ไม่ใช่ขนาดจอ
   const chartFont = () => (paper ? 11 : parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.78);
@@ -438,7 +442,7 @@
       return;
     }
     const from = at;
-    bpShown = 20; mealAll = false;
+    bpShown = 6; mealAll = false;
     if (from.view !== 'summary') { dayShown = 7; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
     render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
   });
@@ -483,7 +487,7 @@
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost" href="#/summary/day">ดูสรุป</a></div>
+        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost hd" href="#/summary/day">ดูสรุป</a></div>
         <div id="bpList" class="list"></div>
       </section>`;
     $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
@@ -509,7 +513,7 @@
     });
   }
 
-  let bpShown = 20; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
+  let bpShown = 6; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
   const GONE = 'รายการนี้ถูกลบไปแล้วในอีกหน้าต่าง จึงไม่ได้แก้';
   /** ปุ่มฟ้ากลางเมนู: ไปหน้าหลักแล้วเริ่มวัดความดัน */
@@ -589,8 +593,8 @@
             <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span>
               <input name="note" type="text" maxlength="200" placeholder="เช่น ลืมกินยา, นอนน้อย"></label>
           </div>
-          <p class="form-error" id="bpErr" role="alert"></p>
-          <div class="modal-actions">
+          <div class="modal-actions bp-save">
+            <p class="form-error" id="bpErr" role="alert"></p>
             <button class="btn primary big" type="submit">บันทึก</button>
             <button class="btn ghost big" type="button" data-ax="back">ยกเลิก</button>
           </div>
@@ -782,7 +786,7 @@
   }
 
   function bpItem(r) {
-    const st = recStatus(r);
+    const st = recLevel(r);
     return `<article class="item bp has-art ${r.r2 ? 'two ' : ''}${st}">
       <span class="item-art">${Mascot.scene(r.period)}</span>
       ${r.r2 ? bpTwo(r) : `<div class="item-val num">${r.sys}<span class="sl">/</span>${r.dia}</div>`}
@@ -790,7 +794,7 @@
         <div class="item-meta">${periodChip(r.period)} ${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
         ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
       </div>
-      ${statusBadge(recLevel(r))}
+      ${statusBadge(st)}
       <div class="item-act">
         <button class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>
         <button class="btn danger sm" data-del="${r.id}">ลบ</button>
@@ -1097,7 +1101,7 @@
           </div>
         </form>
       </section>
-      <section class="card"><h2>7 วันล่าสุด</h2><div id="mealList"></div></section>`;
+      <h2 class="dy-title">ที่กินใน 7 วันล่าสุด</h2><div id="mealList" class="dy-list"></div>`;
 
     const f = $('#mealForm', el);
     f.ts.value = D.ts || nowLocal();
@@ -1282,11 +1286,13 @@
     const byDay = daysBetween(meals7From, today()).reverse().map(d => [d, meals.filter(m => m.ts.startsWith(d))]).filter(([, ms]) => ms.length);
     const drawMeals = () => { $('#mealList', el).innerHTML = byDay.length ? byDay.slice(0, mealAll ? 7 : 1).map(([d, ms]) => {
       const k = dayKcal(ms, d);
-      return `<div class="day-group"><h3>${fmtDay(d, { weekday: 'long' })}${k != null ? dayKsHtml(k, dayNa(ms, d)) : ''}</h3>
-        ${ms.map(m => `<article class="item meal ${m.id === D.editing ? 'editing' : ''}">
+      const n = dayNa(ms, d), over = n && n.mg > NA_LIMIT;
+      return `<article class="dy-card">${dayHead(d, over ? ['bad', 'โซเดียมสูง'] : ['none', `${ms.length} มื้อ`], 'ml')}
+        ${k != null ? `<div class="dy-sum"><div><small>กินไป</small><b class="num">${kc(k)}</b> แคล</div><div class="${over ? 'over' : ''}"><small>โซเดียม</small><b class="num">${naNum(n)}</b>${n ? ' มก.' : ''}</div></div>` : ''}
+        <div class="dy-items">${ms.map(m => `<article class="item meal ${m.id === D.editing ? 'editing' : ''}">
           ${m.photo ? `<button type="button" class="m-thumb" data-view="${m.id}" aria-label="ดูรูป"><img data-ph="${m.id}" alt=""></button>` : ''}
           <div class="item-body">
-            <div class="item-meta"><span class="pchip" style="--c:${MEAL_COLORS[m.meal]}">${MEALS[m.meal]}</span> ${timeOf(m.ts)}${m.kcal != null ? ` · <b class="kcal">${ksTxt(m.kcal, mealNa(m))}</b>` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join('')}</div>
+            <div class="item-meta"><span class="pchip" style="--c:${MEAL_COLORS[m.meal]}">${MEALS[m.meal]}</span> ${timeOf(m.ts)}${m.kcal != null ? ` <b class="kcal">${ksTxt(m.kcal, mealNa(m))}</b>` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join('')}</div>
             ${m.items && m.items.length ? `<div class="item-note">${itemsText(m)}</div>` : ''}
             ${m.text ? `<div class="item-note muted">${esc(m.text)}</div>` : ''}
           </div>
@@ -1296,7 +1302,7 @@
             <button class="btn danger sm" data-del="${m.id}">ลบ</button>
           </div>
         </article>`).join('')}
-      </div>`;
+      </div></article>`;
     }).join('') + (!mealAll && byDay.length > 1 ? `<button type="button" class="btn ghost big" data-all>ดูวันก่อนหน้า (อีก ${byDay.length - 1} วัน)</button>` : '') : empty('ยังไม่มีบันทึกการกินใน 7 วันนี้');
       fillThumbs($('#mealList', el)); };
     drawMeals();
@@ -1458,11 +1464,13 @@
     const list = S.list('sleep', addDays(today(), -13), today()).reverse();
     $('#slList', el).innerHTML = list.length ? list.map(r => {
       const nap = isNap(r), v = nap ? ['ok'] : sleepVerdict(r.mins);
-      return `<article class="item sleep has-art"><span class="item-art">${Mascot(r.quality ? SLEEP_Q[r.quality].art : v[0] === 'bad' ? 'moonPoor' : 'moonGood')}</span>
-        <div class="item-val num sm">${nap && r.mins < 60 ? `${r.mins}<small> นาที</small>` : `${(Math.round(r.mins / 6) / 10).toLocaleString('th-TH')}<small> ชม.</small>`} ${nap ? '<span class="pchip" style="--c:#0e7490">งีบ</span> ' : ''}${r.quality ? `<span class="pchip" style="--c:${SLEEP_Q[r.quality].c}">${SLEEP_Q[r.quality].th}</span>` : ''}</div>
+      const day = r.ts.slice(0, 10), dt = toDate(day);
+      return `<article class="item sleep sl-day">
+        <div class="sl-date"><b class="num">${dt.getDate()}</b><span>${dayWord(day) || dt.toLocaleDateString('th-TH', { weekday: 'long' }).replace('วัน', '').replace('พฤหัสบดี', 'พฤหัส')}<small>${dt.toLocaleDateString('th-TH', { month: 'short' })}</small></span></div>
         <div class="item-body">
-          <div class="item-meta">${fmtDay(r.ts.slice(0, 10), { weekday: 'short', year: undefined })} · ${r.bed}–${r.wake}</div>
+          <div class="sl-res"><b class="num">${fmtDur(r.mins)}</b> ${sleepBadge(r)}</div>
           <div class="sl-bar ${v[0]}"><i style="width:${Math.min(100, (r.mins / 600) * 100).toFixed(0)}%"></i></div>
+          <div class="item-meta">${r.bed}–${r.wake}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''}</div>
         </div>
         <div class="item-act"><button class="btn danger sm" data-del="${r.id}">ลบ</button></div>
       </article>`;
@@ -1480,26 +1488,37 @@
     const withData = LABS.filter(L => has(L).length);
     const chartable = withData.filter(L => has(L).length >= 2);
     if (!chartable.some(L => L.k === labChart)) labChart = chartable.length ? chartable[0].k : null;
-
-    el.innerHTML = `
-      ${withData.length ? `<section class="card">
-        <h1>ผลเลือดล่าสุด</h1>
-        <div class="lab-list">${withData.map(L => {
-          const rs = has(L), cur = rs[rs.length - 1], prev = rs[rs.length - 2];
-          const v = cur.values[L.k], st = labStatus(L, v);
+    /** หนึ่งครั้งที่ตรวจ = หนึ่งการ์ด: วันที่ขึ้นก่อน แล้วค่อยผลทีละค่า */
+    const visits = all.slice().reverse();
+    const visitCard = r => {
+      const day = r.ts.slice(0, 10), Ls = LABS.filter(L => r.values[L.k] != null), sts = Ls.map(L => labStatus(L, r.values[L.k])[0]);
+      const nBad = sts.filter(s => s === 'bad').length, nWarn = sts.filter(s => s === 'warn').length;
+      return `<article class="dy-card">${dayHead(day, nBad ? ['bad', `ผิดปกติ ${nBad} ค่า`] : nWarn ? ['mid', `ควรระวัง ${nWarn} ค่า`] : ['good', 'ปกติทุกค่า'], 'lb')}
+        <div class="dy-body lab-list">${Ls.map(L => {
+          const v = r.values[L.k], st = labStatus(L, v), prev = has(L).filter(x => x.ts < r.ts).pop();
           let d = '';
           if (prev) {
-            const pv = prev.values[L.k], diff = v - pv;
-            const better = L.low ? diff > 0 : diff < 0;
+            const pv = prev.values[L.k], diff = v - pv, better = L.low ? diff > 0 : diff < 0;
             d = Math.abs(diff) < 1e-9 ? '<span class="delta same">≈ เท่าเดิม</span>'
               : `<span class="delta ${better ? 'good' : 'bad'}">${diff > 0 ? '▲' : '▼'} จาก ${labVal(pv)}</span>`;
           }
           return `<div class="lab-row ${st[0]}">
             <div class="lab-name">${L.th}<small>${L.code} · ปกติ ${L.ref}</small></div>
             <div class="lab-val"><b class="num">${labVal(v)}</b><small>${L.unit}</small></div>
-            <div class="lab-st">${lvBadge(st)}<small>${fmtDay(cur.ts.slice(0, 10))}</small>${d}</div>
+            <div class="lab-st">${lvBadge(st)}${d}</div>
           </div>`;
         }).join('')}</div>
+        ${r.note ? `<p class="lab-note">${esc(r.note)}</p>` : ''}
+        <button class="btn danger sm dy-more" data-del="${r.id}">ลบผลตรวจครั้งนี้</button>
+      </article>`;
+    };
+
+
+    el.innerHTML = `
+      ${withData.length ? `<h1 class="dy-title lab-top">ผลเลือดของฉัน</h1>
+        <div class="dy-list">${visits.slice(0, 1).map(visitCard).join('')}</div>
+        ${visits.length > 1 ? `<details class="lab-old"><summary>ดูผลตรวจครั้งก่อน (อีก ${visits.length - 1} ครั้ง)</summary><div class="dy-list">${visits.slice(1).map(visitCard).join('')}</div></details>` : ''}
+        <section class="card lab-hint">
         <p class="hint">เกณฑ์ทั่วไปสำหรับผู้ใหญ่${sexIs('m') ? 'ชาย' : sexIs('f') ? 'หญิง' : ''} ถ้าใบผลตรวจเขียนค่าปกติไว้ ให้ยึดตามใบผล · แพทย์อาจกำหนดเป้าหมายต่างไปตามโรค</p>
         ${st0.sex || !withData.some(L => L.k === 'hdl' || L.k === 'cr') ? '' : '<p class="hint"><a href="#/settings">ใส่เพศในตั้งค่า</a> เพื่อใช้เกณฑ์ไขมันดีและค่าไตให้ตรง</p>'}
       </section>` : ''}
@@ -1523,20 +1542,7 @@
           <p class="form-error" role="alert"></p>
           <div class="actions"><button class="btn primary big" type="submit">บันทึกผลเลือด</button></div>
         </form>
-      </section>
-
-      ${all.length ? `<section class="card"><h2>ประวัติการตรวจ</h2><div class="list">${all.slice().reverse().map(r => `
-        <article class="item lab-visit">
-          <div class="item-body">
-            <div class="item-meta"><b>${fmtDay(r.ts.slice(0, 10), { month: 'long' })}</b></div>
-            <div class="lab-chips">${LABS.filter(L => r.values[L.k] != null).map(L => {
-              const st = labStatus(L, r.values[L.k]);
-              return `<span class="lab-chip ${st[0]}">${L.code} <b class="num">${labVal(r.values[L.k])}</b></span>`;
-            }).join('')}</div>
-            ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
-          </div>
-          <div class="item-act"><button class="btn danger sm" data-del="${r.id}">ลบ</button></div>
-        </article>`).join('')}</div></section>` : ''}`;
+      </section>`;
 
     const drawChart = () => {
       const box = $('#labChart', el); if (!box || !labChart) return;
@@ -1766,9 +1772,17 @@
   const dayWord = d => (d === today() ? 'วันนี้' : d === addDays(today(), -1) ? 'เมื่อวาน' : '');
   const goDay = d => { location.hash = `#/summary/day/${d}`; };
 
+  /** หัวการ์ด "วันที่ขึ้นก่อน": เลขวันตัวใหญ่ · ชื่อวัน · ผลสรุปสั้นๆ (ใช้ทั้งรายวัน อาหาร ผลเลือด) */
+  function dayHead(d, tag, pre = 'dy') {
+    const day = toDate(d), w = dayWord(d), long = day.toLocaleDateString('th-TH', { weekday: 'long' });
+    return `<header class="dy-head"><span class="dy-num num" aria-hidden="true">${day.getDate()}</span>
+          <h2 id="${pre}-${d}">${w || long}<small>${w ? `${long} ` : ''}${day.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: w ? undefined : 'numeric' })}</small></h2>
+          <span class="dy-tag ${tag[0]}">${tag[1]}</span></header>`;
+  }
+
   /** การ์ดหนึ่งวัน: หัวข้อวันตัวใหญ่ + เฉพาะข้อมูลของวันนั้น */
   function dayCard(d, bp, mt, sl, meals) {
-    const abn = bp.filter(isAbn).length, crisis = bp.some(anyCrisis), day = toDate(d);
+    const abn = bp.filter(isAbn).length, crisis = bp.some(anyCrisis);
     const w = ofKind(mt, 'weight').pop(), g = ofKind(mt, 'glucose'), nights = nightsOf(sl), naps = sl.filter(isNap);
     const k = dayKcal(meals, d), n = dayNa(meals, d);
     const line = (art, name, val) => `<div class="dy-line">${Mascot(art)}<span>${name}</span><div>${val}</div></div>`;
@@ -1781,15 +1795,13 @@
     ].filter(Boolean).join('');
     const tag = crisis ? ['bad', 'สูงอันตราย'] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.some(r => recLevel(r) === 'raised') ? ['mid', 'ความดันค่อนข้างสูง'] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
     return `<article class="dy-card ${abn ? 'abn' : ''}" aria-labelledby="dy-${d}">
-        <header class="dy-head"><span class="dy-num num" aria-hidden="true">${day.getDate()}</span>
-          <h2 id="dy-${d}">${dayWord(d) || day.toLocaleDateString('th-TH', { weekday: 'long' })}<small>${dayWord(d) ? `${day.toLocaleDateString('th-TH', { weekday: 'long' })} ` : ''}${day.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}</small></h2>
-          <span class="dy-tag ${tag[0]}">${tag[1]}</span></header>
+        ${dayHead(d, tag)}
         <div class="dy-body">
-          ${bp.length ? PERIOD_KEYS.map(p => {
+          ${bp.length ? '<h3 class="dy-sec">ความดัน</h3>' + PERIOD_KEYS.map(p => {
             const rs = bp.filter(r => r.period === p);
-            return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(bpWord).join('') : '<em>ไม่ได้วัด</em>'}</div></div>`;
+            return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(bpWordLv).join('') : `<em>${d === today() ? 'ยังไม่ได้วัด' : 'ไม่ได้วัด'}</em>`}</div></div>`;
           }).join('') : ''}
-          ${lines}${bp.length || lines ? '' : `<p class="dy-empty">ยังไม่ได้บันทึกอะไรในวันนี้</p>`}
+          ${lines ? '<h3 class="dy-sec">เรื่องอื่นๆ</h3>' + lines : ''}${bp.length || lines ? '' : `<p class="dy-empty">ยังไม่ได้บันทึกอะไรในวันนี้</p>`}
         </div>
         <a class="btn ghost dy-more" href="#/summary/day/${d}">ดูรายละเอียด${S.isDemo() ? '' : ' / แก้ไข'}</a>
       </article>`;
@@ -1828,7 +1840,7 @@
         ${dayHeadline(bp, mt, sl, meals, nC, nAbn)}
         <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge(bp.some(r => recLevel(r) === 'raised') ? 'raised' : 'normal')}</div>
         ${PERIOD_KEYS.map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
-          `<div class="sd-bp">${readings(r).map(bpWord).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
+          `<div class="sd-bp">${readings(r).map(bpWordLv).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
         ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       </section>
       <section class="card"><h2>น้ำหนัก น้ำตาล การนอน</h2>
@@ -2763,6 +2775,7 @@
     behind.forEach(x => { x.inert = true; });
     const clock = () => { const d = new Date(); $('.lk-time', k).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', k).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); k.dataset.sky = document.documentElement.dataset.sky = Sky.at(d.getHours()); $('meta[name=theme-color]').content = getComputedStyle(k).getPropertyValue('--sky1').trim(); };
     clock(); const tick = setInterval(clock, 5000);
+    document.addEventListener('visibilitychange', clock); // กลับเข้าแอป → เวลาและท้องฟ้าตรงทันที
     lockCard = IDCard.mount($('canvas', k));
 
     const bar = $('.lk-slide', k), knob = $('.lk-knob', k), fill = $('.lk-fill', k), txt = $('.lk-txt', k);
@@ -2779,7 +2792,7 @@
       bar.classList.add('ease', 'done'); set(max());
       try { if (navigator.vibrate) navigator.vibrate(18); } catch { /* ignore */ }
       setTimeout(() => {
-        clearInterval(tick); $('meta[name=theme-color]').content = barColor;
+        clearInterval(tick); document.removeEventListener('visibilitychange', clock); $('meta[name=theme-color]').content = barColor;
         behind.forEach(b => { b.inert = false; });
         document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
         const end = () => { k.remove(); lockCard = null; };
@@ -2839,6 +2852,13 @@
           <span class="btn primary">ปุ่มตัวอย่าง</span>
         </div>
         <div class="actions"><button class="btn ghost" type="button" id="uiReset">คืนค่ามาตรฐาน</button></div>
+      </section>
+
+      <section class="card">
+        <h2>สีของค่าที่สูง</h2>
+        <label class="switch"><input type="checkbox" id="redOn" ${ui.red ? 'checked' : ''}><span></span> ใช้สีมาตรฐาน (สีแดง)</label>
+        <div class="red-demo" aria-hidden="true"><b class="num">142/88</b> ${statusBadge('high')}</div>
+        <p class="hint">ปิดไว้ = สีอ่อน สบายตา · เปิด = สีแดง<br>รายงานที่ส่งให้แพทย์ใช้สีแดงเสมอ</p>
       </section>
 
       <section class="card">
@@ -2904,6 +2924,7 @@
     pf.addEventListener('pf-photo', () => drawCard());
 
 
+    $('#redOn', el).addEventListener('change', e => { setUiPrefs({ red: e.target.checked }); toast(e.target.checked ? 'ใช้สีแดงมาตรฐานแล้ว' : 'ใช้สีอ่อนแล้ว', 'ok'); });
     $('#avgOn', el).addEventListener('change', e => {
       S.setSettings({ showAvg: e.target.checked });
       toast(e.target.checked ? 'รายงานจะแสดงค่าเฉลี่ย' : 'รายงานจะไม่แสดงค่าเฉลี่ย', 'ok');

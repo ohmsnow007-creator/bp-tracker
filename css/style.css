@@ -27,9 +27,9 @@
   --ink-3: #3f565e;
   --line: #b9ccd2;
   --line-soft: #d6e3e7;
-  --primary: #0b6178;
-  --primary-2: #0e7490;
-  --primary-soft: #dff0f5;
+  --primary: #0668b3;
+  --primary-2: #0279b8;
+  --primary-soft: #e1f0fb;
   --mint: #cdeedd;
   --mint-ink: #035c43;
   --high: #b91c1c;
@@ -65,7 +65,7 @@ a { color: var(--primary); }
 .muted { color: var(--ink-3); }
 small { font-size: .85em; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
+:focus-visible { outline: 3px solid rgba(2, 121, 184, .45); outline-offset: 2px; }
 
 /* ---------- header / nav (เมนูมีข้อความทุกปุ่ม ไม่ซ่อน) ---------- */
 .app-header {
@@ -137,7 +137,7 @@ input[type=text], input[type=number], input[type=date], input[type=time], input[
 }
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { color: #5f747b; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary-2); box-shadow: 0 0 0 4px rgba(14, 116, 144, .22); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary-2); box-shadow: 0 0 0 4px rgba(2, 121, 184, .22); }
 
 /* ---------- ช่องค่าความดัน + แป้นตัวเลข ---------- */
 .np-help { text-align: center; color: var(--ink-2); font-size: .95rem; margin: 0 0 12px; }
@@ -148,7 +148,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 12px;
   border: 3px solid var(--line); border-radius: 20px; background: #fff; cursor: pointer; min-width: 0;
 }
-.np-field.active { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 4px rgba(14, 116, 144, .2); }
+.np-field.active { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 4px rgba(2, 121, 184, .2); }
 .np-label { font-size: 1.05rem; font-weight: 700; color: var(--ink); }
 .np-field.active .np-label::after { content: " ✎"; color: var(--primary); }
 .np-unit { font-size: .82rem; color: var(--ink-3); font-weight: 600; }
@@ -192,7 +192,7 @@ legend small { color: var(--ink-3); font-weight: 500; }
 }
 .seg input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; }
 .seg input:checked + span::before { content: "✓ "; white-space: pre; }
-.seg input:focus-visible + span, .tags input:focus-visible + span { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
+.seg input:focus-visible + span, .tags input:focus-visible + span { outline: 3px solid rgba(2, 121, 184, .45); outline-offset: 2px; }
 
 .seg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
 .seg-tabs button {
@@ -230,7 +230,7 @@ legend small { color: var(--ink-3); font-weight: 500; }
   touch-action: manipulation;
 }
 .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
-.btn.primary:hover { background: #084c5e; }
+.btn.primary:hover { background: #05528f; }
 .btn.big { flex: 1; min-height: calc(var(--tap) + 10px); font-size: 1.2rem; }
 .btn.ghost { background: #fff; border-color: var(--line); color: var(--ink); }
 .btn.ghost:hover { border-color: var(--primary); color: var(--primary); }
@@ -358,7 +358,7 @@ tr.total td, tr.total th { font-weight: 700; background: #f4f9fa; border-top: 2p
 .switch span::after { content: ""; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: .15s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .switch input:checked + span { background: var(--primary); }
 .switch input:checked + span::after { left: 32px; }
-.switch input:focus-visible + span { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
+.switch input:focus-visible + span { outline: 3px solid rgba(2, 121, 184, .45); outline-offset: 2px; }
 .presets { display: flex; gap: 12px; flex-wrap: wrap; }
 
 /* ---------- toast ---------- */
@@ -894,7 +894,7 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .fp-label { font-weight: 700; }
 .fp-label small { font-weight: 500; color: var(--ink-3); }
 .food-q { font: inherit; font-size: 1.05rem; min-height: var(--tap); padding: 8px 14px; border: 2px solid var(--line); border-radius: 14px; width: 100%; box-sizing: border-box; background: #fff; }
-.food-q:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(14, 116, 144, .2); }
+.food-q:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(2, 121, 184, .2); }
 .cat-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .cat-row button {
   font: inherit; font-size: .95rem; font-weight: 700; min-height: calc(var(--tap) - 4px); padding: 4px 14px; border-radius: 999px;
@@ -938,7 +938,7 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .sl-cell { display: flex; flex-direction: column; gap: 4px; border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; background: #fff; }
 .sl-cell span { font-weight: 700; }
 .sl-cell input { font: inherit; font-size: 1.45rem; font-weight: 700; border: 0; padding: 0; background: transparent; color: var(--ink); width: 100%; min-height: var(--tap); }
-.sl-cell:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(14, 116, 144, .2); }
+.sl-cell:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(2, 121, 184, .2); }
 .sl-live { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 14px 0; font-weight: 600; }
 .sl-live b { font-size: 1.6rem; }
 .sl-live:empty { margin: 0; }
@@ -984,7 +984,7 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .dym .food-opt { background: #fff; }
 .dym-top { border-color: var(--primary) !important; font-size: 1.15rem; }
 .dym-own { width: 100%; }
-.item.meal.editing { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(14, 116, 144, .2); }
+.item.meal.editing { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(2, 121, 184, .2); }
 .item.meal .item-body { flex: 1 1 160px; min-width: 0; }
 .meal-table td { vertical-align: top; font-size: .9em; }
 .meal-table .mk { color: var(--ink-3); white-space: nowrap; }
@@ -1008,7 +1008,7 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 .mpill.on { background: var(--c); border-color: var(--c); color: #fff; }
 .mpill.on small { color: rgba(255, 255, 255, .9); }
 .mpill.on b::before { content: "✓ "; }
-.mpill:focus-visible { outline: 3px solid rgba(14, 116, 144, .45); outline-offset: 2px; }
+.mpill:focus-visible { outline: 3px solid rgba(2, 121, 184, .45); outline-offset: 2px; }
 .pk-kcal {
   font: inherit; align-self: flex-start; font-size: .85rem; font-weight: 600; color: var(--primary); background: none; border: 0;
   padding: 4px 0; cursor: pointer; text-decoration: underline dotted; min-height: 32px;
@@ -1646,11 +1646,12 @@ html.locked .app-header { z-index: 41; background: transparent; box-shadow: none
 .sk-land .h1 { fill: var(--h1); } .sk-land .h2 { fill: var(--h2); } .sk-land .h3 { fill: var(--h3); } .sk-land .tr { fill: var(--tree); }
 .hs .bd { fill: var(--wall); } .hs .rf, .hs .dr { fill: var(--roof); } .hs .wn { fill: var(--glass); } .hs .ht { fill: #fff; }
 .lk-mid, .lk-bot { position: relative; }
-.lk-mid { margin: auto; padding: 4px 0 74px; max-width: 480px; }
+.lk-mid { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 auto; padding: clamp(4px, 4.4vh, 44px) 0 clamp(26px, 12.5vh, 118px); max-width: 480px; }
+.lk-mid .lk-card { margin-bottom: auto; }
 .lk-date { display: block; font-size: 1.1rem; }
 .lk-date, .lk-time, .lk-hi { text-shadow: 0 1px 10px rgba(4, 16, 54, .5); }
 .lk-time { margin-top: 2px; font: 500 clamp(3.6rem, 21vw, 5.8rem)/1.08 var(--font); letter-spacing: -.02em; font-variant-numeric: normal; }
-.lk-hi { margin: clamp(10px, 2.6vh, 24px) 0 16px; font-size: 1.35rem; font-weight: 500; }
+.lk-hi { margin: auto 0 16px; padding-top: 10px; font-size: 1.35rem; font-weight: 500; }
 .lk-card { box-shadow: 0 2px 5px rgba(4, 16, 54, .22), 0 14px 28px rgba(4, 16, 54, .28), 0 34px 56px -14px rgba(4, 16, 54, .4); animation: lk-rise .75s cubic-bezier(.2, .8, .25, 1) both; }
 @keyframes lk-rise { from { transform: translateY(26px) scale(.97); opacity: 0; } }
 .sk-cloud { animation: sk-drift 46s ease-in-out infinite alternate; } .sk-cloud.b { animation-duration: 64s; animation-direction: alternate-reverse; }
@@ -1664,7 +1665,9 @@ html.locked .app-header { z-index: 41; background: transparent; box-shadow: none
 .lk-slide.grab .lk-knob { box-shadow: 0 0 0 6px rgba(255, 255, 255, .22), 0 4px 12px rgba(4, 16, 54, .3); }
 .lk-txt { font-size: min(5vw, 1.3rem); font-weight: 500; inset: 0 18px 0 92px; background-image: linear-gradient(100deg, #d3def0 38%, #fff 50%, #d3def0 62%); }
 .lk-tap { font-family: var(--head); font-weight: 500; border-radius: 27px; }
-@media (max-height: 700px) { .lk-mid { padding-bottom: 26px; } .sk-moon, .sk-sun { transform-box: fill-box; transform-origin: center; transform: translate(-8px, -94px) scale(.6); } }
+.sk-moon, .sk-sun { transform: translate(0, 136px); }
+@media (max-height: 700px) { .lk-mid { padding: 4px 0 26px; } }
+@media (max-height: 780px) { .sk-moon, .sk-sun { transform-box: fill-box; transform-origin: center; transform: translate(-8px, -94px) scale(.6); } }
 @media (max-height: 760px) and (max-width: 999px) { .sk-home, .sk-side { display: none; } }
 @media (min-width: 1000px) { .sk-sun, .sk-moon { transform: translate(220px, 0); } .sk-home { transform: translate(270px, 22px); } .sk-side { transform: translate(-170px, 0); } }
 @media (max-height: 560px) { .lk-time { font-size: 2.4rem; } .lk-hi { margin: 6px 0 8px; } }
@@ -1692,6 +1695,55 @@ html[data-fs="l"] .rt-tips li, html[data-fs="xl"] .rt-tips li { grid-template-co
 .sx:active, .sx:focus-visible { border-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .rt-pal .mascot { animation: none; } }
 .pf-name { margin: 6px 0 0; font-size: .95rem; font-weight: 600; color: var(--low); }
+
+/* ---------- 1.30 สีฟ้าชุดเดียวทั้งแอป · รายงานแพทย์คงสีเดิม · ปุ่มบันทึกติดขอบล่าง ---------- */
+.sheet { --primary: #0b6178; --primary-2: #0e7490; --primary-soft: #dff0f5; }
+.item.raised { border-left-color: #d9b100; }
+.mkw.rs { color: var(--raised); }
+.card-head .btn.hd { width: auto; margin-left: auto; }
+.bp-modal { border-top: 0; }
+.bp-save { position: sticky; bottom: -16px; z-index: 2; grid-template-columns: 2fr 1fr; margin: 14px -22px -22px; padding: 12px 22px 22px; background: #fff; border-top: 1px solid var(--line-soft); border-radius: 0 0 22px 22px; }
+.bp-save .form-error { grid-column: 1 / -1; margin: 0; } .bp-save .form-error:empty { display: none; }
+.bp-save .btn.big { padding-left: 8px; padding-right: 8px; }
+@media (max-width: 374px) { .bp-save { bottom: -12px; margin: 14px -14px -18px; padding: 12px 14px 18px; } }
+/* ช่องที่กำลังพิมพ์ต้องไม่หลบอยู่หลังแถบปุ่ม (ตอนคีย์บอร์ดเปิด) */
+.bp-modal input { scroll-margin-bottom: 130px; } html[data-fs="xl"] .bp-modal input { scroll-margin-bottom: 170px; }
+@media (max-height: 380px) { .bp-save { position: static; } }
+
+/* ค่าที่สูงเป็นสีอ่อน (ค่าเริ่มต้น) · เปิด "ใช้สีมาตรฐาน" ในตั้งค่า = สีแดง
+   รายงานแพทย์ ปุ่มลบ ข้อความกรอกผิด และคำแนะนำฉุกเฉิน ใช้สีแดงเสมอ */
+html:not([data-red]) { --high: #a44d67; --high-soft: #fdeff3; --c-high: #a44d67; --hi-mark: #d07f95; --hi-bar: #d07f95; --hi-lab: #a44d67; --hi-line: #eec3ce; }
+.sheet, .btn.danger, .form-error, .pf-err, .pk-x, .ly-x, .al-danger { --high: #b91c1c; --high-soft: #fde8e8; --c-high: #b91c1c; --hi-mark: #dc2626; --hi-bar: #b91c1c; --hi-lab: #dc2626; --hi-line: #f0b4b4; }
+.legend i[style*="#dc2626"] { --c: var(--hi-mark, #dc2626) !important; } .ov.high { border-color: var(--hi-bar, var(--high)); }
+.badge.high { border-color: var(--hi-line, #f0b4b4); }
+.na-meter.bad, .na-warn { color: var(--high); background: var(--high-soft); }
+svg.chart [stroke="#dc2626"] { stroke: var(--hi-mark, #dc2626); } svg.chart text[fill="#dc2626"] { fill: var(--hi-lab, #dc2626); }
+.dist .high, .dist-legend .high i { background: var(--hi-bar, var(--high)); }
+html:not([data-red]) .dy-tag.bad { color: var(--high); background: var(--high-soft); }
+html:not([data-red]) .dy-bp.abn .bpv b, html:not([data-red]) .dy-sum .over b { color: var(--ink); } html:not([data-red]) .dy-bp.abn .mkw { padding: 1px 10px; border-radius: 99px; background: var(--high-soft); align-self: center; }
+html:not([data-red]) .item.high { border-left-color: var(--hi-mark); }
+.red-demo { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 12px 16px; border-radius: 14px; background: var(--high-soft); } .red-demo b { font-size: 1.6rem; }
+
+@media (max-width: 340px) { html[data-fs="xl"] .item.bp .item-val { grid-row: 1; } html[data-fs="xl"] .item.bp .badge { grid-column: 2; grid-row: 2; justify-self: start; } }
+
+/* วันที่ขึ้นก่อน แล้วค่อยผลสรุป: อาหาร การนอน ผลเลือด รายวัน */
+.dy-sec { margin: 12px 0 2px; font: 600 1rem/1.3 var(--font); color: var(--ink-2); }
+.dy-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; padding: 14px 14px 0; }
+.dy-sum > div { padding: 10px 12px; border-radius: 14px; background: var(--primary-soft); } .dy-sum small { display: block; font-size: .92rem; color: var(--ink-2); } .dy-sum b { font-size: 1.5rem; line-height: 1.25; }
+.dy-sum .over { background: var(--high-soft); } .dy-sum .over b { color: var(--high); }
+.dy-items { display: grid; gap: 10px; padding: 14px; } .dy-items .item { margin: 0; }
+.item.sleep.sl-day { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 0 12px 0 0; border: 2px solid var(--line-soft); border-radius: 16px; overflow: hidden; background: #fff; }
+.sl-date { align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 4px; background: #0276b8; color: #fff; text-align: center; font-weight: 700; font-size: .95rem; line-height: 1.25; }
+.sl-date b { font-size: 1.9rem; line-height: 1.1; } .sl-date small { display: block; font-size: .85rem; }
+.item.sleep.sl-day .item-body { grid-column: 2; grid-row: 1; min-width: 0; padding: 10px 0; } .item.sleep.sl-day .item-act { grid-column: 3; grid-row: 1; width: auto; margin: 0; }
+.sl-res { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; } .sl-res b { font-size: 1.2rem; } .sl-day .item-meta { margin-top: 6px; }
+html[data-fs="xl"] .item.sleep.sl-day { grid-template-columns: 76px minmax(0, 1fr); } html[data-fs="xl"] .item.sleep.sl-day .item-act { grid-column: 2; grid-row: 2; padding-bottom: 10px; } html[data-fs="xl"] .sl-date { grid-row: 1 / 3; }
+@media (max-width: 374px) { .item.sleep.sl-day { grid-template-columns: 76px minmax(0, 1fr); } .item.sleep.sl-day .item-act { grid-column: 2; grid-row: 2; padding-bottom: 10px; } .sl-date { grid-row: 1 / 3; } }
+.lab-top { margin-top: 4px; }
+.dy-body.lab-list { gap: 0; } .dy-body .lab-row, .dy-body .lab-row.warn, .dy-body .lab-row.bad { padding: 12px 0; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; } .dy-body .lab-row:last-child { border-bottom: 0; }
+.lab-note { margin: 0 14px 10px; color: var(--ink-2); }
+.lab-old { margin-top: 18px; } .lab-old > summary { display: flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 10px 16px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; font-weight: 700; text-align: center; cursor: pointer; list-style: none; } .lab-old > summary::-webkit-details-marker { display: none; } .lab-old[open] > summary { margin-bottom: 18px; }
+.lab-hint { margin-top: 18px; } .lab-hint .hint:first-child { margin-top: 0; }
 
 /* ---------- 1.28 ส่ง PDF · แบบย่อ 1 หน้า · ช่วงเวลาในฟอร์มวัดความดัน ---------- */
 .rp-send { width: 100%; min-height: 64px; font-size: 1.25rem; margin-top: 8px; }
