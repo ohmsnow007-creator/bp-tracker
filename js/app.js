@@ -1411,19 +1411,18 @@
       <section class="card">
         <div class="card-head">
           <h1>${editRec ? 'แก้ไขมื้ออาหาร' : 'บันทึกการกิน'}</h1>
-          ${editRec ? '' : todayK != null ? `<span class="head-chip">วันนี้ <b class="num">${kc(todayK)}</b> แคล</span>` : S.list('meals', today(), today()).length ? '<span class="head-chip">วันนี้จดแล้ว</span>' : '<span class="head-chip soft">วันนี้ยังไม่ได้จด</span>'}
+          ${editRec ? '' : todayK != null ? `<span class="head-chip">วันนี้ <b class="num">${kc(todayK)}</b> แคล</span>` : S.list('meals', today(), today()).length ? '<span class="head-chip">วันนี้จดแล้ว</span>' : ''}
         </div>
         ${!editRec && todayN ? naMeter(todayN) : ''}
         <form id="mealForm" novalidate>
           <div class="meal-pills" role="list" aria-label="มื้อที่บันทึกวันนี้" id="mealPills"></div>
           <div class="food-pick">
-            <span class="fp-label">กินอะไร</span>
             <div id="picked" class="picked"></div>
-            <input type="search" id="foodQ" class="food-q" placeholder="พิมพ์ค้นหา เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
+            <input type="search" id="foodQ" class="food-q" placeholder="ค้นหาเมนู เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
             <div id="foodRes" class="food-res-wrap"></div>
             <div class="fp-more">
-              <button type="button" class="btn ghost" id="catBtn" aria-expanded="${!!D.cat}">เลือกตามหมวด</button>
-              <button type="button" class="btn ghost" id="addOwn">+ เพิ่มเมนูเอง</button>
+              <button type="button" class="btn ghost" id="catBtn" aria-expanded="${!!D.cat}">หมวดอาหาร</button>
+              <button type="button" class="btn ghost" id="addOwn">+ เพิ่มเอง</button>
             </div>
             <div class="cat-row" role="group" aria-label="หมวดอาหาร" ${D.cat ? '' : 'hidden'}>
               <button type="button" data-cat="">แนะนำ</button>
@@ -1432,7 +1431,7 @@
           </div>
 
           <details class="meal-more" ${editRec || D.text || D.ts ? 'open' : ''}>
-          <summary><b>เวลา รสชาติ โน้ต</b><small id="mmNow"></small></summary>
+          <summary><b>เพิ่มเติม</b><small id="mmNow"></small></summary>
           <fieldset class="tags"><legend>รสชาติ <small>(เลือกได้หลายอัน)</small></legend>
             ${Object.entries(TAGS).map(([k, v]) => `<label class="tag ${k}"><input type="checkbox" name="tags" value="${k}"><span>${v}</span></label>`).join('')}
           </fieldset>
@@ -1444,12 +1443,12 @@
           </details>
           <p class="form-error" role="alert"></p>
           <div class="actions">
-            <button class="btn primary big" type="submit" id="mSave">${editRec ? 'บันทึกการแก้ไข' : 'บันทึกมื้ออาหาร'}</button>
+            <button class="btn primary big" type="submit" id="mSave">${editRec ? 'บันทึกการแก้ไข' : 'บันทึก'}</button>
             ${editRec ? '<button class="btn ghost" type="button" id="mCancel">ยกเลิก</button>' : ''}
           </div>
         </form>
       </section>
-      <h2 class="dy-title">ที่กินใน 7 วันล่าสุด</h2><div id="mealList" class="dy-list"></div>`;
+      <h2 class="dy-title">7 วันล่าสุด</h2><div id="mealList" class="dy-list"></div>`;
 
     $('#needBox', el)?.addEventListener('change', e => {
       S.setSettings({ act: e.target.value });
@@ -1469,7 +1468,7 @@
         const ms = todayMeals.filter(m => m.meal === k && m.id !== D.editing);
         const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0);
         return `<div role="listitem" class="mpill ${ms.length ? 'done' : ''}" style="--c:${MEAL_COLORS[k]}">
-          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k].replace('มื้อ', '')}</b><small>${ms.length ? (kk ? `${kc(kk)} แคล` : 'บันทึกแล้ว') : 'ยังไม่มี'}</small></span></div>`;
+          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k].replace('มื้อ', '')}</b>${ms.length ? `<small>${kk ? `${kc(kk)} แคล` : 'จดแล้ว'}</small>` : ''}</span></div>`;
       }).join('');
     };
 
@@ -1492,7 +1491,7 @@
       $('#mmNow', el).textContent = [f.ts.value && `${f.ts.value.startsWith(today()) ? '' : `${fmtDay(f.ts.value.slice(0, 10), { year: undefined })} `}${timeOf(f.ts.value)} น.`, ...tg].filter(Boolean).join(' · ');
     };
     const opts = (list, from = 0, short = false) => list.map((x, i) => `
-      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${short ? foodKs(x).replace(' / ', '<br>') : foodKs(x)}</small>${!short && flagTxt(x) ? `<small class="fo-fl">${flagTxt(x).slice(3)}</small>` : ''}</button>`).join('');
+      <button type="button" class="food-opt" data-f="${from + i}">${esc(x.name)}<small>${short ? `${kc(x.kcal)} แคล${foodFlags(x.name, x.salty).salty ? ' · เค็ม' : ''}` : foodKs(x)}</small>${!short && flagTxt(x) ? `<small class="fo-fl">${flagTxt(x).slice(3)}</small>` : ''}</button>`).join('');
     const drawRes = () => {
       const raw = $('#foodQ', el).value.trim();
       const box = $('#foodRes', el);
@@ -1524,7 +1523,7 @@
       const names = [...foodHistory(D.meal).map(h => h.name), ...FOOD_POP[D.meal]].filter((n, i, a) => a.indexOf(n) === i);
       shown = names.map(n => byName.get(n)).filter(Boolean).slice(0, 6);
       const mine = foodHistory(D.meal).length;
-      box.innerHTML = `<p class="res-sub">${mine ? `ที่คุณกินบ่อยมื้อ${MEALS[D.meal].replace('มื้อ', '')}` : `เมนูยอดนิยม${MEALS[D.meal]}`}</p><div class="food-res few">${opts(shown, 0, true)}</div>`;
+      box.innerHTML = `<p class="res-sub">${mine ? 'กินบ่อย' : 'เมนูแนะนำ'}</p><div class="food-res few">${opts(shown, 0, true)}</div>`;
     };
     const addFood = x => {
       const ex = D.items.find(it => it.name === x.name);

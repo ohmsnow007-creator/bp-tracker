@@ -19,7 +19,7 @@ const Wow = (() => {
   };
   let cv = null, cx = null, bits = [], last = 0;
   function tick(t) {
-    const dt = Math.min(0.034, last ? (t - last) / 1000 : 0.016); last = t;
+    const dt = Math.min(0.08, last ? (t - last) / 1000 : 0.016); last = t;
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
     const k = cv.k; bits = bits.filter(b => b.age < b.life && b.y < innerHeight + 40);
     bits.forEach(b => {

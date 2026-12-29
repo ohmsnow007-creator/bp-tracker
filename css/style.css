@@ -1012,7 +1012,7 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 @media (max-width: 560px) { .pk-item .pk-name { flex: 1 1 100%; } }
 
 /* v1.10: รายการเมนูไม่ล้นกรอบ (Safari บีบแถวเหลือ min-height) */
-.food-res { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-auto-rows: max-content; max-height: 420px; }
+.food-res { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-auto-rows: max-content; max-height: 420px; } .food-res-wrap .food-res { padding: 2px 0; }
 .food-opt { height: auto; overflow-wrap: anywhere; }
 .food-opt .fo-fl { color: var(--low); }
 body.kb-open .app-nav { display: none !important; }
@@ -1497,7 +1497,7 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
 .mp-t, html[data-fs] .mp-t { padding: 3px 2px 6px; }
 .mpill b { font-size: .95rem; }
 html[data-fs="xl"] .meal-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.food-res.few { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); max-height: none; }
+.food-res-wrap .food-res.few { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); max-height: none; padding: 0; overflow: visible; }
 .food-res.few .food-opt { justify-content: flex-start; }
 .fp-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 8px; }
 .fp-more .btn { padding-left: 8px; padding-right: 8px; }
@@ -1782,10 +1782,10 @@ html:not([data-red]) .item.high { border-left-color: var(--hi-mark); }
 
 /* พลังงานและแคลเซียมต่อวันของแต่ละคน (บนสุดของหน้าแรก) */
 .needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6em), 1fr)); gap: 10px; margin-top: 10px; }
-.need { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1.5px solid var(--frame); border-radius: var(--r2); background: #f5fbfe; line-height: 1.25; }
-.need .mascot { flex: none; width: 40px; height: 39px; } .need > div { min-width: 0; }
+.need { display: flex; align-items: center; gap: 6px; padding: 8px; border: 1.5px solid var(--frame); border-radius: var(--r2); background: #f5fbfe; line-height: 1.25; }
+.need .mascot { flex: none; width: 36px; height: 35px; } .need > div { min-width: 0; }
 .need span { display: block; font-weight: 600; font-size: .95rem; } .need small { color: var(--ink-2); font-size: .95rem; }
-.need b { font-size: 1.5rem; line-height: 1.2; color: var(--primary); } .need em { font-style: normal; font-size: .9rem; color: var(--ink-2); }
+.need b { font-size: 1.4rem; line-height: 1.2; color: var(--primary); } .need em { font-style: normal; font-size: .9rem; color: var(--ink-2); }
 .need-card .field { margin: 12px 0 0; }
 .need-more { margin-top: 8px; } .need-more summary { display: flex; align-items: center; min-height: 48px; color: var(--primary); font: 500 1rem/1.3 var(--head); cursor: pointer; list-style: none; } .need-more summary::-webkit-details-marker { display: none; }
 .need-more summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 0 0 10px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .need-more[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
