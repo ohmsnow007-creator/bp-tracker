@@ -621,11 +621,11 @@
     const go = () => { if (!gone) { gone = true; anims.forEach(a => a.play()); } };
     let last = 0, calm = 0;
     const wait = t => {
-      calm = last && t - last < 24 ? calm + 1 : 0; last = t;
-      if (calm >= 2) go(); else if (!gone) requestAnimationFrame(wait);
+      calm = last && t - last < 40 ? calm + 1 : 0; last = t;
+      if (calm >= 1) go(); else if (!gone) requestAnimationFrame(wait);
     };
     requestAnimationFrame(wait);
-    setTimeout(go, 300);
+    setTimeout(go, 120); // เครื่องช้าหรือโหมดประหยัดไฟ: ไม่รอนาน จอจะได้ไม่ว่าง
     const icon = !same && !still && $('.app-nav a.active svg');
     if (icon) icon.animate([{ transform: 'scale(.88)' }, { transform: 'scale(1.08)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
   }
@@ -3029,6 +3029,7 @@
         behind.forEach(b => { b.inert = false; });
         document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
         const end = () => { k.remove(); lockCard = null; };
+        welcomeSoon();
         $('#hero').dataset.k = ''; drawHero(drawHero.key); setTimeout(heroHop, 620); // เข้าแอปแล้วค่อยทักทาย
         if (!k.animate) { end(); return; }
         const ease = 'cubic-bezier(.3, .7, .2, 1)';
@@ -3290,14 +3291,126 @@
   window.addEventListener('storage', e => { if (e.key === 'bplog.v1' && S.sync() && !window.BPBusy()) render(); });
   let hidAt = 0, hidDay = '';
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hidAt = Date.now(); hidDay = today(); return; }
+    if (document.hidden) { hidAt = Date.now(); hidDay = today(); if (!$('#lock')) sawApp(); return; }
+    if (nap) nap(true); lastTouch = Date.now(); wake(); // กลับเข้าแอป → เห็นหน้าเดิมทันที ไม่ใช่จอพัก
     if (S.sync() && !window.BPBusy()) render();
     // วันที่ เวลา และช่วงที่แนะนำบนจอเก่าแล้ว → วาดใหม่ (ถ้าไม่ได้กรอกค้างไว้)
     if (hidAt && (Date.now() - hidAt > 5 * 60000 || hidDay !== today()) && !window.BPBusy()) { resetDraft(); render(); }
     checkReminders();
+    if (!$('#lock')) welcomeSoon();
   });
   // ขอให้เบราว์เซอร์ไม่ล้างข้อมูลเองเมื่อพื้นที่เหลือน้อย
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  /* =========================================================
+     ไม่ได้แตะจอนาน: ตัวการ์ตูนง่วงแล้วหลับ → จอพักท้องฟ้ามีนาฬิกาใหญ่ · หายไปหลายวัน: ฉากต้อนรับกลับมา
+     ไม่ขึ้นตอนกรอกค้าง มีป๊อปอัป หรือแป้นพิมพ์เปิดอยู่ · จอพักไม่ขึ้นในหน้าสรุปและรายงาน (อาจกำลังเปิดให้หมอดู)
+     ========================================================= */
+  const DOZE = 25e3, NAP = 90e3, AWAY = 3; // มือถือส่วนใหญ่ดับจอเองใน 30 วินาที – 2 นาที
+  const calmUI = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastTouch = Date.now(), dozing = 0, nap = null; // nap = ฟังก์ชันปิดจอพักที่เปิดอยู่
+  const restless = () => document.hidden || document.body.matches('.gated, .kb-open') || needProfile() || $('#lock, #splash') || window.BPBusy() || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  function doze() {
+    const pal = $('.hero-pal'); if (!pal || $('#hero').hidden || dozing) return;
+    dozing = 1; pal.classList.remove('talk', 'hop', 'nod'); pal.classList.add('yawn');
+    doze.t = setTimeout(() => {
+      dozing = 2; pal.classList.remove('yawn'); pal.classList.add('doze');
+      pal.insertAdjacentHTML('beforeend', '<span class="hero-zz" aria-hidden="true"><i>Z</i><i>z</i><i>z</i></span>');
+    }, calmUI() ? 0 : 2600);
+  }
+  /** ตื่น: at = จุดที่แตะ (แตะโดนข้อความหรือปุ่มของตัวการ์ตูน → ไม่เปลี่ยนคำพูด ให้ปุ่มทำงานตามปกติ) */
+  function wake(at) {
+    if (!dozing) return;
+    clearTimeout(doze.t); const slept = dozing === 2, pal = $('.hero-pal'); dozing = 0;
+    $$('.hero-zz').forEach(z => z.remove());
+    if (!pal) return;
+    pal.classList.remove('yawn', 'doze');
+    if (!slept || !at) return;
+    heroHop();
+    if (at.closest && at.closest('#hero, .app-nav, .app-header')) return;
+    const b = $('.hero-say b'), s = $('.hero-line'), was = [b.innerHTML, s.innerHTML], hi = 'ตื่นแล้วๆ';
+    b.textContent = hi; s.textContent = 'มาต่อกันเลย';
+    setTimeout(() => {
+      if (!b.isConnected || b.textContent !== hi) return;
+      [b.innerHTML, s.innerHTML] = was; $$('.hero-say .hw').forEach(w => { w.style.animation = 'none'; });
+    }, 2600);
+  }
+  /** ฉากท้องฟ้าเต็มจอ (จอพัก และฉากต้อนรับ) → { el, close } · ปุ่มย้อนกลับของเครื่องปิดได้เหมือนป๊อปอัป */
+  function skyScene(cls, label, html, onClose) {
+    const el = document.createElement('section'), bar = $('meta[name=theme-color]'), color = bar.content, foc = document.activeElement;
+    el.className = `modal-back lock scene-full ${cls} no-print`; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
+    el.innerHTML = `<div class="lk-sky">${Sky.html()}</div>${html}`;
+    const paint = () => { el.dataset.sky = Sky.at(new Date().getHours()); if (el.isConnected) bar.content = getComputedStyle(el).getPropertyValue('--sky1').trim(); };
+    paint(); document.body.append(el); paint();
+    let shut = false;
+    const close = now => {
+      if (shut) return; shut = true; bar.content = color; document.removeEventListener('keydown', esc_, true);
+      const end = () => { el.remove(); if (onClose) onClose(); };
+      if (now === true || !el.animate) { end(); return; }
+      el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calmUI() ? 160 : 420, easing: 'ease-in', fill: 'forwards' });
+      setTimeout(end, calmUI() ? 170 : 430);
+      if (foc && foc !== document.body && foc.isConnected) foc.focus({ preventScroll: true });
+    };
+    const esc_ = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', esc_, true);
+    return { el, close, paint };
+  }
+  const CLOUD = '<svg class="sc-cloud" viewBox="0 0 200 74" aria-hidden="true"><path d="M34 70a27 27 0 0 1 3-54 40 40 0 0 1 72-8 33 33 0 0 1 50 19 22 22 0 0 1 5 43z" fill="#fff"/></svg>';
+  function startNap() {
+    if (nap) return;
+    const day = today(), night = Sky.at(new Date().getHours()) === 'night';
+    const sc = skyScene('napping', 'จอพัก', `<div class="lk-top"><span class="lk-date"></span><b class="lk-time num"></b><span class="sc-due" role="status"></span></div>
+      <div class="sc-ride"><div class="sc-bob"><span class="sc-pal ${night ? 'doze' : ''}">${Mascot('heart')}${night ? '<span class="hero-zz" aria-hidden="true"><i>Z</i><i>z</i><i>z</i></span>' : ''}</span>${CLOUD}</div></div>
+      <button type="button" class="sc-back" data-ax="back">แตะจอเพื่อกลับ</button>`, () => {
+      clearInterval(tick); nap = null; lastTouch = Date.now();
+      if (day !== today() && !window.BPBusy()) { resetDraft(); render(); } // ข้ามวันระหว่างพักจอ
+    });
+    const clock = () => { const d = new Date(); $('.lk-time', sc.el).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', sc.el).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); const p = dueReminders()[0]; $('.sc-due', sc.el).textContent = p ? `ถึงเวลาวัดความดันช่วง${PERIODS[p].th}` : ''; sc.paint(); };
+    clock(); const tick = setInterval(clock, 5000);
+    nap = sc.close; wake();
+    sc.el.addEventListener('click', () => sc.close());
+  }
+  ['pointerdown', 'keydown', 'wheel', 'touchmove', 'input'].forEach(n => document.addEventListener(n, e => { lastTouch = Date.now(); if (dozing) wake(e.target); }, { capture: true, passive: true }));
+  window.addEventListener('scroll', () => { lastTouch = Date.now(); if (dozing) wake(); }, { passive: true });
+  setInterval(() => {
+    const idle = Date.now() - lastTouch;
+    if (idle < DOZE || nap) return;
+    if (restless()) { wake(); return; }
+    if (idle >= NAP && !/^#\/(summary|report)/.test(location.hash)) startNap(); else doze();
+  }, 2000);
+
+  /* หายไปหลายวัน → หมอหัวใจวิ่งมารับ (เก็บแค่วันที่เปิดล่าสุดในเครื่องนี้) */
+  const LAST_KEY = 'bplog.last';
+  const sawApp = () => { try { if (!S.isDemo() && !needProfile()) localStorage.setItem(LAST_KEY, today()); } catch { /* ignore */ } };
+  const awayDays = () => { const k = localStorage.getItem(LAST_KEY); return /^\d{4}-\d\d-\d\d$/.test(k || '') ? Math.round((toDate(today()) - toDate(k)) / 864e5) : 0; };
+  function welcomeSoon() {
+    clearTimeout(welcomeSoon.t);
+    if (!installed || S.isDemo() || needProfile()) return;
+    const n = awayDays();
+    if (n < AWAY) { sawApp(); return; }
+    let tries = 0;
+    const go = () => {
+      if ($('#lock, .modal-back, .logo-zoom')) { if (++tries < 40) welcomeSoon.t = setTimeout(go, 500); return; } // รอป๊อปอัปอื่นปิดก่อน
+      if (document.hidden || window.BPBusy()) return;
+      welcomeBack(n);
+    };
+    welcomeSoon.t = setTimeout(go, 900);
+  }
+  function welcomeBack(n) {
+    sawApp(); wake();
+    const name = esc(S.settings().name.split(/\s+/)[0]), gang = n > 7;
+    const hearts = [8, 24, 41, 58, 74, 90].map((x, i) => `<svg viewBox="0 0 24 24" style="left:${x}%;--d:${(i * 0.55 + 0.9).toFixed(2)}s;--s:${[22, 30, 18, 26, 20, 28][i]}px"><path d="M12 21C4 15 2 11 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 3-2 7-10 13z" fill="${['#ff6b81', '#ffc928', '#ff8fa3', '#7fe0e6', '#ff6b81', '#ffd6de'][i]}"/></svg>`).join('');
+    const pal = (k, c) => `<span class="wb-pal ${c}"><i>${Mascot(k)}</i></span>`;
+    const sc = skyScene('comeback', 'ยินดีต้อนรับกลับมา', `<div class="wb-hearts" aria-hidden="true">${hearts}</div>
+      <div class="wb-say"><h2 tabindex="-1">คิดถึงจัง คุณ${name}</h2><p>${n > 60 ? 'ไม่เจอกันนานเลย' : `ไม่เจอกัน ${n} วันแล้ว`} ดีใจที่กลับมานะ</p></div>
+      <div class="wb-gang ${gang ? 'all' : ''}" aria-hidden="true">${gang ? pal('apple', 'l2') + pal('moonGood', 'l1') : ''}${pal('yay', 'me')}${gang ? pal('drop', 'r1') : ''}</div>
+      <div class="wb-act"><button type="button" class="btn primary big" data-wb="go">วัดความดันกัน</button><button type="button" class="btn ghost big" data-ax="back">ไว้ก่อน</button></div>`);
+    $('h2', sc.el).focus({ preventScroll: true });
+    sc.el.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.wb) { sc.close(true); $('#navBP').click(); } else { sc.close(); setTimeout(heroHop, 450); }
+    });
+  }
 
   /* ---------------- start ---------------- */
   IDCard.init({
