@@ -369,14 +369,14 @@
 
   /* ---------------- router ---------------- */
   const main = $('#app');
-  const routes = { home: viewHome, bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings, card: (el, sub) => IDCard.view(el, sub) };
+  const routes = { bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings, card: (el, sub) => IDCard.view(el, sub) };
 
   let dirty = false; // มีค่าที่กรอกไว้แต่ยังไม่บันทึก
   function render() {
     dirty = false;
-    const [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
-    const view = routes[name] ? name : 'home';
-    if (name === 'metrics') history.replaceState(null, '', '#/bp');
+    const [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
+    const view = routes[name] ? name : 'bp';
+    if (name === 'metrics' || name === 'home') history.replaceState(null, '', '#/bp');
     if (S.isDemo() && view !== 'summary' && view !== 'report') setDemo(false);
     drawDemoBar();
     const welcome = needProfile();
@@ -553,9 +553,7 @@
   }
 
   function drawHero(key) {
-    const box = $('#hero');
-    if (key === 'home') { box.hidden = true; drawHero.key = key; return; } // หน้าหลักเป็นทางการ ไม่มีตัวการ์ตูน
-    const h = HEROES[key] || HEROES.bp, val = v => (typeof v === 'function' ? v() : v);
+    const box = $('#hero'), h = HEROES[key] || HEROES.bp, val = v => (typeof v === 'function' ? v() : v);
     const adv = adviceFor(key), mood = key === 'bp', doc = key === 'report';
     // หน้าแรกทักก่อน หน้าอื่นพูดเรื่องของคนนี้เลยถ้ามี
     const t = !mood && !doc && adv.length ? adv[0].t : val(h.t), s = !mood && !doc && adv.length ? adv[0].s : val(h.s);
@@ -586,21 +584,37 @@
   }, { passive: true });
 
   /* ---------- สลับหน้า: เลื่อนเข้าตามทิศของเมนู (ใช้เฉพาะ transform/opacity ให้ลื่น) ---------- */
-  const ORDER = ['home', 'bp', 'meals', 'health', 'summary', 'report', 'settings', 'card'];
+  const ORDER = ['bp', 'meals', 'health', 'summary', 'report', 'settings', 'card'];
   const SUBS = ['sleep', 'day', 'week', 'labs', 'month', 'template'];
   const place = () => {
-    const [n, sub, one] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
-    return { view: ORDER.includes(n) ? n : 'home', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) + (one ? 0.5 : 0) };
+    const [n, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
+    return { view: ORDER.includes(n) ? n : 'bp', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) + (one ? 0.5 : 0) };
   };
   let at = place();
+  /* เปลี่ยนหน้า: หน้าเก่าจางออกก่อน แล้วหน้าใหม่ค่อยเลื่อนเข้ามา แถบบนกับเมนูอยู่นิ่ง
+     (ไม่ใช้ View Transitions: ทดสอบแล้ว WebKit ของ iPhone หลุดระหว่างสลับหน้า) */
+  let uaBack = false, swapT = 0, swapFrom = null, outs = []; // uaBack = ปัดขอบจอย้อนกลับ เครื่องเลื่อนหน้าให้แล้ว ไม่ต้องเลื่อนซ้ำ
+  window.addEventListener('popstate', e => { uaBack = !!e.hasUAVisualTransition; });
+  function swapPage(from, to, draw) {
+    const plain = uaBack || $('.logo-zoom') || !main.animate || document.hidden, first = swapFrom || from; uaBack = false;
+    clearTimeout(swapT);
+    const show = slide => { draw(); outs.forEach(x => x.cancel()); outs = []; swapFrom = null; if (slide && first.pos !== to.pos) slideIn(first, to); };
+    if (plain || from.pos === to.pos) { show(false); return; }
+    if (from.view === to.view && !swapFrom) { show(true); return; }
+    if (!swapFrom) {
+      const x = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : to.pos > from.pos ? -14 : 14;
+      outs = [main, $('#hero')].map(el => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(${x}px, 0, 0)` }], { duration: 130, easing: 'ease-in', fill: 'forwards' }));
+    }
+    swapFrom = first; swapT = setTimeout(show, 135, true); // แตะเมนูรัวๆ = วาดเฉพาะหน้าสุดท้าย
+  }
   function slideIn(from, to) {
-    if (from.pos === to.pos || !main.animate) return;
+    if (!main.animate) return;
     const same = from.view === to.view, dir = to.pos > from.pos ? 1 : -1;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const els = same ? [$('#hBody') || $('#sumBody') || main] : [main, $('#hero')];
     const anims = els.map(el => el.animate(
-      [{ opacity: 0.01, transform: still ? 'none' : `translate3d(${dir * 64}px, 0, 0) scale(.97)` }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }],
-      { duration: still ? 160 : 380, easing: 'cubic-bezier(.2, .75, .25, 1)' }));
+      [{ opacity: 0.01, transform: still ? 'none' : `translate3d(${dir * 32}px, 0, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: still ? 160 : 420, easing: 'cubic-bezier(.22, .8, .24, 1)' }));
     // ให้เบราว์เซอร์วาดหน้าใหม่ให้เสร็จก่อน แล้วค่อยเริ่มเลื่อน จะได้ไม่สะดุดกลางทาง
     anims.forEach(a => a.pause());
     let gone = false;
@@ -613,9 +627,9 @@
     requestAnimationFrame(wait);
     setTimeout(go, 300);
     const icon = !same && !still && $('.app-nav a.active svg');
-    if (icon) icon.animate([{ transform: 'scale(.75)' }, { transform: 'scale(1.18)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
+    if (icon) icon.animate([{ transform: 'scale(.88)' }, { transform: 'scale(1.08)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
   }
-  let pageUrl = location.hash || '#/home';
+  let pageUrl = location.hash || '#/bp';
   /* ปุ่มย้อนกลับของเครื่อง: ตอนเปิดป๊อปอัป แทรกประวัติกันไว้ 1 ชั้น กดย้อนกลับ = ปิดป๊อปอัป ไม่ใช่ปิดแอป */
   const onGuard = () => !!(history.state && history.state.pop);
   const guard = () => { if ($('.modal-back') && !onGuard()) history.pushState({ pop: 1 }, '', location.href); guarded = onGuard(); };
@@ -623,7 +637,7 @@
   let guarded = onGuard();
   window.addEventListener('popstate', () => {
     const was = guarded; guarded = onGuard();
-    if ((location.hash || '#/home') !== pageUrl) return; // เปลี่ยนหน้า → hashchange จัดการ
+    if ((location.hash || '#/bp') !== pageUrl) return; // เปลี่ยนหน้า → hashchange จัดการ
     const pop = $$('.modal-back').pop();
     if (pop) { popCancel(pop); guard(); return; }
     if (was && !guarded) history.back(); // ชั้นที่ค้างจากป๊อปอัปที่ปิดไปแล้ว → ข้ามให้เลย
@@ -640,7 +654,8 @@
     const from = at;
     bpShown = 6; mealAll = false;
     if (from.view !== 'summary') { dayShown = 7; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
-    render(); pageUrl = location.hash || '#/home'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
+    pageUrl = location.hash || '#/bp'; at = place();
+    swapPage(from, at, () => { render(); window.scrollTo(0, 0); });
   });
   /* แตะเบิ้ล: แตะครั้งที่สองไปโดนป๊อปอัปที่เพิ่งเปิด → ไม่นับ (กันเลือก/ปิดโดยไม่ตั้งใจ) */
   const popAt = new WeakMap();
@@ -657,36 +672,6 @@
       lastWinW = window.innerWidth;
     }, 250);
   });
-
-  /* =========================================================
-     หน้าหลัก: ดูผลล่าสุดอย่างเดียว ไม่มีช่องหรือปุ่มกรอกข้อมูล
-     ========================================================= */
-  function viewHome(el) {
-    const p = S.settings(), T = today(), last = a => a[a.length - 1], none = '<span class="hm-none">ยังไม่มีข้อมูล</span>';
-    const bps = S.list('bp'), bp = last(bps), w = lastWeight(), b = w && bmiOf(w.value), g = last(ofKind(S.list('metrics'), 'glucose'));
-    const sl = last(nightsOf(S.list('sleep'))), lab = last(S.list('labs')), meals = S.list('meals', T, T), k = dayKcal(meals, T), na = dayNa(meals, T);
-    const done = Object.values(periodStatus(S.list('bp', T, T))).filter(x => x === 'done').length;
-    const on = r => `${r.ts.slice(0, 10) === T ? 'วันนี้' : fmtDay(r.ts.slice(0, 10))}`;
-    const at = r => `${on(r)} ${timeOf(r.ts)} น.`;
-    const row = (href, name, val, sub = '', tag = '') => `<a class="hm-row" href="${href}"><span class="hm-k">${name}</span><span class="hm-v">${val}${tag}</span>${sub ? `<small>${sub}</small>` : ''}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`;
-    const v = (n, unit) => `<b class="num">${n}</b> <i>${unit}</i>`;
-    el.innerHTML = `
-      <section class="card hm-id">
-        <p class="hm-date">${new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-        <div class="hm-who">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : ''}
-          <div><h1>${esc(p.name)}</h1><p>${[p.age && `อายุ ${p.age} ปี`, { m: 'ชาย', f: 'หญิง' }[p.sex], p.height && `ส่วนสูง ${r1(p.height)} ซม.`].filter(Boolean).join(' · ')}</p></div></div>
-      </section>
-      <section class="card hm-list">
-        <h2>ผลสุขภาพล่าสุด</h2>
-        ${row('#/bp', 'ความดันโลหิต', bp ? v(`${bp.sys}/${bp.dia}`, 'mmHg') : none, `${bp ? `${at(bp)} · ` : ''}วันนี้วัดแล้ว ${done} จาก ${PERIOD_KEYS.length}${bp && anyCrisis(bp) && bp.ts.startsWith(T) ? '<br>นั่งพัก 5 นาทีแล้ววัดซ้ำ ถ้ายังสูงมาก โปรดติดต่อแพทย์วันนี้' : ''}`, bp ? statusBadge(recLevel(bp), false, anyCrisis(bp)) : '')}
-        ${row('#/bp', 'น้ำตาล', g ? v(g.value, 'mg/dL') : none, g ? `${at(g)}${g.context ? ` · ${GLU_CTX[g.context]}` : ''}` : '', g && gluDanger(g.value) ? `<span class="badge ${g.value < 70 ? 'low' : 'high'}">${g.value < 70 ? 'ต่ำกว่าปกติ' : 'สูงมาก'}</span>` : '')}
-        ${row('#/bp', 'น้ำหนัก', w ? v(r1(w.value), 'กก.') : none, w ? `${on(w)}${b ? ` · ${bmiTxt(b)}` : ''}` : '')}
-        ${row('#/health/sleep', 'การนอน', sl ? `<b>${fmtDur(sl.mins)}</b>` : none, sl ? on(sl) : '', sl ? lvBadge(sleepVerdict(sl.mins)) : '')}
-        ${row('#/meals', 'อาหารวันนี้', k != null ? v(kc(k), 'แคล') : none, na ? `โซเดียม ${naNum(na)} จาก ${kc(NA_LIMIT)} มก.` : '')}
-        ${row('#/health/labs', 'ผลเลือด', lab ? `<b>${fmtDay(lab.ts.slice(0, 10))}</b>` : none, lab ? 'วันที่ตรวจล่าสุด' : '')}
-      </section>
-      <p class="hm-foot">ข้อมูลจากการบันทึกด้วยตนเอง ใช้ประกอบการดูแลของแพทย์</p>`;
-  }
 
   /* =========================================================
      1. บันทึกความดัน
@@ -746,10 +731,10 @@
   let bpShown = 6; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
   const GONE = 'รายการนี้ถูกลบไปแล้วในอีกหน้าต่าง จึงไม่ได้แก้';
-  /** ปุ่มฟ้ากลางเมนู: ไปหน้าความดันแล้วเริ่มวัด */
+  /** ปุ่มฟ้ากลางเมนู: ไปหน้าหลักแล้วเริ่มวัดความดัน */
   $('#navBP').addEventListener('click', () => {
-    if (/^#\/bp/.test(location.hash)) { askRest(); return; }
-    window.addEventListener('hashchange', () => setTimeout(askRest, 260), { once: true });
+    if (/^#\/bp|^$/.test(location.hash)) { askRest(); return; }
+    window.addEventListener('hashchange', () => setTimeout(askRest, 420), { once: true });
     location.hash = '#/bp';
   });
   function askRest() {
@@ -2894,14 +2879,14 @@
      แถบบนยืดลงมาเต็มจอ (สีเดียวกัน) · โลโก้+ชื่อใหญ่ขยับเป็นก้อนเดียว เส้นทางเดียว · ชื่อเล็กบนแถบค่อยๆ จาง
      ช่วงต้น/ท้ายสลับกับโลโก้ตัวจริงด้วยการจางทับกัน จึงไม่เห็นการกระโดด · ใช้เฉพาะ transform/opacity
      boot = เพิ่งเปิดแอป: เริ่มที่โลโก้เต็มจอ ค้างไว้ครู่หนึ่ง แล้วค่อยๆ ซูมออกเข้าหน้าใช้งาน (แตะ = ข้าม) */
-  function openLogo(boot = false) {
+  function openLogo(boot = false, home = false) {
     if (!boot && $('.logo-zoom')) return;
     const brand = $('#brandBtn'), bLogo = $('svg', brand), bName = $('span', brand);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const z = boot ? $('#splash') : document.createElement('button');
     if (!boot) {
       z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
-      z.innerHTML = `<i class="lz-bg"></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ</small>`;
+      z.innerHTML = `<i class="lz-bg"></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ${home ? 'หน้าหลัก' : ''}</small>`;
       document.body.append(z);
     }
     const bg = $('.lz-bg', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
@@ -2941,7 +2926,7 @@
     const play = (opening, ms, done) => {
       // เริ่มจากค่าปัจจุบันเสมอ แตะกลางคันก็ต่อเนื่อง
       const now = parts.map(([el, k, sm, full]) => (anims.length ? getComputedStyle(el)[k] : opening ? sm : full));
-      const old = anims, ease = opening ? 'cubic-bezier(.55, 0, .2, 1)' : 'cubic-bezier(.45, 0, .15, 1)';
+      const old = anims, ease = opening ? 'cubic-bezier(.5, 0, .1, 1)' : 'cubic-bezier(.45, 0, .15, 1)';
       anims = parts.map(([el, k, sm, full, tin, tout], i) => {
         const [s, e] = opening ? tin : tout;
         return el.animate([{ [k]: now[i] }, { [k]: opening ? full : sm }], { duration: ms * (e - s), delay: ms * s, easing: k === 'transform' ? ease : 'ease-in-out', fill: 'both' });
@@ -2973,21 +2958,33 @@
       }, 900);
       return;
     }
+    // โลโก้บังเต็มจอแล้วค่อยเปลี่ยนหน้าด้านหลังเป็นหน้าหลัก · แตะก่อนโลโก้มาครบ = รอให้ครบก่อนแล้วกลับให้เอง
+    const away = home && place().view !== 'bp';
+    let beat = null, wait = false;
     measure();
-    play(true, still ? 220 : 900, () => { opened = true; });
+    play(true, still ? 220 : 900, async () => {
+      if (away) { const drawn = new Promise(ok => window.addEventListener('hashchange', () => requestAnimationFrame(ok), { once: true })); location.hash = '#/bp'; await drawn; }
+      opened = true;
+      if (wait) { close(); return; }
+      if (!still && !closing) beat = $('svg', logo).animate([{ transform: 'scale(1)' }, { transform: 'scale(1.045)', offset: 0.14 }, { transform: 'scale(1)', offset: 0.3 }, { transform: 'scale(1.03)', offset: 0.42 }, { transform: 'scale(1)', offset: 0.62 }, { transform: 'scale(1)' }], { duration: 2000, iterations: Infinity, easing: 'ease-in-out' });
+    });
     z.focus({ preventScroll: true });
     let kb = false; // ปิดด้วยคีย์บอร์ด → คืนโฟกัสให้ปุ่ม (แตะจอไม่ต้อง จะได้ไม่มีกรอบขึ้น)
     const close = () => {
       if (closing) return;
+      if (away && !opened) { wait = true; return; }
       closing = true;
+      if (beat) { const s = $('svg', logo), now = getComputedStyle(s).transform; beat.cancel(); s.animate([{ transform: now }, { transform: 'none' }], { duration: 240, easing: 'ease-out' }); }
       if (opened) measure();
+      // หน้าหลักค่อยๆ ลอยขึ้นมารับ ตอนม่านสีฟ้าเลื่อนเก็บ
+      if (home && opened && !still) [$('#hero'), ...main.children].slice(0, 4).forEach((el, i) => el.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], { duration: 620, delay: 260 + i * 70, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: 'backwards' }));
       play(false, still ? 220 : 950, () => { finish(); if (kb) brand.focus({ preventScroll: true }); });
     };
     z.addEventListener('click', close);
     z.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') kb = true; if (e.key === 'Escape') close(); });
   }
-  // แตะชื่อแอปบนแถบหัว: กลับหน้าหลักเสมอ · อยู่หน้าหลักแล้ว = เลื่อนขึ้นบนสุด
-  $('#brandBtn').addEventListener('click', () => { if ($('#lock') || needProfile()) openLogo(); else if (/^$|^#\/home/.test(location.hash)) window.scrollTo({ top: 0, behavior: 'smooth' }); else location.hash = '#/home'; });
+  // แตะชื่อแอปบนแถบหัว (จากหน้าไหนก็ได้): โชว์โลโก้เต็มจอ แตะอีกที = กลับหน้าหลัก
+  $('#brandBtn').addEventListener('click', () => openLogo(false, !$('#lock') && !needProfile()));
 
   /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
   let lockCard = null; // วาดบัตรบนหน้านี้ใหม่ เมื่อข้อมูลเปลี่ยน
@@ -3231,7 +3228,7 @@
   function updateReminderBar() {
     const bar = $('#reminderBar');
     const due = dueReminders();
-    const onBP = /^$|^#\/(home|bp)/.test(location.hash);
+    const onBP = (location.hash || '#/bp').startsWith('#/bp');
     const p = due[0];
     const snoozeKey = `bplog.snooze.${today()}-${p}`;
     if (!due.length || onBP || sessionStorage.getItem(snoozeKey)) { bar.hidden = true; return; }
