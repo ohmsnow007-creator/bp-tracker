@@ -348,14 +348,15 @@
   /* ขนาดตัวอักษร/ปุ่ม: เก็บใน localStorage แยกจากข้อมูลสุขภาพ (ไม่ติดไปกับไฟล์สำรอง) */
   const UI_KEY = 'bplog.ui';
   function uiPrefs() {
-    try { const u = JSON.parse(localStorage.getItem(UI_KEY)) || {}; return { fs: u.fs || 'm', btn: u.btn || 'm', red: !!u.red }; }
-    catch { return { fs: 'm', btn: 'm', red: false }; }
+    try { const u = JSON.parse(localStorage.getItem(UI_KEY)) || {}; return { fs: u.fs || 'm', btn: u.btn || 'm', nav: u.nav || (u.btn && u.btn !== 'm' ? 'xl' : 'm'), red: !!u.red }; } // nav = เมนูล่าง · เดิมผูกกับขนาดปุ่ม คนที่เคยตั้งปุ่มใหญ่จึงได้เมนูเดิม
+    catch { return { fs: 'm', btn: 'm', nav: 'm', red: false }; }
   }
   function setUiPrefs(p) {
     const u = { ...uiPrefs(), ...p };
     localStorage.setItem(UI_KEY, JSON.stringify(u));
     document.documentElement.dataset.fs = u.fs;
     document.documentElement.dataset.btn = u.btn;
+    document.documentElement.dataset.nav = u.nav;
     document.documentElement.toggleAttribute('data-red', !!u.red); // ค่าสูงเป็นสีแดงมาตรฐาน (ปิดไว้ = สีอ่อน)
   }
   let paper = false; // กำลังทำ PDF: กราฟใช้ขนาดกระดาษ ไม่ใช่ขนาดจอ
@@ -411,7 +412,7 @@
       ask: [['ส่งยังไง', 'ง่ายนิดเดียว', 'แตะ “ส่ง PDF ให้หมอ” แล้วเลือก LINE']], tips: [['ส่งประจำ', 'อาทิตย์ละครั้ง หรือเดือนละครั้งก็ได้']] },
     card: { who: 'yay', t: 'บัตรของฉัน', s: 'ใส่รูปและแต่งบัตรได้ตามใจ', tips: [['สวยแล้ว', 'เลือกกรอบที่ชอบได้เลย']] },
     settings: { who: 'plaster', t: 'ปรับให้ถนัดมือ', s: 'อยากปรับอะไรบอกได้',
-      ask: [['ตัวหนังสือเล็กไป', 'ปรับได้เลย', 'เลื่อนลงไปที่ “ขนาดตัวอักษรและปุ่ม”']], tips: [['อย่าลืมนะ', 'เก็บไฟล์ข้อมูลสำรองไว้บ้าง']] },
+      ask: [['ตัวหนังสือเล็กไป', 'ปรับได้เลย', 'เลื่อนลงไปที่ “ขนาดตัวอักษร ปุ่ม และเมนู”']], tips: [['อย่าลืมนะ', 'เก็บไฟล์ข้อมูลสำรองไว้บ้าง']] },
   };
   /** แบ่งคำให้ค่อยๆ ขึ้นทีละคำเหมือนกำลังพูด (ข้อความเต็มอยู่ในหน้าครบตั้งแต่แรก) */
   const seg = window.Intl && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
@@ -558,7 +559,7 @@
     // หน้าแรกทักก่อน หน้าอื่นพูดเรื่องของคนนี้เลยถ้ามี
     const t = !mood && !doc && adv.length ? adv[0].t : val(h.t), s = !mood && !doc && adv.length ? adv[0].s : val(h.s);
     const ask = [...(h.ask || [])], tips = [...(doc ? [] : adv.map(a => [a.t, a.s])), ...h.tips];
-    if (ADV_PAGE[key]) ask.push([doc ? 'ควรบอกอะไรหมอ' : 'คำแนะนำของฉัน', null]);
+    if (ADV_PAGE[key]) ask.push([doc ? 'ควรบอกอะไรหมอ' : 'คำแนะนำ', null]);
     const sig = key + t + s + adv.map(a => a.t + a.s).join('');
     box.hidden = false; drawHero.key = key;
     if (box.dataset.k === sig) return; // หน้าเดิม ข้อมูลเดิม ไม่ต้องวาดซ้ำ (คุยค้างไว้ถึงไหนก็อยู่ตรงนั้น)
@@ -3077,7 +3078,7 @@
       </section>
 
       <section class="card">
-        <h2>ขนาดตัวอักษรและปุ่ม</h2>
+        <h2>ขนาดตัวอักษร ปุ่ม และเมนู</h2>
         <p class="hint top">ใช้เฉพาะเครื่องนี้</p>
         <fieldset class="seg four size-opts"><legend>ขนาดตัวอักษร</legend>
           ${[['s', 'เล็ก'], ['m', 'มาตรฐาน'], ['l', 'ใหญ่'], ['xl', 'ใหญ่มาก']].map(([k, v]) =>
@@ -3086,6 +3087,10 @@
         <fieldset class="seg"><legend>ขนาดปุ่ม</legend>
           ${[['m', 'มาตรฐาน'], ['l', 'ใหญ่'], ['xl', 'ใหญ่มาก']].map(([k, v]) =>
             `<label><input type="radio" name="uiBtn" value="${k}" ${ui.btn === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
+        </fieldset>
+        <fieldset class="seg four"><legend>ขนาดเมนูล่าง</legend>
+          ${[['s', 'เล็ก'], ['m', 'มาตรฐาน'], ['l', 'ใหญ่'], ['xl', 'ใหญ่มาก']].map(([k, v]) =>
+            `<label><input type="radio" name="uiNav" value="${k}" ${ui.nav === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
         </fieldset>
         <div class="ui-preview" aria-hidden="true">
           <span class="pv-label">ตัวอย่าง</span>
@@ -3150,11 +3155,11 @@
         <p class="hint">ไฟล์มีข้อมูลสุขภาพ ส่งให้เฉพาะคนที่ไว้ใจ</p>
       </section>`;
 
-    $$('input[name=uiFs], input[name=uiBtn]', el).forEach(i => i.addEventListener('change', () => {
-      setUiPrefs({ fs: $('input[name=uiFs]:checked', el).value, btn: $('input[name=uiBtn]:checked', el).value });
+    $$('input[name=uiFs], input[name=uiBtn], input[name=uiNav]', el).forEach(i => i.addEventListener('change', () => {
+      setUiPrefs({ fs: $('input[name=uiFs]:checked', el).value, btn: $('input[name=uiBtn]:checked', el).value, nav: $('input[name=uiNav]:checked', el).value });
       toast('ปรับขนาดแล้ว', 'ok');
     }));
-    $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
+    $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm', nav: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
 
     bindProfile(el, () => { dirty = false; toast('บันทึกข้อมูลแล้ว', 'ok'); thumbs(); });
     // บัตรตัวอย่างเปลี่ยนตามที่พิมพ์ทันที

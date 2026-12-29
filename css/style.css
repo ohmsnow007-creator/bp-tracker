@@ -48,12 +48,16 @@
 
 * { box-sizing: border-box; }
 /* ขนาดปรับได้ในหน้าตั้งค่า (เก็บเฉพาะเครื่อง): data-fs = ตัวอักษร, data-btn = ปุ่ม */
-html { font-size: 16px; -webkit-text-size-adjust: 100%; --tap: 44px; --key: 54px; --navh: 56px; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; --tap: 44px; --key: 54px; --navh: 50px; --plus: 54px; --navi: 24px; --navf: 11.5px; }
 html[data-fs="s"] { font-size: 14px; }
 html[data-fs="l"] { font-size: 19px; }
 html[data-fs="xl"] { font-size: 22px; }
-html[data-btn="l"] { --tap: 56px; --key: 68px; --navh: 58px; }
-html[data-btn="xl"] { --tap: 68px; --key: 82px; --navh: 66px; }
+html[data-btn="l"] { --tap: 56px; --key: 68px; }
+html[data-btn="xl"] { --tap: 68px; --key: 82px; }
+/* ขนาดเมนูล่าง (ตั้งแยกจากขนาดปุ่ม): xl = สองแถว */
+html[data-nav="s"] { --navh: 43px; --plus: 46px; --navi: 21px; --navf: 10.5px; }
+html[data-nav="l"] { --navh: 62px; --plus: 64px; --navi: 30px; --navf: min(13.5px, 3.45vw); }
+html[data-nav="xl"] { --navh: 56px; }
 body { margin: 0; font-family: var(--font); font-size: 1rem; line-height: 1.6; color: var(--ink); background: var(--bg); }
 h1, h2, h3 { margin: 0 0 .7em; line-height: 1.35; color: var(--ink); }
 h1 { font-size: 1.4rem; }
@@ -641,22 +645,22 @@ input[type=text], input[type=number], input[type=date], input[type=time], input[
 
 /* เมนูล่างมาตรฐาน: แถวเดียว ไอคอน + ข้อความ */
 @media (max-width: 1099px) {
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav {
+  html:not([data-nav="xl"]) .app-nav {
     grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav a {
+  html:not([data-nav="xl"]) .app-nav a {
     flex-direction: column; gap: 2px; min-height: var(--navh); padding: 4px 2px; border: 0; border-radius: 10px;
-    font-size: 11.5px; font-weight: 600; color: var(--ink-2); line-height: 1.15;
+    font-size: var(--navf); font-weight: 600; color: var(--ink-2); line-height: 1.15;
   }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav a span { max-width: 100%; text-align: center; }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav svg { display: block !important; width: 22px; height: 22px; }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav a.active { background: var(--primary-soft); color: var(--primary); }
-  html:not([data-btn="l"]):not([data-btn="xl"]) body { padding-bottom: calc(var(--navh) + 1.6rem + env(safe-area-inset-bottom)); }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .toast { bottom: calc(var(--navh) + 2rem + env(safe-area-inset-bottom)); }
+  html:not([data-nav="xl"]) .app-nav a span { max-width: 100%; text-align: center; }
+  html:not([data-nav="xl"]) .app-nav svg { display: block !important; width: 22px; height: 22px; }
+  html:not([data-nav="xl"]) .app-nav a.active { background: var(--primary-soft); color: var(--primary); }
+  html:not([data-nav="xl"]) body { padding-bottom: calc(var(--navh) + 1.6rem + env(safe-area-inset-bottom)); }
+  html:not([data-nav="xl"]) .toast { bottom: calc(var(--navh) + 2rem + env(safe-area-inset-bottom)); }
 }
 /* ปุ่มใหญ่: ขยายตัวเลข/แป้นกลับให้เด่น */
 html[data-btn="l"] .np-key, html[data-btn="xl"] .np-key { font-size: 1.9rem; }
-html[data-btn="l"] .app-nav a, html[data-btn="xl"] .app-nav a { font-size: min(1rem, 20px); }
+html[data-nav="xl"] .app-nav a { font-size: min(1rem, 20px); }
 @media (max-width: 560px) {
   .container { padding: 12px 10px; }
   .card { padding: 16px 14px; }
@@ -875,7 +879,7 @@ html[data-btn="l"] .lcd .np-field.lcd-cell input.np-input, html[data-btn="xl"] .
 
 /* ===================== v1.7: อาหาร (รูป + แคลอรี่), การนอน, ผลเลือด ===================== */
 @media (max-width: 1099px) {
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  html:not([data-nav="xl"]) .app-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 .kcal-today { display: flex; align-items: baseline; gap: 6px; background: var(--primary-soft); color: var(--primary); padding: 6px 14px; border-radius: 12px; }
 .kcal-today b { font-size: 1.6rem; line-height: 1.1; }
@@ -1557,21 +1561,21 @@ html[data-fs="xl"] .meal-pills { grid-template-columns: repeat(2, minmax(0, 1fr)
 .nav-bp:active i { transform: scale(.92); }
 @media (max-width: 1099px) {
   html .app-nav { border-top: 1px solid var(--line-soft); }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(66px, 1.3fr) repeat(3, minmax(0, 1fr)); gap: 0; padding: 6px max(4px, calc(50% - 300px)) calc(4px + env(safe-area-inset-bottom)); }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav a { padding: 4px 0; background: none; color: #51666e; white-space: nowrap; }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav a.active { background: none; color: #0276c4; font-weight: 700; }
-  html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav svg { width: 25px; height: 25px; stroke-width: 2; }
-  .app-nav .nav-bp { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 0 5px; font-size: 11.5px; font-weight: 700; line-height: 1.15; color: var(--ink); white-space: nowrap; }
-  .nav-bp i { width: 60px; height: 60px; margin-top: -32px; border-radius: 21px; box-shadow: 0 6px 20px rgba(11, 127, 208, .5); }
-  .app-nav .nav-bp svg { display: block !important; width: 32px !important; height: 32px !important; stroke-width: 2.8 !important; }
+  html:not([data-nav="xl"]) .app-nav { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(66px, 1.3fr) repeat(3, minmax(0, 1fr)); gap: 0; padding: 4px max(4px, calc(50% - 300px)) calc(2px + env(safe-area-inset-bottom)); }
+  html:not([data-nav="xl"]) .app-nav a { padding: 4px 0; background: none; color: #51666e; white-space: nowrap; }
+  html:not([data-nav="xl"]) .app-nav a.active { background: none; color: #0276c4; font-weight: 700; }
+  html:not([data-nav="xl"]) .app-nav svg { width: var(--navi); height: var(--navi); stroke-width: 2; }
+  .app-nav .nav-bp { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 0 5px; font-size: var(--navf); font-weight: 700; line-height: 1.15; color: var(--ink); white-space: nowrap; }
+  .nav-bp i { width: var(--plus); height: var(--plus); margin-top: calc(var(--plus) * -.5); border-radius: calc(var(--plus) * .35); box-shadow: 0 6px 20px rgba(11, 127, 208, .5); }
+  .app-nav .nav-bp svg { display: block !important; width: calc(var(--plus) * .53) !important; height: calc(var(--plus) * .53) !important; stroke-width: 2.8 !important; }
   /* ปุ่มใหญ่: เมนูสองแถว ปุ่มฟ้าอยู่แถวบนสุดเต็มความกว้าง */
-  html[data-btn="l"] .app-nav .nav-bp, html[data-btn="xl"] .app-nav .nav-bp { grid-column: 1 / -1; grid-row: 1; flex-direction: row; justify-content: center; gap: 10px; min-height: 56px; padding: 0; border-radius: 14px; background: linear-gradient(160deg, #38a3ee, #0b7fd0); color: #fff; font-size: min(1.15rem, 24px); }
-  html[data-btn="l"] .nav-bp i, html[data-btn="xl"] .nav-bp i { width: 34px; height: 34px; margin: 0; background: none; box-shadow: none; }
-  html[data-btn="l"] .app-nav a, html[data-btn="xl"] .app-nav a { min-height: calc(var(--navh) - 12px); padding: 2px 4px; }
-  html[data-btn="l"] body, html[data-btn="xl"] body { padding-bottom: calc(var(--navh) * 2 + 56px + 2rem + env(safe-area-inset-bottom)); }
-  html[data-btn="l"] .toast, html[data-btn="xl"] .toast { bottom: calc(var(--navh) * 2 + 56px + 2.4rem + env(safe-area-inset-bottom)); }
+  html[data-nav="xl"] .app-nav .nav-bp { grid-column: 1 / -1; grid-row: 1; flex-direction: row; justify-content: center; gap: 10px; min-height: 56px; padding: 0; border-radius: 14px; background: linear-gradient(160deg, #38a3ee, #0b7fd0); color: #fff; font-size: min(1.15rem, 24px); }
+  html[data-nav="xl"] .nav-bp i { width: 34px; height: 34px; margin: 0; background: none; box-shadow: none; }
+  html[data-nav="xl"] .app-nav a { min-height: calc(var(--navh) - 12px); padding: 2px 4px; }
+  html[data-nav="xl"] body { padding-bottom: calc(var(--navh) * 2 + 56px + 2rem + env(safe-area-inset-bottom)); }
+  html[data-nav="xl"] .toast { bottom: calc(var(--navh) * 2 + 56px + 2.4rem + env(safe-area-inset-bottom)); }
 }
-@media (max-width: 359px) { html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav a, html:not([data-btn="l"]):not([data-btn="xl"]) .app-nav .nav-bp { font-size: 10.5px; letter-spacing: -.02em; } }
+@media (max-width: 359px) { html:not([data-nav="xl"]) .app-nav a, html:not([data-nav="xl"]) .app-nav .nav-bp { font-size: min(var(--navf), 10.5px); letter-spacing: -.02em; } }
 @media (min-width: 1100px) { .app-nav .nav-bp { display: flex; align-items: center; gap: 8px; min-height: calc(var(--navh) - 4px); padding: 8px 16px; border-radius: 12px; background: #fff; color: #0276c4; font-size: .95rem; font-weight: 700; } .nav-bp i { width: 26px; height: 26px; border-radius: 9px; } .app-nav .nav-bp svg { width: 18px; height: 18px; stroke-width: 3; } }
 
 /* ===================== v1.26: หน้าบัตรของฉัน เลื่อนเพื่อเข้าใช้งาน ===================== */
@@ -1908,6 +1912,21 @@ html:is([data-fs="l"], [data-fs="xl"]) .bp-ref small { grid-column: 1 / -1; }
 
 .lz-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 44%, rgba(255, 255, 255, .2), rgba(255, 255, 255, 0) 58%); }
 
+/* ตัวการ์ตูนหัวหน้าจอ: เล็กกะทัดรัด ขนาดคงที่ทุกหน้า (px) ไม่ขึ้นกับการตั้งค่าขนาดตัวอักษรหรือปุ่ม */
+.hero { padding: 10px 14px 0; }
+.hero-in, html[data-fs] .hero-in { gap: 10px; }
+.hero-pal { width: 76px; height: 80px; }
+.hero-body .mascot { width: 76px; height: 74px; }
+.hero-pal::after { height: 6px; }
+.hero-say { font-size: 15px; line-height: 1.38; }
+.hero-say b { font-size: 18px; line-height: 1.3; }
+.hero-line { font-size: 15px; }
+.hero-ask { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hero-ask button { min-height: 40px; padding: 4px 11px; border-width: 1.5px; font-size: 14.5px; line-height: 1.2; white-space: nowrap; }
+.hero + .container { padding-top: 10px; }
+@media (max-width: 400px) { .hero-ask button { padding: 4px 9px; font-size: 14px; } .hero-ask { gap: 5px; } }
+@media (max-width: 350px) { .hero-pal { width: 60px; height: 64px; } .hero-body .mascot { width: 60px; height: 58px; } .hero-in, html[data-fs] .hero-in { gap: 7px; } .hero-ask button { padding: 4px 7px; font-size: 13px; } .hero-ask { gap: 4px; } }
+
 /* ไม่ได้แตะจอนาน: หาว → หลับ */
 .hero-pal.yawn .ms-eyes, .hero-pal.doze .ms-eyes, .sc-pal.doze .ms-eyes { transform-box: fill-box; transform-origin: 50% 60%; animation: none; transform: scaleY(.14); transition: transform .5s ease-in-out; }
 .hero-pal.yawn .ms-mouth { animation: dz-yawn 2.5s ease-in-out both; }
@@ -1917,7 +1936,7 @@ html:is([data-fs="l"], [data-fs="xl"]) .bp-ref small { grid-column: 1 / -1; }
 @keyframes dz-yawn { 0%, 100% { transform: scale(1); } 35%, 70% { transform: scale(1.35, 2.5); } }
 @keyframes dz-stretch { 0%, 100% { transform: none; } 40%, 68% { transform: translateY(-3px) scale(.97, 1.06) rotate(-3deg); } }
 @keyframes dz-sleep { 0%, 100% { transform: rotate(4deg) scale(1); } 50% { transform: rotate(5.5deg) scale(1.035, .955); } }
-.hero-zz { position: absolute; right: 2px; top: 0; z-index: 2; pointer-events: none; font: 600 1.3rem/1 var(--head); color: #6d5bd0; }
+.hero-zz { position: absolute; right: 2px; top: 0; z-index: 2; pointer-events: none; font: 600 17px/1 var(--head); color: #6d5bd0; }
 .hero-zz i { position: absolute; right: 0; font-style: normal; opacity: 0; animation: dz-z 3.9s ease-out infinite; }
 .hero-zz i:nth-child(2) { animation-delay: 1.3s; } .hero-zz i:nth-child(3) { animation-delay: 2.6s; }
 @keyframes dz-z { 0% { opacity: 0; transform: translate(-10px, 20px) scale(.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -16px) scale(1.15) rotate(10deg); } }

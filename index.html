@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="LEK Health">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <script>try{var u=JSON.parse(localStorage.getItem('bplog.ui')||'{}'),d=document.documentElement;d.dataset.fs=u.fs||'m';d.dataset.btn=u.btn||'m';if(u.red)d.setAttribute('data-red','');}catch(e){}</script>
+  <script>try{var u=JSON.parse(localStorage.getItem('bplog.ui')||'{}'),d=document.documentElement;d.dataset.fs=u.fs||'m';d.dataset.btn=u.btn||'m';d.dataset.nav=u.nav||(u.btn&&u.btn!='m'?'xl':'m');if(u.red)d.setAttribute('data-red','');}catch(e){}</script>
   <script>
     // เปิดจากไอคอนแอป → เริ่มที่หน้าโลโก้ (js/app.js ซูมออกให้) · เผื่อเปิดไม่สำเร็จ ไม่ให้โลโก้ค้างบังจอ
     if ((navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) && !/[?&]demo/.test(location.search)) {
