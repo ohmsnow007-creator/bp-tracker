@@ -2055,3 +2055,17 @@ html.boot #brandBtn { opacity: 0; } /* ระหว่างโลโก้ใ�
 @media (max-width: 374px) { .dr-p { grid-auto-flow: row; } .dr-c { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; text-align: right; } .dr-c i { font-size: 1rem; } }
 html:is([data-fs="l"], [data-fs="xl"]) .dr-p { grid-auto-flow: row; } html:is([data-fs="l"], [data-fs="xl"]) .dr-c { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; text-align: right; } html:is([data-fs="l"], [data-fs="xl"]) .dr-c i { font-size: 1rem; }
 .sl-row summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 2px; border: solid var(--primary); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .sl-row[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+
+/* ===================== ลูกเล่น (js/wow.js) ===================== */
+.wow-cv { position: fixed; inset: 0; z-index: 210; width: 100%; height: 100%; pointer-events: none; }
+.wow-ring { position: absolute; width: 180px; height: 180px; margin: -90px; border: 3px solid rgba(255, 255, 255, .8); pointer-events: none; border-radius: 50%; opacity: 0; }
+.wow-clouds { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; } .wow-clouds canvas { position: absolute; top: -40px; will-change: transform; }
+.wow-clouds span { position: absolute; left: calc(50% - 52px); top: calc(46% - 50px); will-change: transform, opacity; } .wow-clouds .mascot { display: block; width: 104px; height: 100px; }
+.wow-wave { position: fixed; z-index: 24; width: 150vmax; height: 150vmax; margin: -75vmax; border-radius: 50%; pointer-events: none; will-change: transform, opacity; }
+.wow-leap { position: fixed; z-index: 45; width: 0; height: 0; pointer-events: none; } .wow-leap i { position: absolute; left: -31px; top: -30px; will-change: transform; } .wow-leap .mascot { display: block; width: 62px; height: 60px; }
+.lk-card { transition: transform .5s cubic-bezier(.2, 1.4, .4, 1); } .lk-card.tilt { touch-action: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .app-nav a svg, .nav-bp i { transition: transform .28s cubic-bezier(.2, 1.7, .4, 1); } .btn:active { transform: scale(.955); } .nav-bp:active i { transform: scale(.88) rotate(90deg); } .app-nav a:active svg { transform: scale(.82); }
+  .modal-back > .modal { animation: wow-pop .42s cubic-bezier(.2, 1.3, .36, 1); }
+}
+@keyframes wow-pop { from { transform: translateY(46px) scale(.9); opacity: 0; } }

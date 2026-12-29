@@ -1,0 +1,141 @@
+/* ลูกเล่นและอนิเมชันของแอป: โลโก้หัวใจเต้นตอนเปิด · บินทะลุเมฆตอนเข้าหน้าหลัก · การ์ดพลิกตอนเปลี่ยนหน้า · แตะแล้วมีของเด้ง
+   ใช้เฉพาะ transform/opacity กับผืนวาดเดียว จบแล้วลบทิ้ง ไม่กินแบต
+   ปิดเองเมื่อเครื่องตั้ง "ลดการเคลื่อนไหว" หรือผู้ใช้ปิด "ลูกเล่น" ในตั้งค่า (Wow.off กำหนดจาก app.js) */
+const Wow = (() => {
+  const api = { off: () => false }, ok = () => !!document.body.animate && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches && !api.off();
+  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2; // เครื่องเล็ก: ของน้อยลงครึ่งหนึ่ง
+  const SOFT = 'cubic-bezier(.16, .84, .28, 1)', SPRING = 'cubic-bezier(.22, 1.36, .36, 1)', rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+
+  /* ---------- ของที่เด้งออกมา: หัวใจ ดาว ใบไม้ … วาดบนผืนเดียว ---------- */
+  const P = s => new Path2D(s);
+  const SHAPE = {
+    heart: P('M0 9C-10 2-12-3-12-6a6 6 0 0 1 12-2 6 6 0 0 1 12 2c0 3-2 8-12 15z'), star: P('M0-11l3.300 7.200 7.700 3.800-7.700 3.300L0 11l-3.300-7.700L-11 0l7.700-3.800z'),
+    petal: P('M0-10c6 4 8 12 0 20-8-8-6-16 0-20z'), dot: P('M7 0A7 7 0 1 1-7 0 7 7 0 0 1 7 0z'), drop: P('M0-11c5 7 8 10 8 14a8 8 0 0 1-16 0c0-4 3-7 8-14z'), paper: P('M-5-8h10v16h-10z'), note: P('M-9-3h18v6h-18z'),
+  };
+  const KIND = {
+    love: [['heart', '#ff5d7a'], ['heart', '#ff9db0'], ['star', '#ffc93a']], sun: [['star', '#ffb52e'], ['star', '#ffd968'], ['petal', '#ff9a62']], day: [['petal', '#ffffff'], ['petal', '#ff9fc0'], ['dot', '#ffd23f'], ['petal', '#7fd08a']],
+    night: [['star', '#ffe27a'], ['star', '#c3b5ff'], ['dot', '#8f7bea']], food: [['petal', '#5cc46b'], ['petal', '#93dc7e'], ['heart', '#ff6b6b']], blood: [['drop', '#ff6177'], ['drop', '#ff9aa8'], ['heart', '#ff5d7a']],
+    milk: [['drop', '#8fd3ff'], ['dot', '#ffffff'], ['star', '#5ab8f5']], party: [['paper', '#ff6b81'], ['paper', '#ffc93a'], ['note', '#37bfd0'], ['note', '#8b7bea'], ['paper', '#4cc38a'], ['star', '#ffd968'], ['heart', '#ff8fa3']],
+  };
+  let cv = null, cx = null, bits = [], last = 0;
+  function tick(t) {
+    const dt = Math.min(0.034, last ? (t - last) / 1000 : 0.016); last = t;
+    cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
+    const k = cv.k; bits = bits.filter(b => b.age < b.life && b.y < innerHeight + 40);
+    bits.forEach(b => {
+      b.age += dt; if (b.age < 0) return;
+      const drag = Math.exp(-b.drag * dt); b.vx *= drag; b.vy = b.vy * drag + b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt; b.f += b.vf * dt;
+      const p = b.age / b.life, s = b.s * Math.min(1, b.age * 9) * (p > 0.8 ? (1 - p) * 5 : 1), flip = b.vf ? Math.cos(b.f) : 1, c = Math.cos(b.r) * s * k, n = Math.sin(b.r) * s * k;
+      cx.setTransform(c, n, -n * flip, c * flip, b.x * k, b.y * k); cx.globalAlpha = p > 0.75 ? (1 - p) * 4 : 1; cx.fillStyle = b.c; cx.fill(SHAPE[b.k]);
+    });
+    if (bits.length) requestAnimationFrame(tick); else { cv.remove(); cv = null; last = 0; }
+  }
+  /** x,y = จุดที่เด้งออกมา · n = จำนวน · v = ความแรง · up = พุ่งขึ้นเป็นหลัก */
+  function burst(x, y, kind = 'love', { n = 14, v = 330, up = 120, size = 1, life = 1.1, g = 620, wide = 6.283, aim = 0 } = {}) {
+    if (!ok()) return;
+    if (weak) n = Math.ceil(n / 2);
+    if (!cv) {
+      cv = document.createElement('canvas'); cv.className = 'wow-cv no-print'; cv.setAttribute('aria-hidden', 'true'); cv.k = Math.min(devicePixelRatio || 1, weak ? 1 : 1.5);
+      cv.width = innerWidth * cv.k; cv.height = innerHeight * cv.k; cx = cv.getContext('2d'); document.body.append(cv); requestAnimationFrame(tick);
+    }
+    const set = KIND[kind] || KIND.love;
+    for (let i = 0; i < n && bits.length < 160; i++) {
+      const a = aim + (i / n - 0.5) * wide + rnd(-0.2, 0.2), w = v * rnd(0.45, 1), [k, c] = pick(set), flat = k === 'paper' || k === 'note';
+      bits.push({ k, c, x, y, vx: Math.cos(a) * w, vy: Math.sin(a) * w - up, g, drag: flat ? 1.9 : 1.3, r: rnd(0, 6), vr: rnd(-5, 5), f: rnd(0, 6), vf: flat ? rnd(6, 12) : 0, s: size * rnd(0.6, 1.15), age: -rnd(0, 0.05), life: life * rnd(0.75, 1.1) });
+    }
+  }
+  const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r]; };
+  /** ฉลองเต็มจอ: พลุกระดาษจากสองมุมล่าง */
+  function party() { [[-0.95, 0], [-2.19, innerWidth]].forEach(([aim, x]) => burst(x, innerHeight * 0.78, 'party', { n: 46, v: 1050, up: 160, life: 2.6, g: 560, wide: 0.75, aim, size: 1.15 })); }
+
+  /* ---------- หน้าโลโก้: โล่งๆ มีแค่โลโก้เต้นตามจังหวะหัวใจกับวงแสงเบาๆ ---------- */
+  function pulse(z, beat) {
+    if (!ok()) return;
+    const logo = z.querySelector('.lz-logo'), [x, y] = mid(logo);
+    [0, 1].forEach(i => {
+      const el = document.createElement('i'); el.className = 'wow-ring'; el.setAttribute('aria-hidden', 'true'); el.style.left = `${x}px`; el.style.top = `${y}px`; logo.closest('.lz-group').before(el);
+      el.animate([{ transform: 'scale(.7)', opacity: 0 }, { opacity: 0.4, offset: 0.2 }, { transform: 'scale(2.6)', opacity: 0 }], { duration: 1300, delay: 120 + i * 300, easing: 'ease-out', fill: 'both' }).onfinish = () => el.remove();
+    });
+    if (beat) logo.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)', offset: 0.2 }, { transform: 'scale(.98)', offset: 0.4 }, { transform: 'scale(1.05)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 820, delay: 80, easing: 'ease-in-out' });
+  }
+
+  /* ---------- เข้าหน้าหลัก: เมฆปิดเข้าหากัน แล้วแหวกออก ---------- */
+  const TINT = { night: 'rgba(104, 108, 214, .42)', dusk: 'rgba(255, 150, 120, .3)', dawn: 'rgba(255, 186, 150, .28)', day: 'rgba(150, 214, 250, .1)' };
+  const PUFF = ['cloud1', 'cloud2'].map(n => { const i = new Image(); i.src = `img/up-${n}.webp`; return i; }); // เมฆ 3 มิติชุดเดียวกับฉากจรวด
+  let banks = null;
+  /** กำแพงเมฆหนึ่งข้าง: วางเมฆซ้อนกันจากบนลงล่าง เห็นแต่ด้านบนฟูๆ */
+  function bank(side, tint) {
+    const W = Math.ceil(innerWidth * 0.98), H = innerHeight + 160, k = weak ? 0.6 : 1, c = document.createElement('canvas'), d = c.getContext('2d'), cw = Math.max(230, Math.min(W * 0.78, 520));
+    c.width = W * k; c.height = H * k; c.style.cssText = `width:${W}px;height:${H}px;${side < 0 ? 'left' : 'right'}:0`; d.scale(k, k); if (side > 0) { d.translate(W, 0); d.scale(-1, 1); }
+    d.fillStyle = '#e9f1f9'; d.fillRect(0, 0, W * 0.5, H);
+    for (let y = -cw * 0.3, r = 0; y < H; y += cw * 0.17, r++) for (let q = 0; q < W * 0.72; q += cw * 0.46) {
+      const n = (r * 7 + Math.round(q) * 3) % 5, im = PUFF[(r + n) % 2], w = cw * (0.86 + n * 0.07), x = Math.min(q - cw * 0.42 + (r % 2 ? cw * 0.2 : 0) + n * 6, W - w - 4);
+      if (im.naturalWidth) d.drawImage(im, x, y + n * 4, w, w * im.naturalHeight / im.naturalWidth);
+    }
+    d.globalCompositeOperation = 'source-atop'; d.fillStyle = TINT[tint] || TINT.day; d.fillRect(0, 0, W, H);
+    return c;
+  }
+  /** วาดเมฆเตรียมไว้ตอนหน้าบัตรว่าง พอเลื่อนเข้าแอปจะได้ไม่สะดุด */
+  function prep(tint) { if (ok()) banks = { key: `${tint}|${innerWidth}|${innerHeight}`, L: bank(-1, tint), R: bank(1, tint) }; }
+  /** covered = เมฆปิดจอมิดแล้ว (สลับหน้าข้างหลังตอนนี้) · ไม่ขยายฉากหลังเมฆ เพราะวัดแล้วกระตุก 0.2 วินาที */
+  function clouds(tint, covered) {
+    const w = document.createElement('div'); w.className = 'wow-clouds no-print'; w.setAttribute('aria-hidden', 'true');
+    if (!banks || banks.key !== `${tint}|${innerWidth}|${innerHeight}`) prep(tint); const { L, R } = banks, D = 460; banks = null; w.append(L, R); document.body.append(w);
+    [[L, -104], [R, 104]].forEach(([el, x]) => el.animate([{ transform: `translate3d(${x}%, 0, 0) scale(1.05)` }, { transform: 'translate3d(0, 0, 0) scale(1.05)' }], { duration: D, easing: 'cubic-bezier(.45, .05, .3, 1)', fill: 'both' }));
+    setTimeout(() => {
+      covered();
+      requestAnimationFrame(() => requestAnimationFrame(() => { // หน้าหลักวาดเสร็จก่อน แล้วค่อยแหวกเมฆ
+        [[L, -1], [R, 1]].forEach(([el, s]) => el.animate([{ transform: 'translate3d(0, 0, 0) scale(1.05)' }, { transform: `translate3d(${s * 122}%, 3%, 0) scale(1.45) rotate(${s * 4}deg)` }], { duration: 860, easing: 'cubic-bezier(.5, 0, .2, 1)', fill: 'both' }));
+        fly(w); setTimeout(() => w.remove(), 1150);
+      }));
+    }, D + 30);
+  }
+  /** การ์ตูนพุ่งออกมาจากกลางเมฆ ผ่านหน้าจอไป */
+  function fly(w) {
+    ['yay', 'apple', 'moonGood', 'drop', 'milk'].slice(0, weak ? 3 : 5).forEach((k, i) => {
+      const a = (-90 + (i - 2) * 58) * Math.PI / 180, el = document.createElement('span'), far = Math.max(innerWidth, innerHeight * 0.7); el.innerHTML = Mascot(k); w.append(el);
+      el.animate([{ transform: 'translate3d(0, 40px, 0) scale(.2)', opacity: 0 }, { opacity: 1, offset: 0.16 }, { transform: `translate3d(${Math.cos(a) * far * 0.3}px, ${Math.sin(a) * far * 0.3}px, 0) scale(1.1) rotate(${(i - 2) * 9}deg)`, opacity: 1, offset: 0.5 }, { transform: `translate3d(${Math.cos(a) * far}px, ${Math.sin(a) * far}px, 0) scale(2.5) rotate(${(i - 2) * 26}deg)`, opacity: 0 }], { duration: 980, delay: i * 34, easing: 'cubic-bezier(.3, .2, .6, 1)', fill: 'both' });
+    });
+    burst(innerWidth / 2, innerHeight / 2, 'party', { n: 34, v: 760, up: 180, life: 1.7, g: 520 });
+  }
+  /** การ์ดยาวเกินจอ: หมุนรอบส่วนที่เห็น ไม่ใช่กลางการ์ด */
+  const pivot = el => { const r = el.getBoundingClientRect(); return `50% ${Math.max(0, Math.min(r.height, innerHeight - r.top) / 2).toFixed(0)}px`; };
+  /** ชิ้นส่วนของหน้าเด้งขึ้นมาทีละใบ */
+  const rise = (els, wait = 0) => els.map(el => [el, pivot(el)]).forEach(([el, o], i) => el.animate([{ opacity: 0, transformOrigin: o, transform: 'perspective(1000px) translate3d(0, 110px, 0) rotateX(-24deg) scale(.9)' }, { opacity: 1, offset: 0.4 }, { opacity: 1, transformOrigin: o, transform: 'perspective(1000px) translate3d(0, 0, 0) rotateX(0deg) scale(1)' }], { duration: 820, delay: wait + i * 85, easing: 'cubic-bezier(.2, 1.18, .36, 1)', fill: 'backwards' }));
+
+  /* ---------- เปลี่ยนหน้า: การ์ดพลิกเข้ามา + การ์ตูนประจำหน้ากระโดดจากเมนูไปที่ของมัน ---------- */
+  const HUE = { meals: '#4cc38a', sleep: '#7d6ff0', labs: '#ff6177', summary: '#19b5c4', report: '#2f8fe0', settings: '#f5a94b', card: '#f5a94b', bp: '#2f9be8' };
+  const flipIn = (dir, o) => [{ opacity: 0, transformOrigin: o, transform: `perspective(900px) translate3d(${dir * 96}px, 18px, 0) rotateY(${dir * -34}deg) scale(.9)` }, { opacity: 1, offset: 0.45 }, { opacity: 1, transformOrigin: o, transform: 'perspective(900px) translate3d(0, 0, 0) rotateY(0deg) scale(1)' }];
+  function leap(icon, pal, who, key) {
+    if (!ok() || !icon) return;
+    const [x, y] = mid(icon), c = document.createElement('i'), D = 640; c.className = 'wow-wave no-print'; c.style.cssText = `left:${x}px;top:${y}px;background:${HUE[key] || HUE.bp}`; document.body.append(c);
+    c.animate([{ transform: 'scale(.05)', opacity: 0.34 }, { transform: 'scale(1)', opacity: 0 }], { duration: 640, easing: SOFT, fill: 'both' }).onfinish = () => c.remove(); setTimeout(() => c.remove(), 900);
+    const r = pal && pal.getBoundingClientRect(); if (!r || !r.width || !who) return;
+    document.querySelectorAll('.wow-leap').forEach(e => e.remove());
+    const X = r.left + r.width / 2 - x, Y = r.top + r.height / 2 - y, el = document.createElement('span'), top = Math.min(Y, 0) - 120; el.className = 'wow-leap no-print'; el.innerHTML = `<i>${Mascot(who)}</i>`; el.style.cssText = `left:${x}px;top:${y}px`; document.body.append(el);
+    el.animate([{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(${X}px, 0, 0)` }], { duration: D, easing: 'linear', fill: 'both' });
+    el.firstChild.animate([{ transform: 'translate3d(0, 0, 0) scale(.3)', easing: 'cubic-bezier(.2, .7, .4, 1)' }, { transform: `translate3d(0, ${top}px, 0) scale(1.35) rotate(${X < 0 ? -190 : 190}deg)`, offset: 0.52, easing: 'cubic-bezier(.6, 0, .8, .5)' }, { transform: `translate3d(0, ${Y}px, 0) scale(1) rotate(${X < 0 ? -360 : 360}deg)` }], { duration: D, fill: 'both' });
+    const body = pal.querySelector('.hero-body'); if (body) body.animate([{ opacity: 0 }, { opacity: 0 }], { duration: D });
+    setTimeout(() => { if (!el.isConnected) return; el.remove(); pal.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16, .82)', offset: 0.25 }, { transform: 'scale(.94, 1.1)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); burst(r.left + r.width / 2, r.top + 14, 'love', { n: 8, v: 200, up: 130, size: 0.7, life: 0.8 }); }, D);
+  }
+
+  /* ---------- เลื่อนลงไปเจอการ์ดใหม่ → การ์ดเด้งขึ้นมารับ (ไม่ซ่อนข้อความ) ---------- */
+  let io = null;
+  function reveal(box) {
+    if (io) io.disconnect(); if (!ok() || !window.IntersectionObserver) return;
+    io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; io.unobserve(e.target); if (e.boundingClientRect.top > innerHeight * 0.55 && ok()) e.target.animate([{ transform: 'perspective(1000px) translate3d(0, 38px, 0) rotateX(-12deg) scale(.96)' }, { transform: 'none' }], { duration: 560, easing: SPRING }); }), { rootMargin: '0px 0px -4% 0px' });
+    box.querySelectorAll('.card, .dy-card').forEach(el => { if (el.getBoundingClientRect().top >= innerHeight) io.observe(el); });
+  }
+
+  /* ---------- แตะแล้วมีของเด้งออกมา: เฉพาะรูปการ์ตูนกับปุ่มเลือก ไม่ไปยุ่งกับการกรอกค่า ---------- */
+  const TOY = [['.dcard:nth-child(1), .mpill:nth-child(1)', 'sun'], ['.dcard:nth-child(2), .mpill:nth-child(2)', 'day'], ['.dcard:nth-child(3), .mpill:nth-child(3)', 'night'], ['.mpill', 'love'], ['.need.en', 'food'], ['.need.ca', 'milk'], ['.bmi-top', 'sun'], ['.sl-q label', 'night'], ['.sl-cell', 'night'], ['.use-card', 'love'], ['.kpi', 'love'], ['.dy-bp .scene, .dy-line .mascot', 'love']];
+  document.addEventListener('click', e => {
+    if (!ok() || !e.target.closest || (e.detail === 0 && !e.isTrusted)) return;
+    const hit = TOY.map(([s, k]) => [e.target.closest(s), k]).find(x => x[0]); if (!hit || e.target.matches('input')) return;
+    const art = hit[0].querySelector('.mascot, .scene') || hit[0].closest('.mascot, .scene'); if (!art) return;
+    const [x, y, r] = mid(art); art.animate([{ transform: 'none' }, { transform: 'scale(1.16, .8)', offset: 0.18 }, { transform: 'translateY(-14px) scale(.92, 1.14) rotate(-5deg)', offset: 0.46 }, { transform: 'scale(1.07, .93) rotate(3deg)', offset: 0.74 }, { transform: 'none' }], { duration: 640, easing: 'ease-out' });
+    burst(x, y - r.height * 0.2, hit[1], { n: 12, v: 260, size: 0.85 });
+  });
+
+  return Object.assign(api, { ok, burst, party, pulse, clouds, prep, pivot, rise, flipIn, leap, reveal, mid, SPRING });
+})();
