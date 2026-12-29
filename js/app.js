@@ -369,13 +369,13 @@
 
   /* ---------------- router ---------------- */
   const main = $('#app');
-  const routes = { bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings, card: (el, sub) => IDCard.view(el, sub) };
+  const routes = { home: viewHome, bp: viewBP, meals: viewMeals, health: viewHealth, summary: viewSummary, report: viewReport, settings: viewSettings, card: (el, sub) => IDCard.view(el, sub) };
 
   let dirty = false; // มีค่าที่กรอกไว้แต่ยังไม่บันทึก
   function render() {
     dirty = false;
-    const [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
-    const view = routes[name] ? name : 'bp';
+    const [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
+    const view = routes[name] ? name : 'home';
     if (name === 'metrics') history.replaceState(null, '', '#/bp');
     if (S.isDemo() && view !== 'summary' && view !== 'report') setDemo(false);
     drawDemoBar();
@@ -553,7 +553,9 @@
   }
 
   function drawHero(key) {
-    const box = $('#hero'), h = HEROES[key] || HEROES.bp, val = v => (typeof v === 'function' ? v() : v);
+    const box = $('#hero');
+    if (key === 'home') { box.hidden = true; drawHero.key = key; return; } // หน้าหลักเป็นทางการ ไม่มีตัวการ์ตูน
+    const h = HEROES[key] || HEROES.bp, val = v => (typeof v === 'function' ? v() : v);
     const adv = adviceFor(key), mood = key === 'bp', doc = key === 'report';
     // หน้าแรกทักก่อน หน้าอื่นพูดเรื่องของคนนี้เลยถ้ามี
     const t = !mood && !doc && adv.length ? adv[0].t : val(h.t), s = !mood && !doc && adv.length ? adv[0].s : val(h.s);
@@ -584,11 +586,11 @@
   }, { passive: true });
 
   /* ---------- สลับหน้า: เลื่อนเข้าตามทิศของเมนู (ใช้เฉพาะ transform/opacity ให้ลื่น) ---------- */
-  const ORDER = ['bp', 'meals', 'health', 'summary', 'report', 'settings', 'card'];
+  const ORDER = ['home', 'bp', 'meals', 'health', 'summary', 'report', 'settings', 'card'];
   const SUBS = ['sleep', 'day', 'week', 'labs', 'month', 'template'];
   const place = () => {
-    const [n, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
-    return { view: ORDER.includes(n) ? n : 'bp', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) + (one ? 0.5 : 0) };
+    const [n, sub, one] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
+    return { view: ORDER.includes(n) ? n : 'home', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) + (one ? 0.5 : 0) };
   };
   let at = place();
   function slideIn(from, to) {
@@ -613,7 +615,7 @@
     const icon = !same && !still && $('.app-nav a.active svg');
     if (icon) icon.animate([{ transform: 'scale(.75)' }, { transform: 'scale(1.18)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
   }
-  let pageUrl = location.hash || '#/bp';
+  let pageUrl = location.hash || '#/home';
   /* ปุ่มย้อนกลับของเครื่อง: ตอนเปิดป๊อปอัป แทรกประวัติกันไว้ 1 ชั้น กดย้อนกลับ = ปิดป๊อปอัป ไม่ใช่ปิดแอป */
   const onGuard = () => !!(history.state && history.state.pop);
   const guard = () => { if ($('.modal-back') && !onGuard()) history.pushState({ pop: 1 }, '', location.href); guarded = onGuard(); };
@@ -621,7 +623,7 @@
   let guarded = onGuard();
   window.addEventListener('popstate', () => {
     const was = guarded; guarded = onGuard();
-    if ((location.hash || '#/bp') !== pageUrl) return; // เปลี่ยนหน้า → hashchange จัดการ
+    if ((location.hash || '#/home') !== pageUrl) return; // เปลี่ยนหน้า → hashchange จัดการ
     const pop = $$('.modal-back').pop();
     if (pop) { popCancel(pop); guard(); return; }
     if (was && !guarded) history.back(); // ชั้นที่ค้างจากป๊อปอัปที่ปิดไปแล้ว → ข้ามให้เลย
@@ -638,7 +640,7 @@
     const from = at;
     bpShown = 6; mealAll = false;
     if (from.view !== 'summary') { dayShown = 7; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
-    render(); pageUrl = location.hash || '#/bp'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
+    render(); pageUrl = location.hash || '#/home'; at = place(); window.scrollTo(0, 0); slideIn(from, at);
   });
   /* แตะเบิ้ล: แตะครั้งที่สองไปโดนป๊อปอัปที่เพิ่งเปิด → ไม่นับ (กันเลือก/ปิดโดยไม่ตั้งใจ) */
   const popAt = new WeakMap();
@@ -655,6 +657,36 @@
       lastWinW = window.innerWidth;
     }, 250);
   });
+
+  /* =========================================================
+     หน้าหลัก: ดูผลล่าสุดอย่างเดียว ไม่มีช่องหรือปุ่มกรอกข้อมูล
+     ========================================================= */
+  function viewHome(el) {
+    const p = S.settings(), T = today(), last = a => a[a.length - 1], none = '<span class="hm-none">ยังไม่มีข้อมูล</span>';
+    const bps = S.list('bp'), bp = last(bps), w = lastWeight(), b = w && bmiOf(w.value), g = last(ofKind(S.list('metrics'), 'glucose'));
+    const sl = last(nightsOf(S.list('sleep'))), lab = last(S.list('labs')), meals = S.list('meals', T, T), k = dayKcal(meals, T), na = dayNa(meals, T);
+    const done = Object.values(periodStatus(S.list('bp', T, T))).filter(x => x === 'done').length;
+    const on = r => `${r.ts.slice(0, 10) === T ? 'วันนี้' : fmtDay(r.ts.slice(0, 10))}`;
+    const at = r => `${on(r)} ${timeOf(r.ts)} น.`;
+    const row = (href, name, val, sub = '', tag = '') => `<a class="hm-row" href="${href}"><span class="hm-k">${name}</span><span class="hm-v">${val}${tag}</span>${sub ? `<small>${sub}</small>` : ''}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`;
+    const v = (n, unit) => `<b class="num">${n}</b> <i>${unit}</i>`;
+    el.innerHTML = `
+      <section class="card hm-id">
+        <p class="hm-date">${new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+        <div class="hm-who">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : ''}
+          <div><h1>${esc(p.name)}</h1><p>${[p.age && `อายุ ${p.age} ปี`, { m: 'ชาย', f: 'หญิง' }[p.sex], p.height && `ส่วนสูง ${r1(p.height)} ซม.`].filter(Boolean).join(' · ')}</p></div></div>
+      </section>
+      <section class="card hm-list">
+        <h2>ผลสุขภาพล่าสุด</h2>
+        ${row('#/bp', 'ความดันโลหิต', bp ? v(`${bp.sys}/${bp.dia}`, 'mmHg') : none, `${bp ? `${at(bp)} · ` : ''}วันนี้วัดแล้ว ${done} จาก ${PERIOD_KEYS.length}${bp && anyCrisis(bp) && bp.ts.startsWith(T) ? '<br>นั่งพัก 5 นาทีแล้ววัดซ้ำ ถ้ายังสูงมาก โปรดติดต่อแพทย์วันนี้' : ''}`, bp ? statusBadge(recLevel(bp), false, anyCrisis(bp)) : '')}
+        ${row('#/bp', 'น้ำตาล', g ? v(g.value, 'mg/dL') : none, g ? `${at(g)}${g.context ? ` · ${GLU_CTX[g.context]}` : ''}` : '', g && gluDanger(g.value) ? `<span class="badge ${g.value < 70 ? 'low' : 'high'}">${g.value < 70 ? 'ต่ำกว่าปกติ' : 'สูงมาก'}</span>` : '')}
+        ${row('#/bp', 'น้ำหนัก', w ? v(r1(w.value), 'กก.') : none, w ? `${on(w)}${b ? ` · ${bmiTxt(b)}` : ''}` : '')}
+        ${row('#/health/sleep', 'การนอน', sl ? `<b>${fmtDur(sl.mins)}</b>` : none, sl ? on(sl) : '', sl ? lvBadge(sleepVerdict(sl.mins)) : '')}
+        ${row('#/meals', 'อาหารวันนี้', k != null ? v(kc(k), 'แคล') : none, na ? `โซเดียม ${naNum(na)} จาก ${kc(NA_LIMIT)} มก.` : '')}
+        ${row('#/health/labs', 'ผลเลือด', lab ? `<b>${fmtDay(lab.ts.slice(0, 10))}</b>` : none, lab ? 'วันที่ตรวจล่าสุด' : '')}
+      </section>
+      <p class="hm-foot">ข้อมูลจากการบันทึกด้วยตนเอง ใช้ประกอบการดูแลของแพทย์</p>`;
+  }
 
   /* =========================================================
      1. บันทึกความดัน
@@ -714,9 +746,9 @@
   let bpShown = 6; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
   const GONE = 'รายการนี้ถูกลบไปแล้วในอีกหน้าต่าง จึงไม่ได้แก้';
-  /** ปุ่มฟ้ากลางเมนู: ไปหน้าหลักแล้วเริ่มวัดความดัน */
+  /** ปุ่มฟ้ากลางเมนู: ไปหน้าความดันแล้วเริ่มวัด */
   $('#navBP').addEventListener('click', () => {
-    if (/^#\/bp|^$/.test(location.hash)) { askRest(); return; }
+    if (/^#\/bp/.test(location.hash)) { askRest(); return; }
     window.addEventListener('hashchange', () => setTimeout(askRest, 260), { once: true });
     location.hash = '#/bp';
   });
@@ -2954,8 +2986,8 @@
     z.addEventListener('click', close);
     z.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') kb = true; if (e.key === 'Escape') close(); });
   }
-  // แตะชื่อแอปบนแถบหัว: กลับหน้าหลัก · อยู่หน้าหลักแล้ว = ดูโลโก้เต็มจอ
-  $('#brandBtn').addEventListener('click', () => { if ($('#lock') || needProfile() || /^#\/bp|^$/.test(location.hash)) openLogo(); else location.hash = '#/bp'; });
+  // แตะชื่อแอปบนแถบหัว: กลับหน้าหลักเสมอ · อยู่หน้าหลักแล้ว = เลื่อนขึ้นบนสุด
+  $('#brandBtn').addEventListener('click', () => { if ($('#lock') || needProfile()) openLogo(); else if (/^$|^#\/home/.test(location.hash)) window.scrollTo({ top: 0, behavior: 'smooth' }); else location.hash = '#/home'; });
 
   /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
   let lockCard = null; // วาดบัตรบนหน้านี้ใหม่ เมื่อข้อมูลเปลี่ยน
@@ -3199,7 +3231,7 @@
   function updateReminderBar() {
     const bar = $('#reminderBar');
     const due = dueReminders();
-    const onBP = (location.hash || '#/bp').startsWith('#/bp');
+    const onBP = /^$|^#\/(home|bp)/.test(location.hash);
     const p = due[0];
     const snoozeKey = `bplog.snooze.${today()}-${p}`;
     if (!due.length || onBP || sessionStorage.getItem(snoozeKey)) { bar.hidden = true; return; }
