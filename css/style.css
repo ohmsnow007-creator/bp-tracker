@@ -1792,13 +1792,18 @@ html[data-fs="xl"] .item.sleep.sl-day { grid-template-columns: 76px minmax(0, 1f
 .pd .seg { margin-bottom: 0; }
 .pd-hint { margin: 6px 0 0; color: var(--ink-2); font-size: .92rem; }
 
-/* พลังงานต่อวัน (ใต้ BMI) */
-.en-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-.en-box h3 { margin: 0 0 8px; font-size: 1.05rem; }
-.en-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 6px 0; }
-.en-row > span { flex: 1 1 auto; }
-.en-row b { font-size: 1.5rem; }
-.en-box .field { margin: 8px 0; }
+/* พลังงานและแคลเซียมต่อวันของแต่ละคน (บนสุดของหน้าแรก) */
+.need-who { margin: 2px 0 0; color: var(--ink-2); font-size: .98rem; } .need-who span { white-space: nowrap; }
+.needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.9em), 1fr)); gap: 10px; margin-top: 12px; }
+.need { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: baseline; gap: 0 6px; padding: 10px 12px 12px; border: 1.5px solid var(--frame); border-radius: var(--r2); background: #f5fbfe; line-height: 1.3; }
+.need .mascot { grid-column: 1 / -1; width: 54px; height: 52px; margin-bottom: 6px; }
+.need span, .need small { grid-column: 1 / -1; } .need span { font-weight: 600; } .need small { color: var(--ink-2); font-size: .92rem; }
+.need b { font-size: 1.9rem; line-height: 1.2; color: var(--primary); } .need em { font-style: normal; color: var(--ink-2); }
+.need-card .field { margin: 12px 0 0; }
+.need-more { margin-top: 8px; } .need-more summary { display: flex; align-items: center; min-height: 48px; color: var(--primary); font: 500 1rem/1.3 var(--head); cursor: pointer; list-style: none; } .need-more summary::-webkit-details-marker { display: none; }
+.need-more summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 0 0 10px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .need-more[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.need-more .field { margin: 0 0 10px; } .need-more .hint { margin: 0 0 8px; }
+.need-doc { margin: 2px 0 0; color: var(--ink-2); font-size: .95rem; }
 
 /* การ์ดความดัน / บันทึกการกิน: ภาพเต็มใบ ป้ายสรุปข้างหัวข้อ ปุ่มวัดบอกช่วงที่ยังไม่ได้วัดในตัว */
 .head-chip { flex: none; padding: 5px 14px; border-radius: 99px; background: var(--primary-soft); color: var(--primary); font-size: .95rem; font-weight: 700; white-space: nowrap; }

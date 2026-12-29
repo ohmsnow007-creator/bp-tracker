@@ -136,16 +136,35 @@
     const bmr = Math.round(sex === 'm' ? 66 + 13.7 * kg + 5 * cm - 6.8 * age : 665 + 9.6 * kg + 1.8 * cm - 4.7 * age), a = ACTS[act];
     return bmr > 0 ? { bmr, tdee: a ? Math.round(a[0] * bmr) : null } : null;
   }
-  function energyHtml(kg) {
-    const e = energyOf(kg), act = S.settings().act, n = v => v.toLocaleString('en-US');
-    if (!e) return '';
-    return `<div class="en-box">
-        <h3>พลังงานที่ร่างกายใช้ต่อวัน</h3>
-        <div class="en-row"><span>ขณะพัก <small>(BMR)</small></span><b class="num">${n(e.bmr)}</b><small>แคล</small></div>
-        <div class="en-row"><span>รวมกิจกรรม <small>(TDEE)</small></span>${e.tdee ? `<b class="num">${n(e.tdee)}</b><small>แคล</small>` : '<small>เลือกกิจกรรมก่อน</small>'}</div>
-        <label class="field"><span>กิจกรรมในแต่ละวัน</span><select id="enAct"><option value="" ${ACTS[act] ? '' : 'selected'} disabled>แตะเพื่อเลือก</option>${ACTS.map((x, i) => `<option value="${i}" ${act === i ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></label>
-        <p class="hint">ค่าประมาณ ไม่ใช่เป้าหมายการกิน ให้ทำตามที่แพทย์แนะนำ<br>สูตร Harris-Benedict อ้างอิงโปรแกรมคำนวณของ รพ.เพชรเวช</p>
-      </div>`;
+  /* ---------- แคลเซียมที่ควรได้ต่อวัน (มก.) ตามอายุ: ปริมาณสารอาหารอ้างอิงสำหรับคนไทย พ.ศ. 2563 ตามที่คณะแพทยศาสตร์ รพ.รามาธิบดีเผยแพร่ · ไม่ควรเกิน 1,500 ---------- */
+  const CALCIUM = [[1, 3, 500], [4, 8, 800], [9, 18, 1100], [19, 50, 800], [51, 150, 1000]];
+  /** → { mg, txt } · null = ยังไม่ใส่อายุ */
+  function calciumOf(age = S.settings().age) {
+    const r = CALCIUM.find(x => age >= x[0] && age < x[1] + 1);
+    return r ? { mg: r[2], txt: r[1] > 100 ? `อายุ ${r[0]} ปีขึ้นไป` : `อายุ ${r[0]}–${r[1]} ปี` } : null;
+  }
+  /** การ์ดบนสุดของหน้าแรก: พลังงานที่ใช้ + แคลเซียมที่ควรได้ คำนวณจากข้อมูลของคนนี้ */
+  function needCard() {
+    const st = S.settings(), w = lastWeight(), e = energyOf(w && w.value), ca = calciumOf(), n = v => v.toLocaleString('en-US'), picked = !!ACTS[st.act];
+    const who = [st.age && `อายุ ${st.age} ปี`, st.height && `สูง ${r1(st.height)} ซม.`, w && `หนัก ${r1(w.value)} กก.`].filter(Boolean).map(x => `<span>${x}</span>`).join(' · ');
+    const pick = `<label class="field"><span>กิจกรรมในแต่ละวัน</span><select id="enAct"><option value="" ${picked ? '' : 'selected'} disabled>แตะเพื่อเลือก</option>${ACTS.map((x, i) => `<option value="${i}" ${st.act === i ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></label>`;
+    const tile = (cls, pal, name, v, unit, sub) => `<div class="need ${cls}">${Mascot(pal)}<span>${name}</span>${v ? `<b class="num">${n(v)}</b><em>${unit}</em>` : ''}<small>${sub}</small></div>`;
+    return `<section class="card need-card">
+        <div class="card-head"><h2>ร่างกายของคุณต่อวัน</h2></div>
+        ${who ? `<p class="need-who">${who}</p>` : ''}
+        <div class="needs">
+          ${e ? tile('en', 'apple', 'ใช้พลังงานราว', e.tdee || e.bmr, 'แคล', e.tdee ? `ขณะพัก ${n(e.bmr)}` : 'ขณะพัก ยังไม่รวมกิจกรรม')
+              : tile('en', 'apple', 'ใช้พลังงาน', 0, '', st.age && st.age < 20 ? 'สูตรนี้ใช้กับอายุ 20 ปีขึ้นไป' : 'ใส่อายุ เพศ ส่วนสูง และน้ำหนักก่อน')}
+          ${tile('ca', 'milk', 'ควรได้แคลเซียม', ca && ca.mg, 'มก.', ca ? ca.txt : 'ใส่อายุก่อน')}
+        </div>
+        ${e && !picked ? pick : ''}
+        <details class="need-more"><summary>ที่มาของตัวเลข${e && picked ? ' และกิจกรรม' : ''}</summary>
+          ${e && picked ? pick : ''}
+          <p class="hint">พลังงาน: สูตร Harris-Benedict อ้างอิงโปรแกรมคำนวณของ รพ.เพชรเวช เป็นค่าประมาณ ไม่ใช่เป้าหมายการกิน</p>
+          <p class="hint">แคลเซียม: เกณฑ์สำหรับคนไทย พ.ศ. 2563 อ้างอิง รพ.รามาธิบดี นับรวมจากอาหารทั้งวัน และไม่ควรเกิน 1,500 มก.</p>
+        </details>
+        <p class="need-doc">ถ้าเป็นโรคไต หรือหมอสั่งไว้ต่างจากนี้ ให้ทำตามหมอ</p>
+      </section>`;
   }
   function bmiCard() {
     const st = S.settings(), w = lastWeight(), b = w && bmiOf(w.value);
@@ -157,7 +176,6 @@
         ${b.label ? `<div class="bmi-bar" aria-hidden="true"><i style="left:${pos.toFixed(1)}%"></i>${BMI_LV.map((x, i) => `<span style="flex:${[3.5, 4.5, 2, 5, 5][i]};background:${x[3]}"></span>`).join('')}${BMI_LV.slice(0, 4).map(x => `<em style="left:${(x[0] - 15) * 5}%">${x[0]}</em>`).join('')}</div>` : ''}
         <p class="bmi-info">ส่วนสูง <b>${r1(st.height)}</b> ซม. · น้ำหนัก <b>${r1(w.value)}</b> กก. <small>(${fmtDay(w.ts.slice(0, 10))})</small></p>
         <p class="hint">${b.label ? `น้ำหนักที่สมส่วน ${Math.ceil(18.5 * m2)}–${Math.floor(22.9 * m2)} กก.` : 'อายุต่ำกว่า 20 ปี ใช้เกณฑ์ผู้ใหญ่ไม่ได้ ให้แพทย์ดูค่า'}</p>
-        ${energyHtml(w.value)}
       </section>`;
   }
 
@@ -795,12 +813,16 @@
         <div class="card-head"><h2>รายการล่าสุด</h2>${use().summary ? '<a class="btn ghost hd" href="#/summary/day">ดูสรุป</a>' : ''}</div>
         <div id="bpList" class="list"></div>
       </section>`;
-    if (use().bmi) $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
-    $('.bmi-card', el)?.addEventListener('change', e => {
+    if (use().bmi) {
+      $('.bp-start', el).closest('.card').insertAdjacentHTML('beforebegin', needCard());
+      $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
+    }
+    el.onchange = e => {
       if (e.target.id !== 'enAct') return;
       S.setSettings({ act: Number(e.target.value) });
-      $('.en-box', el).outerHTML = energyHtml(lastWeight().value); $('#enAct', el).focus();
-    });
+      const open = $('.need-more', el).open; $('.need-card', el).outerHTML = needCard(); $('.need-more', el).open = open;
+      (open ? $('#enAct', el) : $('.need-more summary', el)).focus({ preventScroll: true });
+    };
 
     $('#bpGo', el).addEventListener('click', askRest);
     $('#exGo', el)?.addEventListener('click', () => bpForm(null, true));
@@ -2978,7 +3000,7 @@
 
   /* ---------- เลือกสิ่งที่จะใช้: หน้าบังคับก่อนเริ่ม และในตั้งค่า ใช้แบบฟอร์มเดียวกัน ---------- */
   const FEATS = [['meals', 'apple', 'อาหาร', 'แคลอรี่ โซเดียม'], ['sleep', 'moon', 'การนอน', 'เข้านอน ตื่นนอน'], ['labs', 'drop', 'ผลเลือด', 'จากโรงพยาบาล'],
-    ['body', 'scale', 'น้ำหนัก', 'และน้ำตาล'], ['bmi', 'bpGood', 'BMI', 'และพลังงาน'], ['summary', 'pill', 'สรุปผล', 'วัน สัปดาห์ เดือน'],
+    ['body', 'scale', 'น้ำหนัก', 'และน้ำตาล'], ['bmi', 'bpGood', 'BMI', 'พลังงาน แคลเซียม'], ['summary', 'pill', 'สรุปผล', 'วัน สัปดาห์ เดือน'],
     ['report', 'board', 'รายงาน', 'ส่งให้คุณหมอ'], ['buddy', 'heart', 'เพื่อนการ์ตูน', 'ลอยเตือนในแอป'], ['party', 'yay', 'ฉลอง', 'เมื่อวัดครบวัน']];
   const PD_WORD = { morning: 'ก่อน 11 โมง', noon: '11 โมง–4 เย็น', evening: 'หลัง 4 เย็น' };
   const useCard = (name, k, on, art, t, s, col) => `<label class="use-card" style="--c:${col}"><input type="checkbox" name="${name}" value="${k}" ${on ? 'checked' : ''}><span>${art}<b>${t}</b><small>${s}</small></span></label>`;

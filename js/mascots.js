@@ -34,11 +34,11 @@ const Mascot = (() => {
     yay: { f: [60, 57, glad], x: stars([[14, 16, 9], [106, 15, 9], [4, 84, 6], [116, 82, 6]]) }, gift: { f: [60, 52, { ...glad, mouth: 'smile' }], x: stars([[12, 18, 8], [108, 16, 8]]) },
     danger: { f: [60, 70, { eyes: 'worry', mouth: 'oh', cheek: '#ff9a4d', gap: 12 }], ring: 1 }, // ป้ายเตือนมีไซเรน
     bpGood: { f: [60, 57, glad] }, bpRaised: { f: [60, 46] }, bpHigh: { f: [57, 47, { eyes: 'shut', gap: 12 }] }, bpCrisis: { f: [60, 53, { gap: 10 }] }, bpLow: { f: [60, 52, { eyes: 'shut' }] }, // ความดัน 5 ระดับ
-    scale: { f: [60, 69, { mouth: 'open' }] }, salt: { f: [60, 64, { mouth: 'open' }] }, clock: { f: [60, 59, { mouth: 'open', gap: 11 }], ring: 1 }, apple: { f: [60, 64] },
+    scale: { f: [60, 69, { mouth: 'open' }] }, salt: { f: [60, 64, { mouth: 'open' }] }, clock: { f: [60, 59, { mouth: 'open', gap: 11 }], ring: 1 }, apple: { f: [60, 64] }, milk: { f: [60, 60, { mouth: 'open' }] },
     drop: { f: [60, 72, { mouth: 'open', cheek: '#ff9fb0' }] }, dropLow: { f: [54, 70, { eyes: 'weak', mouth: 'flat', cheek: '#ffc9d2' }] }, dropHigh: { f: [54, 68, { mouth: 'sad', cheek: '#ff9fb0' }] },
     pill: { f: [60, 46, { mouth: 'open' }] }, board: { f: [60, 55, { mouth: 'open', gap: 12 }] }, plaster: { f: [60, 57] },
   };
-  const WAVE = {bpRaised: [93, 56], bpCrisis: [88, 66], scale: [98, 72], salt: [92, 70], clock: [97, 66], heart: [101, 64], apple: [100, 68], drop: [95, 72], pill: [90, 70], board: [96, 72], plaster: [98, 66]};
+  const WAVE = {bpRaised: [93, 56], bpCrisis: [88, 66], scale: [98, 72], salt: [92, 70], clock: [97, 66], heart: [101, 64], apple: [100, 68], milk: [89, 70], drop: [95, 72], pill: [90, 70], board: [96, 72], plaster: [98, 66]};
   // รูปประกอบช่วงเวลา: เช้า กลางวัน เย็น ของว่าง
   const SCENE = { morning: [60, 48, { gap: 11 }], noon: [60, 54, { eyes: 'happy', mouth: 'open', gap: 11 }], evening: [60, 56, { eyes: 'shut', gap: 11 }], snack: [60, 50, { gap: 11, cheek: '#ff6f91' }] };
 
