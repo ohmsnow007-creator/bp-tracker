@@ -70,7 +70,7 @@
     box.className = 'modal-back up-fly no-print';
     if (from) { box.style.setProperty('--x', `${from.left + from.width / 2}px`); box.style.setProperty('--y', `${from.top + from.height / 2}px`); }
     box.innerHTML = `<canvas class="u3-sky" aria-hidden="true"></canvas>
-      <div class="u3-txt" role="status"><b>กำลังอัปเดต</b><span>เวอร์ชัน ${esc(version)}</span><div class="u3-bar"><i></i></div><small>รอสักครู่ ข้อมูลของคุณไม่หาย</small></div>
+      <div class="u3-txt" role="status"><b>กำลังอัปเดต</b><span>เวอร์ชัน ${esc(version)}</span><div class="u3-bar"><i></i></div><small>รอสักครู่ <em>ข้อมูลของคุณไม่หาย</em></small></div>
       <div class="logo-zoom u3-logo" aria-hidden="true"><i class="lz-bg"></i><span class="lz-group"><span class="lz-logo">${document.querySelector('#brandBtn svg').outerHTML}</span><b class="lz-name">LEK Health</b></span></div>`;
     const cv = box.querySelector('canvas'), g = cv.getContext('2d');
     const fogDay = makeFog('255,255,255', '186,216,244'), fogDusk = makeFog('255,232,244', '176,152,226');

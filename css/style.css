@@ -2039,6 +2039,7 @@ html:is([data-fs="l"], [data-fs="xl"]) .bp-ref small { grid-column: 1 / -1; }
 .u3-txt { left: 18px; right: 18px; bottom: calc(5vh + env(safe-area-inset-bottom)); max-width: 380px; margin: 0 auto !important; padding: 14px 20px 16px; border-radius: 26px; background: rgba(6, 40, 82, .82); box-shadow: 0 10px 30px rgba(3, 20, 50, .3); color: #fff; text-align: center; animation: u3Up .5s .45s both; transition: opacity .3s, transform .3s; }
 .u3-txt b { display: block; font: 500 1.4rem/1.35 var(--head); }
 .u3-txt span, .u3-txt small { display: block; font-size: .95rem; }
+.u3-txt em { display: inline-block; font-style: normal; }
 .u3-bar { height: 14px; margin: 11px 0 9px; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .22); overflow: hidden; }
 .u3-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffb347, #ff5672); transform-origin: 0 50%; transform: scaleX(.92); animation: u3Bar 5.8s cubic-bezier(.3, .3, .5, 1); transition: transform .4s; }
 .up-fly .u3-logo { position: absolute; z-index: auto; cursor: default; pointer-events: none; opacity: 0; transition: opacity .3s 1.34s; }
