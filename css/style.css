@@ -1857,3 +1857,51 @@ html[data-fs="xl"] .mpill .scene { aspect-ratio: 8 / 5; }
 .dcard { padding-bottom: 10px; }
 .dcard .scene, .mpill .scene, html[data-fs] .mpill .scene { border-radius: 15px; }
 .dcard.done::after, .mpill.done::after { top: 5px; right: 5px; width: 20px; height: 20px; font-size: 12px; }
+
+/* คำแนะนำเฉพาะคน + ป๊อปอัปผลความดันแบบคุยกับหมอ */
+.modal.adv { text-align: left; }
+.modal.adv h2 { text-align: center; }
+.adv-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.adv-list li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.adv-list li:first-child { border-top: 0; }
+.adv-list .mascot, .adv-list .scene { width: 56px; height: 54px; border-radius: 14px; }
+.adv-list b { font-size: 1.1rem; line-height: 1.35; }
+.adv-list p, .al-own p { margin: 2px 0 0; font-size: 1rem; line-height: 1.5; color: var(--ink-2); }
+.modal .adv-foot { margin: 8px 0 0; font-size: .88rem; line-height: 1.5; color: var(--ink-3); }
+.modal.alert.calm h2 { color: var(--ink); }
+.modal.alert.calm.high, .modal.alert.calm.crisis { border-top-color: var(--primary); }
+.calm .al-pal { background: var(--primary-soft); }
+.al-steps { margin: 12px 0; padding: 0; list-style: none; counter-reset: s; text-align: left; }
+.al-steps li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: start; padding: 5px 0; font-size: 1.08rem; line-height: 1.5; }
+.al-steps li::before { content: counter(s); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 700; font-size: .95rem; }
+.al-own { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 10px; align-items: center; margin: 10px 0; padding: 10px 14px 10px 10px; border-radius: 16px; background: var(--primary-soft); text-align: left; }
+.al-own .mascot { width: 48px; height: 46px; }
+.live-status small { flex-basis: 100%; font-weight: 500; font-size: .95rem; color: var(--ink-2); }
+.bp-ref li { padding-top: 10px; padding-bottom: 10px; }
+.bp-ref .mascot { width: 50px; height: 48px; grid-row: 1 / 3; }
+.bp-ref small { grid-column: 2 / -1; font-size: .92rem; line-height: 1.45; color: var(--ink-2); }
+.bp-ref .crisis small { color: #fff; }
+.bp-ref li, .bp-cols { grid-template-columns: 50px minmax(0, 1fr) 5.6em 2.1em 5.2em; }
+@media (max-width: 440px) {
+  .bp-ref li { grid-template-columns: 54px minmax(0, 1fr) 2.4em minmax(0, 1fr); }
+  .bp-ref .mascot { display: block; width: 54px; height: 52px; grid-row: 1 / 4; }
+  .bp-ref b { grid-column: 2 / -1; }
+  .bp-cols, html:is([data-fs="l"], [data-fs="xl"]) .bp-cols { grid-template-columns: 54px minmax(0, 1fr) 2.4em minmax(0, 1fr); padding: 0 10px 0 14px; gap: 4px 6px; }
+  .bp-cols span:first-child, html:is([data-fs="l"], [data-fs="xl"]) .bp-cols span:first-child { grid-column: 2; }
+  .bp-cols span:last-child, html:is([data-fs="l"], [data-fs="xl"]) .bp-cols span:last-child { grid-column: 4; }
+  html:is([data-fs="l"], [data-fs="xl"]) .bp-ref li { grid-template-columns: 54px minmax(0, 1fr) 2.4em minmax(0, 1fr); }
+  html:is([data-fs="l"], [data-fs="xl"]) .bp-ref b { grid-column: 2 / -1; }
+  html:is([data-fs="l"], [data-fs="xl"]) .bp-ref .mascot { display: block; }
+}
+html:is([data-fs="l"], [data-fs="xl"]) .bp-ref small { grid-column: 1 / -1; }
+@media (max-width: 440px) { html:is([data-fs="l"], [data-fs="xl"]) .bp-ref small { grid-column: 2 / -1; } }
+.modal.alert.calm .bpv { flex-wrap: wrap; justify-content: center; max-width: 100%; white-space: normal; }
+.bp-ref .num { white-space: nowrap; }
+@media (max-width: 360px) {
+  .bp-ref li, html:is([data-fs="l"], [data-fs="xl"]) .bp-ref li { grid-template-columns: 44px minmax(0, 1fr) auto minmax(0, 1fr); }
+  .bp-ref .mascot, html:is([data-fs="l"], [data-fs="xl"]) .bp-ref .mascot { width: 44px; height: 43px; grid-row: 1; }
+  .bp-ref b, html:is([data-fs="l"], [data-fs="xl"]) .bp-ref b { align-self: center; }
+  .bp-ref .num:nth-of-type(1) { grid-column: 1 / 3; } .bp-ref small, html[data-fs] .bp-ref small { grid-column: 1 / -1; }
+  .bp-cols span:first-child, html:is([data-fs="l"], [data-fs="xl"]) .bp-cols span:first-child { grid-column: 1 / 3; }
+}
+@media (max-width: 360px) { .bp-ref li, html[data-fs] .bp-ref li { column-gap: 4px; padding-left: 10px; padding-right: 8px; } html[data-fs="xl"] .bp-ref .num { font-size: .84rem; } }

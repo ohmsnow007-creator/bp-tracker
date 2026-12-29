@@ -47,6 +47,26 @@ const Mascot = (() => {
       <path d="M41 57l9-4M79 57l-9-4" ${L}/><ellipse cx="60" cy="92" rx="7" ry="8" fill="#b3263e" ${L}/>
       <path d="M48 29V19a12 12 0 0 1 24 0v10z" fill="#ff5a5f" ${L}/><path d="M43 30h34" stroke="${INK}" stroke-width="6" stroke-linecap="round"/></g>
       <path d="M33 14l-9-5M31 26l-10 1M87 14l9-5M89 26l10 1" stroke="#ff9f1c" stroke-width="4" stroke-linecap="round"/>`,
+    // ความดัน 5 ระดับ คนละตัว: ปกติ = หัวใจถือเครื่องหมายถูก
+    bpGood: `${feet(50, 70, 104)}<path d="M19 66q-11-2-12-14" fill="none" ${L}/>${heartBody(face(60, 57, { mouth: 'open', eyes: 'happy', cheek: '#ffc2cc' }))}
+      <path d="M94 76q6 4 8 2" fill="none" ${L}/><circle cx="101" cy="82" r="14" fill="#2fb36b" ${L}/><path d="M94.500 82l5 5 8-9" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    // สูงเล็กน้อย = ลูกโป่งลอยขึ้นนิดเดียว
+    bpRaised: `<path d="M60 84q-7 8 0 14t0 14" fill="none" ${L}/><path d="M27 58q-11 0-14 10" fill="none" ${L}/>${wave('M93 56q11-2 13-13', 93, 56)}
+      <path d="M60 8c23 0 36 17 36 37S78 80 60 80 24 65 24 45 37 8 60 8z" fill="#ffd34d" ${L}/><path d="M60 79l-6 9h12z" fill="#ffd34d" ${L}/><path d="M34 40q2-14 14-19" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+      ${face(60, 46)}<path d="M104 84V70M98 75l6-6 6 6" fill="none" stroke="#d99a00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+    // สูงกว่าเกณฑ์ = เครื่องวัดความดัน ใจเย็น หลับตาหายใจ
+    bpHigh: `${feet(44, 72, 103)}<path d="M94 66c18 0 18-26 4-28-12-2-12-18 2-20" fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M94 66c18 0 18-26 4-28-12-2-12-18 2-20" fill="none" stroke="#e58aa6" stroke-width="2.500" stroke-linecap="round"/>
+      <path d="M20 74q-10 2-12 11" fill="none" ${L}/><rect x="20" y="24" width="74" height="80" rx="18" fill="#f3a6bd" ${L}/><rect x="29" y="33" width="56" height="38" rx="10" fill="#fff" ${L}/>${face(57, 47, { eyes: 'shut', gap: 12 })}
+      <path d="M36 88h9l4-7 6 13 5-8h6" fill="none" stroke="#fff" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/><circle cx="79" cy="87" r="6" fill="#fff" ${L}/>`,
+    // สูงมาก = โทรศัพท์พยาบาลใจดี พร้อมช่วย
+    bpCrisis: `${feet(48, 72, 106)}<path d="M32 70q-12 0-16 10" fill="none" ${L}/>${wave('M88 66q12-2 14-15', 88, 66)}
+      <rect x="32" y="20" width="56" height="88" rx="14" fill="#5ec4d6" ${L}/><rect x="39" y="34" width="42" height="56" rx="7" fill="#fff" ${L}/><path d="M53 99h14" ${L}/>${face(60, 53, { mouth: 'smile', gap: 10 })}
+      <path d="M60 84c-7-4-9-8-7-11 2-2.500 5.500-2 7 1 1.500-3 5-3.500 7-1 2 3 0 7-7 11z" fill="#f0506a"/><path d="M38 24q-1-18 22-18t22 18q-22-7-44 0z" fill="#fff" ${L}/>${plus(60, 13, 4, '#f0506a')}
+      <path d="M104 34q5 5 4 12M111 28q8 8 6 20" fill="none" stroke="#5ec4d6" stroke-width="3.500" stroke-linecap="round"/>`,
+    // ต่ำกว่าเกณฑ์ = แบตเตอรี่เหลือน้อย อยากพัก
+    bpLow: `${feet(48, 72, 104)}<path d="M28 74q-10 3-10 13M92 74q10 3 10 13" fill="none" ${L}/><rect x="48" y="10" width="24" height="12" rx="4" fill="#cfd8dc" ${L}/>
+      <rect x="28" y="20" width="64" height="86" rx="16" fill="#fff" ${L}/><path d="M34 80h52v10a10 10 0 0 1-10 10H44a10 10 0 0 1-10-10z" fill="#ffb35c"/><path d="M36 34q1-7 8-8" fill="none" stroke="#cfe3ea" stroke-width="4" stroke-linecap="round"/>
+      ${face(60, 52, { eyes: 'shut', mouth: 'smile' })}<path d="M98 30h9l-9 11h9M111 14h6l-6 8h6" fill="none" stroke="#d98324" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
     // ตาชั่ง
     scale: `${feet(46, 74, 100)}<path d="M22 72q-10 2-12 11" fill="none" ${L}/>${wave('M98 72q11-2 13-14', 98, 72)}
       <rect x="20" y="22" width="80" height="80" rx="20" fill="#8fd3a8" ${L}/><path d="M36 50a24 20 0 0 1 48 0z" fill="#fff" ${L}/><path d="M60 49l7-11" stroke="#f0506a" stroke-width="4" stroke-linecap="round"/>
