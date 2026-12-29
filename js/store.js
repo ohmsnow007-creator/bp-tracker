@@ -32,7 +32,8 @@
        age: 62,                    // อายุตามที่กรอก · น้ำหนักเก็บใน metrics
        photo: "data:image/jpeg…",   // รูปโปรไฟล์ 320px (ไม่บังคับ)
        thresholds: { sysHigh:135, diaHigh:85, sysRaised:125, diaRaised:75, sysLow:90, diaLow:60 },
-       reminders: { enabled:false, morning:"07:00", noon:"12:00", evening:"19:00" }
+       reminders: { enabled:false, morning:"07:00", noon:"12:00", evening:"19:00" },
+       use: { periods:["morning","evening"], meals:true, sleep:true, labs:false }  // สิ่งที่คนนี้เลือกใช้ · null = ยังไม่ได้เลือก
      }
    }
 
@@ -49,6 +50,12 @@ const Store = (() => {
     thresholds: { sysHigh: 135, diaHigh: 85, sysRaised: 125, diaRaised: 75, sysLow: 90, diaLow: 60 },
     showAvg: false, // ค่าเฉลี่ยความดันในรายงานแพทย์ (ปิดไว้ก่อน)
     reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
+    use: null, // ยังไม่ได้เลือก → แอปถามก่อนเริ่มใช้งาน
+  };
+  /** ช่วงที่วัดต้องมีอย่างน้อย 1 ช่วง · อ่านไม่ได้ = ถือว่ายังไม่ได้เลือก */
+  const useOf = u => {
+    const periods = u && typeof u === 'object' && Array.isArray(u.periods) ? ['morning', 'noon', 'evening'].filter(p => u.periods.includes(p)) : [];
+    return periods.length ? { periods, meals: u.meals !== false, sleep: u.sleep !== false, labs: u.labs !== false } : null;
   };
 
   const fresh = () => ({
@@ -78,6 +85,7 @@ const Store = (() => {
         ...base.settings, ...s, showAvg: s.showAvg === true,
         thresholds: { ...base.settings.thresholds }, // มาตรฐานทางการแพทย์ แก้ไม่ได้
         reminders: { ...base.settings.reminders, ...(s.reminders || {}) },
+        use: useOf(s.use),
       },
     };
   }
@@ -126,6 +134,7 @@ const Store = (() => {
     ['morning', 'noon', 'evening'].forEach(p => { if (/^\d\d:\d\d$/.test(rm[p])) r[p] = rm[p]; });
     if (typeof rm.enabled === 'boolean') r.enabled = rm.enabled;
     out.reminders = r;
+    out.use = useOf(o.use);
     return out;
   }
 

@@ -51,6 +51,21 @@
     if (h >= 11 && h < 16) return 'noon';
     return 'evening';
   }
+  /* ---------- สิ่งที่คนนี้เลือกใช้ (หน้าเลือกก่อนเริ่มใช้งาน / ตั้งค่า) · ตอนดูตัวอย่าง = เปิดครบ ---------- */
+  const USE_ALL = { periods: PERIOD_KEYS, meals: true, sleep: true, labs: true };
+  const use = () => (!S.isDemo() && S.settings().use) || USE_ALL;
+  /** ช่วงที่ต้องแสดง: ช่วงที่เลือกไว้ + ช่วงที่มีค่าบันทึกอยู่แล้ว (ค่าที่วัดไว้ต้องไม่หายไปจากจอ) */
+  const showPeriods = list => PERIOD_KEYS.filter(p => use().periods.includes(p) || list.some(r => r.period === p));
+  /** ช่วงที่เลือกให้ตามเวลา: ช่วงของตอนนี้ถ้าใช้อยู่ · ไม่ใช้ → ช่วงที่ใช้ซึ่งห่างไม่เกิน 2 ชม. · ไกลกว่านั้นลงตามเวลาจริง */
+  const PD_AT = { morning: [240, 660], noon: [660, 960], evening: [960, 1680] };
+  function pickPeriod(ts) {
+    const p = suggestPeriod(ts), mine = use().periods;
+    if (mine.includes(p)) return p;
+    const m = Number(ts.slice(11, 13)) * 60 + Number(ts.slice(14, 16));
+    const far = k => Math.min(...[m - 1440, m, m + 1440].map(x => Math.max(PD_AT[k][0] - x, x - PD_AT[k][1], 0)));
+    const near = [...mine].sort((a, b) => far(a) - far(b))[0];
+    return far(near) <= 120 ? near : p;
+  }
   function suggestMeal(ts) {
     const h = Number(ts.slice(11, 13));
     if (h >= 5 && h < 11) return 'breakfast'; // รวมมื้อเช้าสาย 10:00–10:59
@@ -223,11 +238,11 @@
   /** วัดครบเช้า กลางวัน เย็นของวันนี้ → ฉลอง (วันละครั้ง) */
   function dayParty() {
     const done = new Set(S.list('bp', today(), today()).map(r => r.period));
-    if (S.isDemo() || !PERIOD_KEYS.every(p => done.has(p)) || localStorage.getItem('bplog.party') === today()) return false;
+    if (S.isDemo() || !use().periods.every(p => done.has(p)) || localStorage.getItem('bplog.party') === today()) return false;
     try { localStorage.setItem('bplog.party', today()); } catch { /* ignore */ }
     cheer('yay', 'วัดครบทั้งวันแล้ว <span style="white-space:nowrap">เก่งมาก!</span>', 'พรุ่งนี้มาวัดด้วยกันอีกนะ', {
       ms: 5000, big: true,
-      extra: `<span class="ch-day">${PERIOD_KEYS.map(p => `<i style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<small>✓ ${PERIODS[p].th}</small></i>`).join('')}</span>`,
+      extra: `<span class="ch-day">${use().periods.map(p => `<i style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<small>✓ ${PERIODS[p].th}</small></i>`).join('')}</span>`,
     });
     return true;
   }
@@ -375,24 +390,42 @@
   let dirty = false; // มีค่าที่กรอกไว้แต่ยังไม่บันทึก
   function render() {
     dirty = false;
-    const [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
+    let [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
+    const u = use(), shut = (name === 'meals' && !u.meals) || (name === 'health' && !u.sleep && !u.labs); // เมนูที่ปิดไว้ → กลับหน้าหลัก
+    if (name === 'metrics' || name === 'home' || shut) { history.replaceState(null, '', '#/bp'); pageUrl = '#/bp'; at = place(); name = 'bp'; }
     const view = routes[name] ? name : 'bp';
-    if (name === 'metrics' || name === 'home') history.replaceState(null, '', '#/bp');
+    if (view === 'health') { // ปิดไว้อย่างเดียว → เปิดอีกอย่างให้
+      const tab = sub === 'labs' || sub === 'sleep' ? sub : healthTab, ok = u[tab] ? tab : tab === 'sleep' ? 'labs' : 'sleep';
+      if (ok !== tab) { history.replaceState(null, '', `#/health/${ok}`); pageUrl = location.hash; at = place(); }
+      sub = ok;
+    }
     if (S.isDemo() && view !== 'summary' && view !== 'report') setDemo(false);
     drawDemoBar();
-    const welcome = needProfile();
+    drawNav();
+    const welcome = onboarding();
     document.body.classList.toggle('onboard', welcome);
-    drawHero(welcome ? (onlyHeight() ? 'height' : 'welcome') : view === 'health' ? (sub || healthTab) : view);
-    if (welcome) { $('#reminderBar').hidden = true; viewWelcome(main); return; }
+    drawHero(welcome ? (needUse() ? 'choose' : onlyHeight() ? 'height' : 'welcome') : view === 'health' ? (sub || healthTab) : view);
+    if (welcome) { $('#reminderBar').hidden = true; (needUse() ? viewUse : viewWelcome)(main); return; }
     $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === (view === 'card' ? 'settings' : view === 'health' ? (sub || healthTab) : view)));
     routes[view](main, sub, one);
     askSex();
     updateReminderBar();
   }
+  /** เมนูล่าง: เหลือเฉพาะที่เปิดใช้ · ปุ่มฟ้าอยู่กลางเสมอ แบ่งเมนูซ้ายขวาให้เท่ากัน */
+  function drawNav() {
+    const nav = $('.app-nav'), u = use();
+    $$('a[data-nav]', nav).forEach(a => { a.hidden = u[a.dataset.nav] === false; });
+    const on = $$('a[data-nav]', nav).filter(a => !a.hidden), left = Math.ceil(on.length / 2), right = on.length - left;
+    if ($('#navBP').nextElementSibling !== on[left]) nav.insertBefore($('#navBP'), on[left]);
+    const side = n => `repeat(${n}, minmax(0, ${3 / n}fr))`;
+    nav.style.setProperty('--cols', `${side(left)} minmax(66px, 1.3fr) ${side(right)}`);
+    nav.style.setProperty('--cols2', on.length === 4 ? 2 : 3); // เมนูแบบใหญ่มาก
+  }
   /* ---------- ตัวการ์ตูนประจำหน้า: ยืนคุยกับเรา ไม่มีกรอบ · แตะตัว = เล่าเรื่องต่อไป · แตะคำตอบ = ตอบกลับ (ไม่เก็บคำตอบ) ----------
      ask: [ปุ่ม, หัวข้อ, ข้อความ, หน้าตา] · tips: [หัวข้อ, ข้อความ] วนไปเรื่อยๆ */
   const HEROES = {
     height: { who: 'scale', t: 'ขอส่วนสูงหน่อยนะ', s: 'ใช้คำนวณ BMI ให้อัตโนมัติ', tips: [['ไม่แน่ใจก็ไม่เป็นไร', 'ใส่ค่าโดยประมาณได้เลย']] },
+    choose: { who: 'heart', t: 'คุณจะใช้อะไรบ้าง', s: 'แอปจะแสดงเฉพาะที่คุณเลือก', tips: [['เลือกผิดไม่เป็นไร', 'เปลี่ยนได้ตลอดในตั้งค่า']] },
     welcome: { who: 'heart', t: 'ยินดีต้อนรับ', s: 'บอกหมอหัวใจหน่อยว่าคุณคือใคร', tips: [['กรอกครั้งเดียวพอ', 'แก้ทีหลังได้ในตั้งค่า'], ['ไม่ต้องห่วงนะ', 'ข้อมูลเก็บในเครื่องนี้เท่านั้น']] },
     bp: { who: 'heart', t: () => `สวัสดี ${S.settings().name.split(/\s+/)[0]}`,
       s: () => { const p = suggestPeriod(nowLocal()); return S.list('bp', today(), today()).some(r => r.period === p) ? `วัดช่วง${PERIODS[p].th}แล้ว เก่งมาก รู้สึกยังไงบ้าง` : 'วันนี้รู้สึกยังไงบ้าง'; },
@@ -454,8 +487,9 @@
   function advice() {
     const T = today(), from = addDays(T, -6), out = [], st = S.settings();
     const add = (k, p, art, t, s, doc, g) => out.push({ k, p, art, t, s, doc, g }); // g = เรื่องเดียวกัน เก็บเฉพาะข้อที่สำคัญสุด
-    const bp = S.list('bp', from, T), meals = S.list('meals', from, T), mt = S.list('metrics', from, T);
-    const nights = nightsOf(S.list('sleep', from, T)), naps = S.list('sleep', from, T).filter(isNap);
+    const u = use(), sl = u.sleep ? S.list('sleep', from, T) : []; // เรื่องที่ปิดไว้ ไม่ต้องแนะนำ
+    const bp = S.list('bp', from, T), meals = u.meals ? S.list('meals', from, T) : [], mt = S.list('metrics', from, T);
+    const nights = nightsOf(sl), naps = sl.filter(isNap);
 
     /* ความดัน */
     const highs = bp.filter(r => recStatus(r) === 'high'), lows = bp.filter(r => recStatus(r) === 'low'), last = bp[bp.length - 1];
@@ -475,7 +509,7 @@
     const prev = S.list('bp', addDays(T, -13), addDays(T, -7)), ph = prev.filter(r => recStatus(r) === 'high').length;
     if (bp.length >= 5 && prev.length >= 5 && ph / prev.length - highs.length / bp.length >= 0.2) add('bp', 30, 'yay', 'ดีขึ้นกว่าอาทิตย์ก่อน', `ครั้งที่สูงกว่าเกณฑ์ลดลง จาก ${ph} ใน ${prev.length} ครั้ง เหลือ ${highs.length} ใน ${bp.length} ครั้ง`);
     if (bp.length >= 4) {
-      const miss = PERIOD_KEYS.find(p => !bp.some(r => r.period === p));
+      const miss = u.periods.find(p => !bp.some(r => r.period === p));
       if (miss) add('bp', 20, 'clock', `ลองวัดช่วง${PERIODS[miss].th}ด้วย`, '7 วันนี้ยังไม่มีค่าช่วงนี้เลย วัดเพิ่มแล้วหมอจะเห็นภาพครบขึ้น');
     }
 
@@ -492,7 +526,7 @@
     if (top && !lowSide) add('meal', 42, 'apple', `ชอบ${esc(top[0])}ใช่ไหม`, `1 ที่มีโซเดียมราว ${kc(top[1].v)} มก. ยังกินได้ ลองเหลือน้ำซุปหรือน้ำจิ้มไว้บ้าง`);
     const tagN = k => meals.filter(m => (m.tags || []).includes(k)).length, late = meals.filter(m => { const h = Number(m.ts.slice(11, 13)); return h >= 21 || h < 3; }).length;
     const lab = {}; // ค่าล่าสุดของแต่ละอย่าง ไม่เกิน 6 เดือน
-    const labs = S.list('labs', addDays(T, -183), T); labs.forEach(r => LABS.forEach(L => { if (r.values && r.values[L.k] != null) lab[L.k] = [L.rule(r.values[L.k]), r.values[L.k]]; }));
+    const labs = u.labs ? S.list('labs', addDays(T, -183), T) : []; labs.forEach(r => LABS.forEach(L => { if (r.values && r.values[L.k] != null) lab[L.k] = [L.rule(r.values[L.k]), r.values[L.k]]; }));
     const bad = k => lab[k] && lab[k][0] === 'bad', glu = mt.filter(m => m.kind === 'glucose'), gluLow = glu.some(m => m.value < 70);
     if (tagN('sweet') >= 3 && !gluLow) add('meal', 40, 'snack', 'หวานบ่อยไปนิด', `7 วันนี้มีมื้อหวานจัด ${tagN('sweet')} มื้อ ลองสั่งหวานน้อย ค่อยๆ ปรับไป`, 0, 'sugar');
     if (tagN('oily') >= 3) add('meal', 38, 'apple', 'พักของทอดบ้างนะ', `7 วันนี้มีมื้อมันจัด ${tagN('oily')} มื้อ ลองสลับเป็นต้ม นึ่ง หรือย่าง`);
@@ -678,19 +712,19 @@
      1. บันทึกความดัน
      ========================================================= */
   function viewBP(el) {
-    const todayStatus = periodStatus(S.list('bp', today(), today()));
-    const lateList = PERIOD_KEYS.filter(p => todayStatus[p] === 'late');
+    const todayBP = S.list('bp', today(), today()), todayStatus = periodStatus(todayBP), mine = use().periods, cards = showPeriods(todayBP);
+    const lateList = mine.filter(p => todayStatus[p] === 'late');
     el.innerHTML = `
       <section class="card">
-        <div class="card-head"><h1>ความดันโลหิต</h1><span class="head-chip">วันนี้วัดแล้ว ${PERIOD_KEYS.filter(p => todayStatus[p] === 'done').length} จาก ${PERIOD_KEYS.length}</span></div>
-        <div class="day-cards" role="list" aria-label="สถานะการวัดวันนี้">
-          ${PERIOD_KEYS.map(p => {
+        <div class="card-head"><h1>ความดันโลหิต</h1><span class="head-chip">วันนี้วัดแล้ว ${mine.filter(p => todayStatus[p] === 'done').length} จาก ${mine.length}</span></div>
+        <div class="day-cards n${cards.length}" role="list" aria-label="สถานะการวัดวันนี้">
+          ${cards.map(p => {
             const st = todayStatus[p];
             const txt = { done: 'วัดแล้ว', late: 'ยังไม่วัด', wait: `${S.settings().reminders[p]} น.` }[st];
             return `<div role="listitem" class="dcard ${st}" style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<b>${PERIODS[p].th}</b><small>${txt}</small></div>`;
           }).join('')}
         </div>
-        ${PERIOD_KEYS.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}
+        ${mine.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}
         <div class="bp-start">
           <button type="button" class="btn primary big bp-go" id="bpGo"><i class="bp-face">${Mascot('heart')}</i><span class="bp-t"><b>วัดความดัน</b>${lateList.length ? `<small>ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(' ').replace(/ (\S+)$/, ' และ$1')}</small>` : ''}</span><svg class="bp-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button type="button" class="btn ghost big" id="exGo">${Mascot('scale')}กรอกน้ำหนัก น้ำตาล</button>
@@ -784,7 +818,7 @@
           <div id="liveStatus" class="live-status" aria-live="polite"></div>
           <fieldset class="pd">
             <legend>ช่วงเวลา <small>(เลือกให้ตามเวลา แตะเปลี่ยนได้)</small></legend>
-            <div class="seg three">${PERIOD_KEYS.map(p => `<label><input type="radio" name="period" value="${p}"><span>${PERIODS[p].th}</span></label>`).join('')}</div>
+            <div class="seg three pd-seg">${PERIOD_KEYS.map(p => `<label><input type="radio" name="period" value="${p}"><span>${PERIODS[p].th}</span></label>`).join('')}</div>
             <p class="pd-hint" id="pdHint" aria-live="polite" hidden></p>
           </fieldset>
           </div>
@@ -823,7 +857,10 @@
     let tsSet = false; // ผู้ใช้แก้เวลาเอง
     let dayOk = ''; // วันที่เก่ามากที่ยืนยันแล้ว
     const showPd = () => {
-      if (!pdSet && f.ts.value) f.period.value = suggestPeriod(f.ts.value);
+      if (!pdSet && f.ts.value) f.period.value = pickPeriod(f.ts.value);
+      const can = new Set([...use().periods, f.period.value, f.ts.value && pickPeriod(f.ts.value), rec && rec.period]);
+      $$('[name=period]', f).forEach(i => { i.parentElement.hidden = !can.has(i.value); });
+      $('.pd .seg', f).style.setProperty('--n', PERIOD_KEYS.filter(p => can.has(p)).length);
       const day = f.ts.value.slice(0, 10), dup = !rec && day && S.list('bp', day, day).some(r => r.period === f.period.value);
       $('#pdHint', f).hidden = !dup;
       $('#pdHint', f).textContent = dup ? `${day === today() ? 'วันนี้' : 'วันนั้น'}บันทึกช่วง${PERIODS[f.period.value].th}แล้ว บันทึกเพิ่มได้` : '';
@@ -1609,7 +1646,7 @@
   function viewHealth(el, sub) {
     if (sub === 'labs' || sub === 'sleep') healthTab = sub;
     el.innerHTML = `
-      <div class="tabs" role="tablist">
+      <div class="tabs" role="tablist" ${use().sleep && use().labs ? '' : 'hidden'}>
         <a href="#/health/sleep" class="${healthTab === 'sleep' ? 'active' : ''}" role="tab">การนอน</a>
         <a href="#/health/labs" class="${healthTab === 'labs' ? 'active' : ''}" role="tab">ผลเจาะเลือด</a>
       </div>
@@ -1934,7 +1971,7 @@
 
   /** แยกช่วงเวลาแบบแถวกะทัดรัด · forDoctor = คำเดิมของรายงานแพทย์ */
   function periodRows(list, forDoctor) {
-    return `<div class="prow-list">${PERIOD_KEYS.map(p => {
+    return `<div class="prow-list">${(forDoctor ? PERIOD_KEYS : showPeriods(list)).map(p => {
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
         ${Mascot.scene(p)}<div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
@@ -1947,9 +1984,10 @@
   }
 
   /** การ์ดการนอน + แคลอรี่ ของช่วงที่เลือก */
-  function lifeKpis(sleeps, kDays, nDays, title = 'การนอนและอาหาร') {
+  function lifeKpis(sleeps, kDays, nDays) {
     sleeps = nightsOf(sleeps);
     if (!sleeps.length && !kDays.length) return '';
+    const title = !kDays.length ? 'การนอน' : !sleeps.length ? 'อาหาร' : 'การนอนและอาหาร';
     const sa = sleepAvg(sleeps), short = sleeps.filter(r => r.mins < 360).length;
     return `<section class="card"><h2>${title}</h2><div class="kpis">
       ${sleeps.length ? `<div class="kpi">${Mascot({ ok: 'moonGood', warn: 'moonOk', bad: 'moonPoor' }[sleepVerdict(sa)[0]])}<span>นอนเฉลี่ย</span><b class="num">${(Math.round(sa / 6) / 10).toLocaleString('th-TH')}</b><small>ชม./คืน (${sleeps.length} คืน)</small>
@@ -2019,7 +2057,7 @@
     return `<article class="dy-card ${abn ? 'abn' : ''}" aria-labelledby="dy-${d}">
         ${dayHead(d, tag)}
         <div class="dy-body">
-          ${bp.length ? '<h3 class="dy-sec">ความดัน</h3>' + PERIOD_KEYS.map(p => {
+          ${bp.length ? '<h3 class="dy-sec">ความดัน</h3>' + showPeriods(bp).map(p => {
             const rs = bp.filter(r => r.period === p);
             return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(bpWordLv).join('') : `<em>${d === today() ? 'ยังไม่ได้วัด' : 'ไม่ได้วัด'}</em>`}</div></div>`;
           }).join('') : ''}
@@ -2061,24 +2099,24 @@
         <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${d}" max="${today()}"></label>
         ${dayHeadline(bp, mt, sl, meals, nC, nAbn)}
         <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge(bp.some(r => recLevel(r) === 'raised') ? 'raised' : 'normal')}</div>
-        ${PERIOD_KEYS.map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
+        ${showPeriods(bp).map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
           `<div class="sd-bp">${readings(r).map(bpWordLv).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
         ${nC ? `<p class="ov-crisis">▲ มีค่า${SAY.crisis} ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       </section>
-      <section class="card"><h2>น้ำหนัก น้ำตาล การนอน</h2>
+      <section class="card"><h2>น้ำหนัก น้ำตาล${use().sleep || sl.length ? ' การนอน' : ''}</h2>
         ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${bmiOf(m.value) ? `${bmiTxt(bmiOf(m.value))} · ` : ''}${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
         ${row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
-        ${row(Mascot('moonGood'), 'การนอน', sl.map(r => {
+        ${!use().sleep && !sl.length ? '' : row(Mascot('moonGood'), 'การนอน', sl.map(r => {
           const crossed = hm2min(r.bed) >= hm2min(r.wake); // เข้านอนคืนก่อนหน้า ตื่นวันนี้
           const bedLabel = crossed ? `${fmtDay(addDays(d, -1), { weekday: undefined, year: undefined })} ${r.bed}` : r.bed;
           return `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}<small>${bedLabel}–${r.wake} น.</small>${act('sleep', r)}</div>`;
         }))}
       </section>
-      <section class="card"><h2>อาหาร</h2>
+      ${!use().meals && !meals.length ? '' : `<section class="card"><h2>อาหาร</h2>
         ${MEAL_KEYS.map(x => row(Mascot.scene(MEAL_ART[x]), MEALS[x], meals.filter(m => m.meal === x).map(m =>
           `<div>${itemsText(m)}${m.text ? ` ${esc(m.text)}` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join(' ')}${m.kcal != null ? `<small>${ksTxt(m.kcal, mealNa(m))}</small>` : ''}</div>`))).join('')}
         ${k != null ? `<p class="sd-total">รวมทั้งวันประมาณ<br><b>${ksTxt(k, dayNa(meals, d))}</b></p>` : ''}
-      </section>`;
+      </section>`}`;
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
@@ -2098,7 +2136,7 @@
     const meals = S.list('meals', start, end);
     const bpOn = byDay(list), at = (d, p) => bpOn(d).filter(r => r.period === p);
 
-    const series = PERIOD_KEYS.map(p => ({
+    const series = showPeriods(list).map(p => ({
       label: PERIODS[p].th, color: PERIODS[p].color,
       values: days.map(d => { const rs = at(d, p); return topOf(rs, weekMetric); }),
       flags: days.map(d => at(d, p).some(isAbn)),
@@ -2610,6 +2648,8 @@
      ========================================================= */
   const lastWeight = () => S.list('metrics').filter(m => m.kind === 'weight').pop();
   const needProfile = () => { const st = S.settings(); return !S.isDemo() && !(st.name && st.age && st.height); };
+  const needUse = () => !S.isDemo() && !needProfile() && !S.settings().use; // ยังไม่ได้เลือกว่าจะใช้อะไรบ้าง
+  const onboarding = () => needProfile() || needUse();
   const onlyHeight = () => { const st = S.settings(); return !!(st.name && st.age && !st.height); }; // คนที่ใช้อยู่แล้ว ขาดแค่ส่วนสูง
   const avatar = photo => (photo ? `<img src="${esc(photo)}" alt="รูปโปรไฟล์">`
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg>');
@@ -2805,7 +2845,7 @@
   }
 
   /** ยังไม่ได้เลือกเพศ → ถามทันที ปิดไม่ได้จนกว่าจะเลือก (รอให้โลโก้และป๊อปอัปอื่นปิดก่อน) */
-  const needSex = () => !needProfile() && !S.isDemo() && !S.settings().sex;
+  const needSex = () => !onboarding() && !S.isDemo() && !S.settings().sex;
   function askSex() {
     clearTimeout(askSex.t);
     if (!needSex()) return;
@@ -2873,7 +2913,44 @@
         ${restoreBtn('ghost big')}
       </section>`;
     bindRestore(el);
-    bindProfile(el, () => { render(); window.scrollTo(0, 0); openLock(); toast('บันทึกข้อมูลแล้ว', 'ok'); });
+    bindProfile(el, () => { render(); window.scrollTo(0, 0); if (!needUse()) { openLock(); toast('บันทึกข้อมูลแล้ว', 'ok'); } });
+  }
+
+  /* ---------- เลือกสิ่งที่จะใช้: หน้าบังคับก่อนเริ่ม และในตั้งค่า ใช้แบบฟอร์มเดียวกัน ---------- */
+  const FEATS = [['meals', 'apple', 'อาหาร', 'จดมื้ออาหาร แคลอรี่ โซเดียม'], ['sleep', 'moon', 'การนอน', 'จดเวลาเข้านอนและตื่น'], ['labs', 'drop', 'ผลเลือด', 'จดผลเจาะเลือดจากโรงพยาบาล']];
+  const PD_WORD = { morning: 'ก่อน 11 โมง', noon: '11 โมง–4 โมงเย็น', evening: 'หลัง 4 โมงเย็น' };
+  const useForm = (periods, u) => `
+        <fieldset class="use-set"><legend>วัดความดันช่วงไหนบ้าง</legend>
+          <p class="hint top">แตะเลือกได้มากกว่า 1 ช่วง ถ้าไม่แน่ใจให้ถามหมอ</p>
+          <div class="use-cards">${PERIOD_KEYS.map(p => `<label class="use-card" style="--c:${PERIODS[p].color}"><input type="checkbox" name="usePd" value="${p}" ${periods.includes(p) ? 'checked' : ''}><span>${Mascot.scene(p)}<b>${PERIODS[p].th}</b><small>${PD_WORD[p]}</small></span></label>`).join('')}</div>
+        </fieldset>
+        <fieldset class="use-set"><legend>จะจดเรื่องไหนอีกบ้าง</legend>
+          <p class="hint top">ปิดเรื่องที่ไม่ใช้ เมนูนั้นจะหายไปจากแถบล่าง</p>
+          ${FEATS.map(([k, art, t, s]) => `<label class="switch use-row">${Mascot(art)}<b>${t}<small>${s}</small></b><input type="checkbox" name="useFt" value="${k}" ${u[k] ? 'checked' : ''}><span></span></label>`).join('')}
+        </fieldset>`;
+  const readUse = el => ({ periods: $$('[name=usePd]:checked', el).map(i => i.value), ...Object.fromEntries($$('[name=useFt]', el).map(i => [i.value, i.checked])) });
+  function viewUse(el) {
+    const old = ['bp', 'meals', 'sleep', 'labs'].some(c => S.list(c).length); // ใช้แอปอยู่แล้ว → ติ๊กไว้ให้ครบเหมือนเดิม
+    el.innerHTML = `<section class="card welcome use-first">
+        <h1>เลือกสิ่งที่จะใช้</h1>
+        <p class="hint top">เปลี่ยนได้ตลอดในตั้งค่า${old ? '<br>ข้อมูลเดิมอยู่ครบ' : ''}</p>
+        <form id="useForm" novalidate>${useForm(old ? PERIOD_KEYS : [], USE_ALL)}
+          <p class="pf-err" id="useErr" role="alert" hidden></p>
+          <button class="btn primary big" type="submit">เริ่มใช้งาน</button>
+        </form>
+      </section>`;
+    const f = $('#useForm', el), err = $('#useErr', el);
+    f.addEventListener('change', () => { err.hidden = true; });
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const u = readUse(f);
+      err.hidden = u.periods.length > 0;
+      if (!u.periods.length) { err.textContent = 'เลือกช่วงวัดความดันอย่างน้อย 1 ช่วง'; $('[name=usePd]', f).focus({ preventScroll: true }); $('.use-set', f).scrollIntoView({ block: 'center' }); toast(err.textContent, 'warn'); return; }
+      S.setSettings({ use: u });
+      history.replaceState(null, '', '#/bp'); pageUrl = '#/bp'; at = place(); // เริ่มที่หน้าหลักเสมอ
+      render(); window.scrollTo(0, 0); toast('พร้อมใช้งานแล้ว', 'ok');
+      if (old) welcomeSoon(); else openLock();
+    });
   }
 
   /* ---------- แตะโลโก้ด้านบน → ซูมเป็นโลโก้เต็มจอ · แตะที่ไหนก็ได้ → ซูมกลับ ----------
@@ -2985,7 +3062,7 @@
     z.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') kb = true; if (e.key === 'Escape') close(); });
   }
   // แตะชื่อแอปบนแถบหัว (จากหน้าไหนก็ได้): โชว์โลโก้เต็มจอ แตะอีกที = กลับหน้าหลัก
-  $('#brandBtn').addEventListener('click', () => openLogo(false, !$('#lock') && !needProfile()));
+  $('#brandBtn').addEventListener('click', () => openLogo(false, !$('#lock') && !onboarding()));
 
   /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
   let lockCard = null; // วาดบัตรบนหน้านี้ใหม่ เมื่อข้อมูลเปลี่ยน
@@ -3071,6 +3148,12 @@
         ${profileForm('บันทึกข้อมูล')}
       </section>
 
+      <section class="card" id="useCard">
+        <h2>สิ่งที่ใช้ในแอป</h2>
+        <p class="hint top">เปิดปิดได้ทันที ข้อมูลที่จดไว้ไม่หาย</p>
+        ${useForm(use().periods, use())}
+      </section>
+
       <section class="card">
         <h2>กรอบบัตร HEALTH ID</h2>
         <p class="hint top">แตะแบบที่ชอบ ใช้ได้ทันที</p>
@@ -3140,7 +3223,7 @@
         <label class="switch"><input type="checkbox" id="rmOn" ${rm.enabled ? 'checked' : ''}><span></span> เตือนตอนเปิดแอปอยู่</label>
         ${rm.enabled && 'Notification' in window && Notification.permission === 'denied' ? '<p class="hint">เครื่องนี้ปิดการแจ้งเตือนของแอปไว้ จะเห็นเฉพาะข้อความในแอป เปิดได้ในการตั้งค่าของเครื่อง</p>' : ''}
         <div class="times">
-          ${PERIOD_KEYS.map(p => `<label class="time-row">${Mascot.scene(p)}<span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
+          ${PERIOD_KEYS.map(p => `<label class="time-row" ${use().periods.includes(p) ? '' : 'hidden'}>${Mascot.scene(p)}<span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
         </div>
         <p class="rm-off"><b>ปิดแอปแล้ว แอปเตือนไม่ได้</b><br>ให้ปฏิทินในเครื่องเตือนแทน: แตะปุ่มข้างล่าง เปิดไฟล์ แล้วกดเพิ่ม</p>
         <p class="hint">เปลี่ยนเวลาแล้วต้องเพิ่มใหม่ · ถ้าเปิดไฟล์ไม่ได้ ตั้งนาฬิกาปลุกในเครื่องแทน</p>
@@ -3160,6 +3243,19 @@
       toast('ปรับขนาดแล้ว', 'ok');
     }));
     $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm', nav: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
+
+    // เปิดปิดสิ่งที่ใช้: มีผลทันที ไม่วาดทั้งหน้าใหม่ (ชื่อหรืออายุที่กำลังแก้อยู่จะได้ไม่หาย)
+    $('#useCard', el).addEventListener('change', e => {
+      const u = readUse(e.currentTarget), i = e.target;
+      if (!u.periods.length) { i.checked = true; toast('ต้องมีอย่างน้อย 1 ช่วง', 'warn'); return; }
+      S.setSettings({ use: u });
+      if (!u.meals) resetDraft();
+      drawNav(); updateReminderBar();
+      $$('[data-rt]', el).forEach(t => { t.parentElement.hidden = !u.periods.includes(t.dataset.rt); });
+      const what = i.name === 'usePd' ? `ช่วง${PERIODS[i.value].th}` : FEATS.find(x => x[0] === i.value)[2];
+      toast(`${i.checked ? 'เปิด' : 'ปิด'}${what}แล้ว`, 'ok');
+    });
+    $('#useCard', el).addEventListener('input', e => e.stopPropagation()); // บันทึกแล้วทันที ไม่นับว่ากรอกค้าง
 
     bindProfile(el, () => { dirty = false; toast('บันทึกข้อมูลแล้ว', 'ok'); thumbs(); });
     // บัตรตัวอย่างเปลี่ยนตามที่พิมพ์ทันที
@@ -3200,7 +3296,7 @@
     const rm = S.settings().reminders;
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     const d = today().replace(/-/g, '');
-    const ev = PERIOD_KEYS.map(p => [
+    const ev = use().periods.map(p => [
       'BEGIN:VEVENT', `UID:bp-reminder-${p}@bplog.local`, `DTSTAMP:${stamp}`,
       `DTSTART:${d}T${rm[p].replace(':', '')}00`, 'DURATION:PT5M', 'RRULE:FREQ=DAILY',
       `SUMMARY:วัดความดัน (${PERIODS[p].th})`, 'DESCRIPTION:นั่งพัก 5 นาทีก่อนวัด แล้วบันทึกค่าในแอป',
@@ -3226,8 +3322,9 @@
     const now = new Date(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
     const todays = S.list('bp', today(), today());
     // ช่วงที่ "ถึงเวลาแล้ว" และยังไม่ได้วัด (ภายในช่วงนั้น)
-    return PERIOD_KEYS.filter((p, i) => {
-      const next = PERIOD_KEYS[i + 1] ? rm[PERIOD_KEYS[i + 1]] : '23:59';
+    const mine = use().periods;
+    return mine.filter((p, i) => {
+      const next = mine[i + 1] ? rm[mine[i + 1]] : '23:59';
       return hm >= rm[p] && hm < next && !todays.some(r => r.period === p);
     });
   }
@@ -3254,7 +3351,7 @@
     } catch { /* ข้อความในแอปยังขึ้นเสมอ */ }
   }
   function checkReminders() {
-    if (S.isDemo() || needProfile()) return;
+    if (S.isDemo() || onboarding()) return;
     updateReminderBar();
     const due = dueReminders(); if (!due.length) return;
     let sent = {};
@@ -3314,7 +3411,7 @@
   const DOZE = 25e3, NAP = 90e3, AWAY = 3; // มือถือส่วนใหญ่ดับจอเองใน 30 วินาที – 2 นาที
   const calmUI = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastTouch = Date.now(), dozing = 0, nap = null; // nap = ฟังก์ชันปิดจอพักที่เปิดอยู่
-  const restless = () => document.hidden || document.body.matches('.gated, .kb-open') || needProfile() || $('#lock, #splash') || window.BPBusy() || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  const restless = () => document.hidden || document.body.matches('.gated, .kb-open') || onboarding() || $('#lock, #splash') || window.BPBusy() || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   function doze() {
     const pal = $('.hero-pal'); if (!pal || $('#hero').hidden || dozing) return;
     dozing = 1; pal.classList.remove('talk', 'hop', 'nod'); pal.classList.add('yawn');
@@ -3390,7 +3487,7 @@
   const awayDays = () => { const k = localStorage.getItem(LAST_KEY); return /^\d{4}-\d\d-\d\d$/.test(k || '') ? Math.round((toDate(today()) - toDate(k)) / 864e5) : 0; };
   function welcomeSoon() {
     clearTimeout(welcomeSoon.t);
-    if (!installed || S.isDemo() || needProfile()) return;
+    if (!installed || S.isDemo() || onboarding()) return;
     const n = awayDays();
     if (n < AWAY) { sawApp(); return; }
     let tries = 0;
