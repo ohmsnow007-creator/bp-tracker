@@ -52,7 +52,7 @@
     return 'evening';
   }
   /* ---------- สิ่งที่คนนี้เลือกใช้ (หน้าเลือกก่อนเริ่มใช้งาน / ตั้งค่า) · ตอนดูตัวอย่าง = เปิดครบ ---------- */
-  const USE_ALL = { periods: PERIOD_KEYS, meals: true, sleep: true, labs: true };
+  const USE_ALL = { periods: PERIOD_KEYS, meals: true, sleep: true, labs: true, body: true, bmi: true, summary: true, report: true, party: true, buddy: true };
   const use = () => (!S.isDemo() && S.settings().use) || USE_ALL;
   /** ช่วงที่ต้องแสดง: ช่วงที่เลือกไว้ + ช่วงที่มีค่าบันทึกอยู่แล้ว (ค่าที่วัดไว้ต้องไม่หายไปจากจอ) */
   const showPeriods = list => PERIOD_KEYS.filter(p => use().periods.includes(p) || list.some(r => r.period === p));
@@ -238,7 +238,7 @@
   /** วัดครบเช้า กลางวัน เย็นของวันนี้ → ฉลอง (วันละครั้ง) */
   function dayParty() {
     const done = new Set(S.list('bp', today(), today()).map(r => r.period));
-    if (S.isDemo() || !use().periods.every(p => done.has(p)) || localStorage.getItem('bplog.party') === today()) return false;
+    if (S.isDemo() || !use().party || !use().periods.every(p => done.has(p)) || localStorage.getItem('bplog.party') === today()) return false;
     try { localStorage.setItem('bplog.party', today()); } catch { /* ignore */ }
     cheer('yay', 'วัดครบทั้งวันแล้ว <span style="white-space:nowrap">เก่งมาก!</span>', 'พรุ่งนี้มาวัดด้วยกันอีกนะ', {
       ms: 5000, big: true,
@@ -391,7 +391,7 @@
   function render() {
     dirty = false;
     let [name, sub, one] = (location.hash.replace(/^#\/?/, '') || 'bp').split('/');
-    const u = use(), shut = (name === 'meals' && !u.meals) || (name === 'health' && !u.sleep && !u.labs); // เมนูที่ปิดไว้ → กลับหน้าหลัก
+    const u = use(), shut = (name === 'meals' && !u.meals) || (name === 'health' && !u.sleep && !u.labs) || (name === 'summary' && !u.summary) || (name === 'report' && !u.report); // เมนูที่ปิดไว้ → กลับหน้าหลัก
     if (name === 'metrics' || name === 'home' || shut) { history.replaceState(null, '', '#/bp'); pageUrl = '#/bp'; at = place(); name = 'bp'; }
     const view = routes[name] ? name : 'bp';
     if (view === 'health') { // ปิดไว้อย่างเดียว → เปิดอีกอย่างให้
@@ -417,35 +417,31 @@
     $$('a[data-nav]', nav).forEach(a => { a.hidden = u[a.dataset.nav] === false; });
     const on = $$('a[data-nav]', nav).filter(a => !a.hidden), left = Math.ceil(on.length / 2), right = on.length - left;
     if ($('#navBP').nextElementSibling !== on[left]) nav.insertBefore($('#navBP'), on[left]);
-    const side = n => `repeat(${n}, minmax(0, ${3 / n}fr))`;
+    const side = n => (n ? `repeat(${n}, minmax(0, ${3 / n}fr))` : 'minmax(0, 3fr)');
     nav.style.setProperty('--cols', `${side(left)} minmax(66px, 1.3fr) ${side(right)}`);
     nav.style.setProperty('--cols2', on.length === 4 ? 2 : 3); // เมนูแบบใหญ่มาก
   }
-  /* ---------- ตัวการ์ตูนประจำหน้า: ยืนคุยกับเรา ไม่มีกรอบ · แตะตัว = เล่าเรื่องต่อไป · แตะคำตอบ = ตอบกลับ (ไม่เก็บคำตอบ) ----------
-     ask: [ปุ่ม, หัวข้อ, ข้อความ, หน้าตา] · tips: [หัวข้อ, ข้อความ] วนไปเรื่อยๆ */
+  /* ---------- เพื่อนการ์ตูน: ลอยอยู่มุมจอ ไม่กินที่ในหน้า · ลากย้ายได้ · แตะตัว = คุยเรื่องต่อไป
+     พูดเองเมื่อเห็นเรื่องที่ทำบ่อย (นอนดึก กินเค็ม ลืมวัด …) เรื่องละครั้งต่อวัน แตะที่อื่นหรือเลื่อนจอ = เงียบเอง
+     moods: [หน้าตา, คำใต้รูป, หัวข้อ, ข้อความ] แตะหน้าไหน ตัวการ์ตูนเปลี่ยนเป็นหน้านั้นแล้วตอบ · tips: [หัวข้อ, ข้อความ] */
   const HEROES = {
     height: { who: 'scale', t: 'ขอส่วนสูงหน่อยนะ', s: 'ใช้คำนวณ BMI ให้อัตโนมัติ', tips: [['ไม่แน่ใจก็ไม่เป็นไร', 'ใส่ค่าโดยประมาณได้เลย']] },
     choose: { who: 'heart', t: 'คุณจะใช้อะไรบ้าง', s: 'แอปจะแสดงเฉพาะที่คุณเลือก', tips: [['เลือกผิดไม่เป็นไร', 'เปลี่ยนได้ตลอดในตั้งค่า']] },
     welcome: { who: 'heart', t: 'ยินดีต้อนรับ', s: 'บอกหมอหัวใจหน่อยว่าคุณคือใคร', tips: [['กรอกครั้งเดียวพอ', 'แก้ทีหลังได้ในตั้งค่า'], ['ไม่ต้องห่วงนะ', 'ข้อมูลเก็บในเครื่องนี้เท่านั้น']] },
-    bp: { who: 'heart', t: () => `สวัสดี ${S.settings().name.split(/\s+/)[0]}`,
-      s: () => { const p = suggestPeriod(nowLocal()); return S.list('bp', today(), today()).some(r => r.period === p) ? `วัดช่วง${PERIODS[p].th}แล้ว เก่งมาก รู้สึกยังไงบ้าง` : 'วันนี้รู้สึกยังไงบ้าง'; },
-      ask: [['สบายดี', 'ดีใจจังเลย', 'วัดความดันไว้ทุกวัน จะได้สบายใจ', 'yay'],
-        ['ไม่ค่อยสบาย', 'นั่งพักก่อนนะ', () => `แล้ววัดความดันดู ถ้าเจ็บหน้าอก แขนขาอ่อนแรง หรือพูดไม่ชัด โทร ${TEL}`, 'heartLow']],
+    bp: { who: 'heart', t: () => `สวัสดี ${esc(S.settings().name.split(/\s+/)[0])}`, s: 'วันนี้รู้สึกยังไงบ้าง',
+      moods: [['yay', 'สบายดี', 'ดีใจจังเลย', 'วัดความดันไว้ทุกวัน จะได้สบายใจ'], ['heartMid', 'เฉยๆ', 'ไม่เป็นไรนะ', 'พักสักนิด ดื่มน้ำสักแก้ว แล้วค่อยวัดความดัน'],
+        ['heartLow', 'ไม่สบาย', 'นั่งพักก่อนนะ', () => `แล้ววัดความดันดู ถ้าเจ็บหน้าอก แขนขาอ่อนแรง หรือพูดไม่ชัด โทร ${TEL}`]],
       tips: [['ก่อนวัด', 'นั่งพักนิ่งๆ 5 นาทีนะ'], ['ตอนวัด', 'นั่งพิงหลัง วางแขนระดับหัวใจ ไม่พูดคุย'], ['จะวัดแล้วใช่ไหม', 'แตะปุ่มฟ้า “วัดความดัน” ได้เลย']] },
-    meals: { who: 'apple', t: 'มื้อนี้กินอะไรดี', s: 'เลือกเมนูข้างล่างได้เลย',
+    meals: { who: 'apple', t: 'มื้อนี้กินอะไรดี', s: 'เลือกเมนูในหน้านี้ได้เลย',
       tips: [['ชิมก่อนปรุง', 'ลดเค็มลงได้ทีละนิด ดีต่อความดัน'], ['น้ำซุป น้ำจิ้ม', 'มีโซเดียมเยอะ เหลือไว้บ้างก็ดี'], ['เติมผักสักหน่อย', 'อิ่มสบายท้อง']] },
-    sleep: { who: 'moon', t: 'เมื่อคืนหลับดีไหม', s: 'เล่าให้ฟังหน่อย',
-      ask: [['หลับดี', 'เยี่ยมไปเลย', 'จดเวลานอนไว้ด้วยนะ', 'moonGood'], ['หลับไม่ดี', 'ไม่เป็นไรนะ', 'คืนนี้ลองเข้านอนให้ตรงเวลา ถ้าเป็นหลายคืน เล่าให้หมอฟังได้', 'moonPoor']],
+    sleep: { who: 'moon', t: 'เมื่อคืนหลับดีไหม', s: 'แตะบอกหน่อยนะ',
+      moods: [['moonGood', 'หลับดี', 'เยี่ยมไปเลย', 'จดเวลานอนไว้ด้วยนะ'], ['moonOk', 'พอใช้', 'คืนนี้เอาใหม่นะ', 'ปิดไฟ วางมือถือก่อนนอนครึ่งชั่วโมง'], ['moonPoor', 'ไม่ดี', 'ไม่เป็นไรนะ', 'คืนนี้ลองเข้านอนให้ตรงเวลา ถ้าเป็นหลายคืน เล่าให้หมอฟังได้']],
       tips: [['นอนให้พอ', 'วันละ 7–8 ชั่วโมงนะ'], ['ก่อนนอน', 'วางมือถือ ปิดไฟ จะหลับง่ายขึ้น']] },
-    labs: { who: 'drop', t: 'ไปเจาะเลือดมาหรือยัง', s: 'จดไว้ที่นี่ หมอถามก็ตอบได้เลย',
-      ask: [['กรอกยังไง', 'ดูจากใบผลตรวจ', 'กรอกเท่าที่มี ช่องไหนไม่มี ข้ามได้']], tips: [['ถ้าอ่านผลไม่เข้าใจ', 'เก็บไว้ถามคุณหมอได้นะ']] },
-    summary: { who: 'pill', t: 'มาดูผลกัน', s: 'ยิ่งวัดครบ ผลยิ่งแม่น',
-      ask: [['ดูยังไง', 'เลือกข้างล่างนี้', 'รายวัน รายสัปดาห์ หรือรายเดือน']], tips: [['ค่าขึ้นลงบ้าง', 'เป็นเรื่องธรรมดา หมอดูจากหลายๆ วัน']] },
-    report: { who: 'board', t: 'พร้อมไปหาหมอแล้ว', s: 'ส่งให้หมอดูได้เลย',
-      ask: [['ส่งยังไง', 'ง่ายนิดเดียว', 'แตะ “ส่ง PDF ให้หมอ” แล้วเลือก LINE']], tips: [['ส่งประจำ', 'อาทิตย์ละครั้ง หรือเดือนละครั้งก็ได้']] },
+    labs: { who: 'drop', t: 'ไปเจาะเลือดมาหรือยัง', s: 'จดไว้ที่นี่ หมอถามก็ตอบได้เลย', tips: [['ดูจากใบผลตรวจ', 'กรอกเท่าที่มี ช่องไหนไม่มี ข้ามได้'], ['ถ้าอ่านผลไม่เข้าใจ', 'เก็บไว้ถามคุณหมอได้นะ']] },
+    summary: { who: 'pill', t: 'มาดูผลกัน', s: 'ยิ่งวัดครบ ผลยิ่งแม่น', tips: [['เลือกดูได้', 'รายวัน รายสัปดาห์ หรือรายเดือน'], ['ค่าขึ้นลงบ้าง', 'เป็นเรื่องธรรมดา หมอดูจากหลายๆ วัน']] },
+    report: { who: 'board', t: 'พร้อมไปหาหมอแล้ว', s: 'แตะ “ส่ง PDF ให้หมอ” แล้วเลือก LINE', tips: [['ส่งประจำ', 'อาทิตย์ละครั้ง หรือเดือนละครั้งก็ได้']] },
     card: { who: 'yay', t: 'บัตรของฉัน', s: 'ใส่รูปและแต่งบัตรได้ตามใจ', tips: [['สวยแล้ว', 'เลือกกรอบที่ชอบได้เลย']] },
-    settings: { who: 'plaster', t: 'ปรับให้ถนัดมือ', s: 'อยากปรับอะไรบอกได้',
-      ask: [['ตัวหนังสือเล็กไป', 'ปรับได้เลย', 'เลื่อนลงไปที่ “ขนาดตัวอักษร ปุ่ม และเมนู”']], tips: [['อย่าลืมนะ', 'เก็บไฟล์ข้อมูลสำรองไว้บ้าง']] },
+    settings: { who: 'plaster', t: 'ปรับให้ถนัดมือ', s: 'ตัวหนังสือ ปุ่ม และเมนู ปรับขนาดได้', tips: [['อย่าลืมนะ', 'เก็บไฟล์ข้อมูลสำรองไว้บ้าง'], ['ไม่อยากให้เพื่อนลอยอยู่', 'ปิดได้ที่ “สิ่งที่ใช้ในแอป”']] },
   };
   /** แบ่งคำให้ค่อยๆ ขึ้นทีละคำเหมือนกำลังพูด (ข้อความเต็มอยู่ในหน้าครบตั้งแต่แรก) */
   const seg = window.Intl && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
@@ -459,16 +455,30 @@
     });
     return n;
   }
-  let heroTip = 0;
-  /** พูด: ข้อความขึ้นทีละคำ + ขยับปาก · who = หน้าตาตอนพูด · ask = ปุ่มคำตอบ */
-  function heroSay(who, title, text, ask) {
-    const box = $('#hero'), b = $('.hero-say b', box), s = $('.hero-line', box), pal = $('.hero-pal', box);
-    if (pal.dataset.w !== who) { pal.classList.toggle('swap', !!pal.dataset.w); pal.dataset.w = who; $('.hero-body', pal).innerHTML = Mascot(who); }
-    b.textContent = title; s.innerHTML = text;
+  let bdLines = [], bdAt = 0, bdAuto = 0, bdLast = 0; // เรื่องที่จะคุยในหน้านี้ · คุยถึงข้อไหน · ตัวจับเวลา · พูดเองครั้งล่าสุดเมื่อไร
+  const stored = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
+  /** ไม่ได้คุย: หุบข้อความ แล้วค่อยแอบไปครึ่งตัวข้างจอ จะได้ไม่บังเนื้อหา */
+  function buddyHush(soon) {
+    const box = $('#hero'); box.classList.remove('open'); clearTimeout(buddyHush.t); clearTimeout(buddyHush.k);
+    buddyHush.k = setTimeout(() => box.classList.add('tuck'), soon ? 0 : 2600);
+  }
+  /** พูด: ข้อความขึ้นทีละคำ + ขยับปาก · m = { who, t, s, moods } · all = ปุ่มดูคำแนะนำทั้งหมด */
+  function heroSay(m, { all = '', auto = false } = {}) {
+    const box = $('#hero'), b = $('.hero-say b', box), s = $('.hero-line', box), pal = $('.hero-pal', box), val = v => (typeof v === 'function' ? v() : v);
+    buddyFace(m.who);
+    b.innerHTML = val(m.t); s.innerHTML = val(m.s);
     const n = heroWords(s, heroWords(b, 0));
-    $('.hero-ask', box).innerHTML = (ask || []).map((q, i) => `<button type="button" data-q="${i}">${q[0]}</button>`).join('');
-    pal.classList.add('talk');
+    $('.bd-moods', box).innerHTML = (m.moods || []).map((q, i) => `<button type="button" data-q="${i}">${Mascot(q[0])}<span>${q[1]}</span></button>`).join('');
+    $('.hero-ask', box).innerHTML = all ? `<button type="button" data-adv>${all}</button>` : '';
+    clearTimeout(buddyHush.t); clearTimeout(buddyHush.k);
+    box.classList.remove('tuck'); placeBuddy(); box.classList.add('open'); pal.classList.add('talk');
     clearTimeout(heroSay.t); heroSay.t = setTimeout(() => pal.classList.remove('talk'), 300 + n * 70);
+    buddyHush.t = setTimeout(buddyHush, (auto ? 7000 : 10000) + n * 260); // ข้อความยาวอยู่นานขึ้น
+  }
+  function buddyFace(who) {
+    const pal = $('.hero-pal'); if (!pal || pal.dataset.w === who) return;
+    pal.classList.toggle('swap', !!pal.dataset.w); pal.dataset.w = who; $('.hero-body', pal).innerHTML = Mascot(who);
   }
   const heroHop = (kind = 'hop') => {
     const pal = $('.hero-pal'); if (!pal || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -484,6 +494,7 @@
      ========================================================= */
   const nightMin = t => { const m = hm2min(t); return m < 720 ? m + 1440 : m; }; // หลังเที่ยงคืนนับต่อจากคืนก่อน
   const hmTxt = m => { m = Math.round(m / 5) * 5 % 1440; return m === 0 ? 'เที่ยงคืน' : `${pad(Math.floor(m / 60))}:${pad(m % 60)} น.`; };
+  const LATE_KEY = 'bplog.late'; // คืนที่เปิดแอปหลัง 5 ทุ่ม (เก็บเฉพาะวันที่ ในเครื่องนี้)
   function advice() {
     const T = today(), from = addDays(T, -6), out = [], st = S.settings();
     const add = (k, p, art, t, s, doc, g) => out.push({ k, p, art, t, s, doc, g }); // g = เรื่องเดียวกัน เก็บเฉพาะข้อที่สำคัญสุด
@@ -510,8 +521,15 @@
     if (bp.length >= 5 && prev.length >= 5 && ph / prev.length - highs.length / bp.length >= 0.2) add('bp', 30, 'yay', 'ดีขึ้นกว่าอาทิตย์ก่อน', `ครั้งที่สูงกว่าเกณฑ์ลดลง จาก ${ph} ใน ${prev.length} ครั้ง เหลือ ${highs.length} ใน ${bp.length} ครั้ง`);
     if (bp.length >= 4) {
       const miss = u.periods.find(p => !bp.some(r => r.period === p));
+      const full = [...new Set(bp.map(r => r.ts.slice(0, 10)))].filter(d => d < T), skip = p => full.filter(d => !bp.some(r => r.period === p && r.ts.startsWith(d))).length;
+      const worst = u.periods.map(p => [p, skip(p)]).sort((a, b) => b[1] - a[1])[0];
+      if (!miss && full.length >= 4 && worst[1] >= 3) add('bp', 24, 'clock', `ช่วง${PERIODS[worst[0]].th}ลืมบ่อยนะ`, `ไม่ได้วัด ${worst[1]} จาก ${full.length} วัน ลองวัดเวลาเดิมทุกวัน หรือเปิดเตือนในตั้งค่า`);
       if (miss) add('bp', 20, 'clock', `ลองวัดช่วง${PERIODS[miss].th}ด้วย`, '7 วันนี้ยังไม่มีค่าช่วงนี้เลย วัดเพิ่มแล้วหมอจะเห็นภาพครบขึ้น');
     }
+
+    const bDays = new Set(S.list('bp', addDays(T, -60), T).map(r => r.ts.slice(0, 10))), newest = [...bDays].pop(), gap = newest ? Math.round((toDate(T) - toDate(newest)) / 864e5) : 0;
+    if (gap >= 2) add('bp', 40, 'heart', `ไม่ได้วัดมา ${gap} วันแล้ว`, 'วันนี้ลองวัดสักครั้งนะ หมอจะได้เห็นค่าต่อเนื่อง');
+    else if (newest) { let run = 0; while (bDays.has(addDays(T, -run - gap))) run++; if (run >= 3) add('bp', 8, 'yay', `วัดต่อเนื่อง ${run} วันแล้ว`, 'เก่งมาก ทำแบบนี้ต่อไปนะ'); }
 
     /* อาหาร */
     const mDays = [...new Set(meals.map(m => m.ts.slice(0, 10)))], naOf = d => dayNa(meals, d);
@@ -532,7 +550,8 @@
     if (tagN('oily') >= 3) add('meal', 38, 'apple', 'พักของทอดบ้างนะ', `7 วันนี้มีมื้อมันจัด ${tagN('oily')} มื้อ ลองสลับเป็นต้ม นึ่ง หรือย่าง`);
     if (late >= 3) add('meal', 36, 'moon', 'กินมื้อดึกบ่อยนะ', `7 วันนี้กินหลัง 3 ทุ่ม ${late} มื้อ ลองกินให้เร็วขึ้นหน่อย จะหลับสบายขึ้น`);
     const w = lastWeight(), b = w && bmiOf(w.value), en = w && energyOf(w.value), kT = dayKcal(meals, T);
-    if (b && b.label && b.v < 18.5) add('meal', 37, 'scale', 'กินให้อิ่มทุกมื้อนะ', `BMI ${b.v.toFixed(1)} น้ำหนักน้อยไปนิด ถ้าน้ำหนักลดลงเองโดยไม่ได้ตั้งใจ บอกหมอด้วย`, 1);
+    if (!u.bmi) ; // ปิดเรื่อง BMI ไว้ ไม่ต้องแนะนำ
+    else if (b && b.label && b.v < 18.5) add('meal', 37, 'scale', 'กินให้อิ่มทุกมื้อนะ', `BMI ${b.v.toFixed(1)} น้ำหนักน้อยไปนิด ถ้าน้ำหนักลดลงเองโดยไม่ได้ตั้งใจ บอกหมอด้วย`, 1);
     else if (b && b.label && b.v >= 25) add('meal', 28, 'scale', 'ค่อยๆ ปรับน้ำหนัก', `BMI ${b.v.toFixed(1)} ลองลดข้าวหรือของหวานลงทีละนิด ไม่ต้องอดอาหาร`);
     if (en && en.tdee && kT > en.tdee && !(b && b.v < 18.5)) add('meal', 34, 'apple', 'วันนี้อิ่มพอแล้วนะ', `กินไปราว ${kc(kT)} แคล ร่างกายใช้ราว ${kc(en.tdee)} แคล มื้อต่อไปเบาๆ ก็พอ`);
 
@@ -550,6 +569,8 @@
     if (labs.length && LABS.every(L => !lab[L.k] || lab[L.k][0] !== 'bad')) add('lab', 4, 'yay', 'ผลเลือดล่าสุดดูดี', 'ไม่มีค่าไหนผิดปกติ เก็บผลครั้งหน้ามาจดต่อได้เลย');
 
     /* การนอน */
+    const hr = new Date().getHours(), lateApp = stored(LATE_KEY, []).filter(d => d >= from).length;
+    if (u.sleep && (hr >= 23 || hr < 4)) add('sleep', 66, 'moon', 'ดึกแล้ว พักผ่อนกันนะ', lateApp >= 3 ? `7 วันนี้เปิดแอปตอนดึก ${lateApp} คืนแล้ว ลองวางมือถือให้เร็วขึ้น จะหลับง่ายขึ้น` : 'วางมือถือ ปิดไฟ แล้วเข้านอนกัน', 0, 'bed');
     if (nights.length) {
       const L = nights[nights.length - 1], lastNight = L.ts.slice(0, 10) === T, bed = nightMin(L.bed), beds = nights.map(r => nightMin(r.bed)), ab = avg(beds);
       const short = nights.filter(r => r.mins < 360).length, poor = nights.filter(r => r.quality === 'poor').length;
@@ -587,29 +608,86 @@
     $('[data-x]', box).focus({ preventScroll: true });
   }
 
-  function drawHero(key) {
-    const box = $('#hero'), h = HEROES[key] || HEROES.bp, val = v => (typeof v === 'function' ? v() : v);
-    const adv = adviceFor(key), mood = key === 'bp', doc = key === 'report';
-    // หน้าแรกทักก่อน หน้าอื่นพูดเรื่องของคนนี้เลยถ้ามี
-    const t = !mood && !doc && adv.length ? adv[0].t : val(h.t), s = !mood && !doc && adv.length ? adv[0].s : val(h.s);
-    const ask = [...(h.ask || [])], tips = [...(doc ? [] : adv.map(a => [a.t, a.s])), ...h.tips];
-    if (ADV_PAGE[key]) ask.push([doc ? 'ควรบอกอะไรหมอ' : 'คำแนะนำ', null]);
-    const sig = key + t + s + adv.map(a => a.t + a.s).join('');
-    box.hidden = false; drawHero.key = key;
-    if (box.dataset.k === sig) return; // หน้าเดิม ข้อมูลเดิม ไม่ต้องวาดซ้ำ (คุยค้างไว้ถึงไหนก็อยู่ตรงนั้น)
-    box.dataset.k = sig; heroTip = !mood && !doc && adv.length ? 1 : 0;
-    box.innerHTML = `<div class="hero-in"><button type="button" class="hero-pal" aria-label="แตะเพื่อคุยกับตัวการ์ตูน"><span class="hero-body"></span></button>
-      <div class="hero-say"><p aria-live="polite"><b></b><span class="hero-line"></span></p><div class="hero-ask"></div></div></div>`;
-    heroSay(h.who, t, s, ask);
-    $('.hero-pal', box).onclick = () => { const x = tips[heroTip++ % tips.length]; heroHop(); heroSay(h.who, x[0], x[1], ask); };
-    $('.hero-ask', box).onclick = e => {
-      const q = e.target.closest('[data-q]'); if (!q) return;
-      const [, a, c, face] = ask[q.dataset.q], sad = face === 'heartLow' || face === 'moonPoor';
-      if (a == null) { openAdvice(key); return; }
-      heroHop(sad ? 'nod' : 'hop'); heroSay(face || h.who, a, val(c), ask);
-      $('.hero-pal', box).focus({ preventScroll: true });
-    };
+  /** ที่อยู่ของเพื่อนการ์ตูน: ลอยเหนือเมนูล่างเสมอ · ข้อความอยู่บนหัว ถ้าลากขึ้นไปสูงก็ย้ายมาอยู่ใต้ตัว */
+  function placeBuddy() {
+    const box = $('#hero'), pal = $('.hero-pal', box); if (!pal || box.hidden) return;
+    const at = stored('bplog.buddy', {}), H = window.innerHeight, h = pal.offsetHeight || 68, nav = $('.app-nav').getBoundingClientRect();
+    const floor = nav.height && nav.top > H / 2 ? H - nav.top + 12 : 18, most = Math.max(floor, H - h - 76), up = Math.min(most, floor + (at.y || 0));
+    box.classList.toggle('left', at.side === 'left'); box.style.setProperty('--b', `${up}px`);
+    const down = up + h + 230 > H - 60; box.classList.toggle('down', down);
+    box.style.setProperty('--say', down ? `${H - up + 10}px` : `${up + h + 12}px`);
   }
+  function drawHero(key) {
+    const box = $('#hero'), h = HEROES[key] || HEROES.bp, on = use().buddy;
+    if (drawHero.key !== key && box.classList.contains('open')) buddyHush(true); // เปลี่ยนหน้า = จบเรื่องของหน้าเดิม
+    drawHero.key = key;
+    box.hidden = !on; document.body.classList.toggle('has-buddy', on);
+    clearTimeout(bdAuto); if (!on) { box.innerHTML = ''; return; }
+    if (!$('.hero-pal', box)) {
+      box.innerHTML = `<div class="hero-say" role="status"><p><b></b><span class="hero-line"></span></p><div class="bd-moods"></div><div class="hero-ask"></div><button type="button" class="bd-x" aria-label="ปิดข้อความ">×</button></div>
+        <button type="button" class="hero-pal" aria-label="คุยกับเพื่อนการ์ตูน"><span class="hero-body"></span></button>`;
+      bindBuddy(box);
+    }
+    const doc = key === 'report', adv = adviceFor(key).map(a => ({ who: a.art === 'snack' ? 'apple' : a.art, t: a.t, s: a.s, id: a.k + a.t }));
+    const hello = { who: h.who, t: h.t, s: h.s, moods: h.moods, id: `hi-${key}` }, tips = h.tips.map(x => ({ who: h.who, t: x[0], s: x[1] }));
+    bdLines = doc ? [hello, ...tips] : [...adv, hello, ...tips]; bdAt = 0;
+    drawHero.all = !ADV_PAGE[key] ? '' : doc ? 'เรื่องที่ควรบอกหมอ' : adv.length > 1 ? `คำแนะนำทั้งหมด (${adv.length})` : 'คำแนะนำของฉัน';
+    if (!box.classList.contains('open')) buddyFace(h.who);
+    placeBuddy();
+    // พูดเอง: เรื่องสำคัญที่วันนี้ยังไม่ได้บอก · ไม่มี = ทักทาย (หน้าแรกวันละครั้ง หน้าอื่นครั้งแรกครั้งเดียว)
+    const said = stored('bplog.said', {}), day = said.day === today() ? said.ids || [] : [], once = said.once || [];
+    const m = S.isDemo() || onboarding() ? null : (!doc && adv.find(a => !day.includes(a.id))) || (key === 'bp' ? !day.includes(hello.id) && hello : !once.includes(hello.id) && hello);
+    if (!m) return;
+    let tries = 0;
+    const go = () => {
+      if (++tries > 80 || box.hidden || drawHero.key !== key) return;
+      if (document.hidden || document.body.matches('.gated, .kb-open') || $('#lock, #splash, .modal-back, .logo-zoom, .up-done, .cheer.on') || $('#toast').classList.contains('show') || box.classList.contains('open') || Date.now() - bdLast < 12000) { bdAuto = setTimeout(go, 600); return; }
+      bdLast = Date.now(); bdAt = Math.max(0, bdLines.indexOf(m)) + 1;
+      store('bplog.said', { day: today(), ids: [...day, m.id], once: key === 'bp' || m !== hello ? once : [...once, hello.id] });
+      heroHop(); heroSay(m, { all: drawHero.all, auto: true });
+    };
+    bdAuto = setTimeout(go, 1100);
+  }
+  function bindBuddy(box) {
+    const pal = $('.hero-pal', box);
+    let from = null, moved = false;
+    const next = () => { const m = bdLines[bdAt++ % bdLines.length]; clearTimeout(bdAuto); heroHop(); heroSay(m, { all: drawHero.all }); };
+    pal.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY }; moved = false; try { pal.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
+    pal.addEventListener('pointermove', e => {
+      if (!from) return; const x = e.clientX - from.x, y = e.clientY - from.y;
+      if (!moved && Math.hypot(x, y) < 9) return;
+      if (!moved) { moved = true; box.classList.remove('open', 'tuck'); box.classList.add('drag'); clearTimeout(buddyHush.k); }
+      pal.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    });
+    const drop = e => {
+      if (!from) return; from = null; if (!moved) return;
+      const r = pal.getBoundingClientRect(), nav = $('.app-nav').getBoundingClientRect(), floor = nav.height && nav.top > window.innerHeight / 2 ? window.innerHeight - nav.top + 12 : 18;
+      store('bplog.buddy', { side: r.left + r.width / 2 < window.innerWidth / 2 ? 'left' : 'right', y: Math.max(0, Math.round(window.innerHeight - r.bottom - floor)) });
+      box.classList.remove('drag'); pal.style.transform = ''; placeBuddy();
+      if (!calmUI() && pal.animate) { const n = pal.getBoundingClientRect(); pal.animate([{ transform: `translate3d(${r.left - n.left}px, ${r.top - n.top}px, 0)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3, 1.3, .5, 1)' }); }
+      buddyHush();
+    };
+    pal.addEventListener('pointerup', drop); pal.addEventListener('pointercancel', drop);
+    pal.addEventListener('click', e => { if (moved) { moved = false; e.preventDefault(); return; } next(); });
+    $('.hero-say', box).addEventListener('click', e => {
+      if (e.target.closest('.bd-x')) { buddyHush(); return; }
+      if (e.target.closest('[data-adv]')) { buddyHush(); openAdvice(drawHero.key); return; }
+      const q = e.target.closest('[data-q]'); if (!q) return;
+      const m = (HEROES[drawHero.key].moods || [])[q.dataset.q]; if (!m) return;
+      heroHop(/Low|Poor/.test(m[0]) ? 'nod' : 'hop'); heroSay({ who: m[0], t: m[2], s: m[3] }, { all: drawHero.all });
+      pal.focus({ preventScroll: true });
+    });
+  }
+  // แตะที่อื่น เลื่อนจอ หรือกด Esc → เงียบเอง ไม่บังงาน
+  document.addEventListener('pointerdown', e => { if ($('#hero').classList.contains('open') && !(e.target.closest && e.target.closest('#hero'))) buddyHush(); }, { passive: true, capture: true });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#hero').classList.contains('open')) buddyHush(); });
+  let bdY = 0; window.addEventListener('scroll', () => {
+    const box = $('#hero'), y = window.scrollY; if (box.hidden || Math.abs(y - bdY) < 30) return;
+    bdY = y; if (box.classList.contains('open') && Date.now() - bdLast > 900) buddyHush(true); else if (!box.classList.contains('open')) { clearTimeout(buddyHush.k); box.classList.add('tuck'); }
+  }, { passive: true });
+  window.addEventListener('resize', () => placeBuddy());
+  if (window.ResizeObserver) new ResizeObserver(() => placeBuddy()).observe($('.app-nav'));
+
   // แตะตรงไหน ตาก็มองตามไป
   document.addEventListener('pointerdown', e => {
     const pal = $('.hero-pal'); if (!pal) return;
@@ -638,18 +716,21 @@
     if (from.view === to.view && !swapFrom) { show(true); return; }
     if (!swapFrom) {
       const x = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : to.pos > from.pos ? -14 : 14;
-      outs = [main, $('#hero')].map(el => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(${x}px, 0, 0)` }], { duration: 130, easing: 'ease-in', fill: 'forwards' }));
+      outs = [main].map(el => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(${x}px, 0, 0)` }], { duration: 110, easing: 'ease-in', fill: 'forwards' }));
     }
-    swapFrom = first; swapT = setTimeout(show, 135, true); // แตะเมนูรัวๆ = วาดเฉพาะหน้าสุดท้าย
+    swapFrom = first; swapT = setTimeout(show, 112, true); // แตะเมนูรัวๆ = วาดเฉพาะหน้าสุดท้าย
   }
   function slideIn(from, to) {
     if (!main.animate) return;
     const same = from.view === to.view, dir = to.pos > from.pos ? 1 : -1;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const els = same ? [$('#hBody') || $('#sumBody') || main] : [main, $('#hero')];
-    const anims = els.map(el => el.animate(
-      [{ opacity: 0.01, transform: still ? 'none' : `translate3d(${dir * 32}px, 0, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
-      { duration: still ? 160 : 420, easing: 'cubic-bezier(.22, .8, .24, 1)' }));
+    // การ์ดเลื่อนตามกันเข้ามาทีละใบ · ใบที่อยู่เลยขอบจอไม่ต้องขยับ
+    const box = same ? $('#hBody') || $('#sumBody') || main : main, H = window.innerHeight;
+    const kids = still ? [] : [...box.children].flatMap(x => (x.id && /Body$/.test(x.id) ? [...x.children] : [x])).filter(x => { const r = x.getBoundingClientRect(); return r.height && r.top < H; });
+    const els = kids.length ? kids : [box];
+    const anims = els.map((el, i) => el.animate(
+      [{ opacity: 0, transform: still ? 'none' : `translate3d(${dir * 44}px, 0, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      { duration: still ? 160 : 460, delay: Math.min(i, 5) * 48, easing: 'cubic-bezier(.16, .84, .28, 1)', fill: 'backwards' }));
     // ให้เบราว์เซอร์วาดหน้าใหม่ให้เสร็จก่อน แล้วค่อยเริ่มเลื่อน จะได้ไม่สะดุดกลางทาง
     anims.forEach(a => a.pause());
     let gone = false;
@@ -727,15 +808,15 @@
         ${mine.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}
         <div class="bp-start">
           <button type="button" class="btn primary big bp-go" id="bpGo"><i class="bp-face">${Mascot('heart')}</i><span class="bp-t"><b>วัดความดัน</b>${lateList.length ? `<small>ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(' ').replace(/ (\S+)$/, ' และ$1')}</small>` : ''}</span><svg class="bp-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <button type="button" class="btn ghost big" id="exGo">${Mascot('scale')}กรอกน้ำหนัก น้ำตาล</button>
+          ${use().body ? `<button type="button" class="btn ghost big" id="exGo">${Mascot('scale')}กรอกน้ำหนัก น้ำตาล</button>` : ''}
         </div>
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>รายการล่าสุด</h2><a class="btn ghost hd" href="#/summary/day">ดูสรุป</a></div>
+        <div class="card-head"><h2>รายการล่าสุด</h2>${use().summary ? '<a class="btn ghost hd" href="#/summary/day">ดูสรุป</a>' : ''}</div>
         <div id="bpList" class="list"></div>
       </section>`;
-    $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
+    if (use().bmi) $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
     $('.bmi-card', el)?.addEventListener('change', e => {
       if (e.target.id !== 'enAct') return;
       S.setSettings({ act: Number(e.target.value) });
@@ -743,7 +824,7 @@
     });
 
     $('#bpGo', el).addEventListener('click', askRest);
-    $('#exGo', el).addEventListener('click', () => bpForm(null, true));
+    $('#exGo', el)?.addEventListener('click', () => bpForm(null, true));
 
     const recent = [...S.list('bp').map(r => ['bp', r]), ...S.list('metrics').map(m => ['m', m])]
       .sort((a, b) => (a[1].ts < b[1].ts ? 1 : -1));
@@ -823,7 +904,7 @@
           </fieldset>
           </div>
 
-          ${rec ? '' : `<fieldset class="extra">
+          ${rec ? '' : `<fieldset class="extra" ${use().body || only ? '' : 'hidden'}>
             <legend>น้ำหนัก และ น้ำตาล <small>(ถ้ามี)</small></legend>
             <div class="extra-grid">
               <label class="ex-cell"><span class="ex-top"><b>น้ำหนัก</b><small>กก.</small></span>
@@ -1330,7 +1411,7 @@
           <div class="food-pick">
             <span class="fp-label">กินอะไร <small>(แตะเลือกได้หลายอย่าง)</small></span>
             <div id="picked" class="picked"></div>
-            <input type="search" id="foodQ" class="food-q" placeholder="🔍 พิมพ์ค้นหา เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
+            <input type="search" id="foodQ" class="food-q" placeholder="พิมพ์ค้นหา เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
             <div id="foodRes" class="food-res-wrap"></div>
             <div class="fp-more">
               <button type="button" class="btn ghost" id="catBtn" aria-expanded="${!!D.cat}">เลือกตามหมวด</button>
@@ -1664,8 +1745,8 @@
         <h1>บันทึกการนอน</h1>
         <form id="slForm" novalidate>
           <div class="sl-times">
-            <label class="sl-cell"><span>🌙 เข้านอน</span><input name="bed" type="time" required></label>
-            <label class="sl-cell"><span>☀️ ตื่นนอน</span><input name="wake" type="time" required></label>
+            <label class="sl-cell"><span>${Mascot.scene('evening')}เข้านอน</span><input name="bed" type="time" required></label>
+            <label class="sl-cell"><span>${Mascot.scene('morning')}ตื่นนอน</span><input name="wake" type="time" required></label>
           </div>
           <div id="slLive" class="sl-live" aria-live="polite"></div>
           <fieldset class="seg three sl-q"><legend>คุณภาพการนอน <small>(ไม่บังคับ)</small></legend>
@@ -1908,7 +1989,7 @@
     bar.id = 'demoBar'; bar.className = 'demo-bar no-print';
     bar.innerHTML = '<span><b>กำลังดูตัวอย่าง</b> ข้อมูลสมมติ ไม่ใช่ของคุณ</span><button type="button" class="btn">ออก</button>';
     $('button', bar).addEventListener('click', () => { setDemo(false); render(); window.scrollTo(0, 0); });
-    $('#hero').before(bar);
+    main.before(bar);
   }
 
   function refLines(metric) {
@@ -2085,7 +2166,7 @@
   function viewDay(el, d) {
     const bp = S.list('bp', d, d), mt = S.list('metrics', d, d), sl = S.list('sleep', d, d), meals = S.list('meals', d, d);
     const k = dayKcal(meals, d), nAbn = bp.filter(isAbn).length, nC = bp.filter(anyCrisis).length;
-    const none = '<span class="sd-none">ไม่ได้บันทึก</span>';
+    const none = '<span class="sd-none">ไม่ได้บันทึก</span>', body = use().body || mt.length > 0;
     const act = (c, r) => (S.isDemo() ? '' : `<span class="sd-act">${c === 'bp' ? `<button type="button" class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>` : ''}<button type="button" class="btn danger sm" data-rm="${c}:${r.id}">ลบ</button></span>`);
     const row = (art, name, vals) => `<div class="sd-row">${art}<div class="sd-name">${name}</div><div class="sd-val">${vals.join('') || none}</div></div>`;
     el.innerHTML = `
@@ -2103,15 +2184,15 @@
           `<div class="sd-bp">${readings(r).map(bpWordLv).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
         ${nC ? `<p class="ov-crisis">▲ มีค่า${SAY.crisis} ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       </section>
-      <section class="card"><h2>น้ำหนัก น้ำตาล${use().sleep || sl.length ? ' การนอน' : ''}</h2>
-        ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${bmiOf(m.value) ? `${bmiTxt(bmiOf(m.value))} · ` : ''}${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
-        ${row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
+      ${!body && !use().sleep && !sl.length ? '' : `<section class="card"><h2>${[body && 'น้ำหนัก น้ำตาล', (use().sleep || sl.length) && 'การนอน'].filter(Boolean).join(' ')}</h2>
+        ${!body ? '' : row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${bmiOf(m.value) ? `${bmiTxt(bmiOf(m.value))} · ` : ''}${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
+        ${!body ? '' : row(Mascot('drop'), 'น้ำตาล', ofKind(mt, 'glucose').map(m => `<div><b class="num">${m.value}</b> mg/dL<small>${GLU_CTX[m.context] || ''} ${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
         ${!use().sleep && !sl.length ? '' : row(Mascot('moonGood'), 'การนอน', sl.map(r => {
           const crossed = hm2min(r.bed) >= hm2min(r.wake); // เข้านอนคืนก่อนหน้า ตื่นวันนี้
           const bedLabel = crossed ? `${fmtDay(addDays(d, -1), { weekday: undefined, year: undefined })} ${r.bed}` : r.bed;
           return `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}<small>${bedLabel}–${r.wake} น.</small>${act('sleep', r)}</div>`;
         }))}
-      </section>
+      </section>`}
       ${!use().meals && !meals.length ? '' : `<section class="card"><h2>อาหาร</h2>
         ${MEAL_KEYS.map(x => row(Mascot.scene(MEAL_ART[x]), MEALS[x], meals.filter(m => m.meal === x).map(m =>
           `<div>${itemsText(m)}${m.text ? ` ${esc(m.text)}` : ''} ${m.tags.map(t => `<span class="tag-chip ${t}">${TAGS[t]}</span>`).join(' ')}${m.kcal != null ? `<small>${ksTxt(m.kcal, mealNa(m))}</small>` : ''}</div>`))).join('')}
@@ -2917,17 +2998,23 @@
   }
 
   /* ---------- เลือกสิ่งที่จะใช้: หน้าบังคับก่อนเริ่ม และในตั้งค่า ใช้แบบฟอร์มเดียวกัน ---------- */
-  const FEATS = [['meals', 'apple', 'อาหาร', 'จดมื้ออาหาร แคลอรี่ โซเดียม'], ['sleep', 'moon', 'การนอน', 'จดเวลาเข้านอนและตื่น'], ['labs', 'drop', 'ผลเลือด', 'จดผลเจาะเลือดจากโรงพยาบาล']];
-  const PD_WORD = { morning: 'ก่อน 11 โมง', noon: '11 โมง–4 โมงเย็น', evening: 'หลัง 4 โมงเย็น' };
+  const FEATS = [['meals', 'apple', 'อาหาร', 'แคลอรี่ โซเดียม'], ['sleep', 'moon', 'การนอน', 'เข้านอน ตื่นนอน'], ['labs', 'drop', 'ผลเลือด', 'จากโรงพยาบาล'],
+    ['body', 'scale', 'น้ำหนัก', 'และน้ำตาล'], ['bmi', 'bpGood', 'BMI', 'และพลังงาน'], ['summary', 'pill', 'สรุปผล', 'วัน สัปดาห์ เดือน'],
+    ['report', 'board', 'รายงาน', 'ส่งให้คุณหมอ'], ['buddy', 'heart', 'เพื่อนการ์ตูน', 'ลอยเตือนในแอป'], ['party', 'yay', 'ฉลอง', 'เมื่อวัดครบวัน']];
+  const PD_WORD = { morning: 'ก่อน 11 โมง', noon: '11 โมง–4 เย็น', evening: 'หลัง 4 เย็น' };
+  const useCard = (name, k, on, art, t, s, col) => `<label class="use-card" style="--c:${col}"><input type="checkbox" name="${name}" value="${k}" ${on ? 'checked' : ''}><span>${art}<b>${t}</b><small>${s}</small></span></label>`;
+  const useHead = (t, name) => `<legend>${t}</legend><button type="button" class="use-all" data-all="${name}">เลือกทั้งหมด</button>`;
   const useForm = (periods, u) => `
-        <fieldset class="use-set"><legend>วัดความดันช่วงไหนบ้าง</legend>
-          <p class="hint top">แตะเลือกได้มากกว่า 1 ช่วง ถ้าไม่แน่ใจให้ถามหมอ</p>
-          <div class="use-cards">${PERIOD_KEYS.map(p => `<label class="use-card" style="--c:${PERIODS[p].color}"><input type="checkbox" name="usePd" value="${p}" ${periods.includes(p) ? 'checked' : ''}><span>${Mascot.scene(p)}<b>${PERIODS[p].th}</b><small>${PD_WORD[p]}</small></span></label>`).join('')}</div>
+        <fieldset class="use-set">${useHead('ช่วงที่วัดความดัน', 'usePd')}
+          <p class="hint top">เลือกอย่างน้อย 1 ช่วง ไม่แน่ใจให้ถามหมอ</p>
+          <div class="use-cards">${PERIOD_KEYS.map(p => useCard('usePd', p, periods.includes(p), Mascot.scene(p), PERIODS[p].th, PD_WORD[p], PERIODS[p].color)).join('')}</div>
         </fieldset>
-        <fieldset class="use-set"><legend>จะจดเรื่องไหนอีกบ้าง</legend>
-          <p class="hint top">ปิดเรื่องที่ไม่ใช้ เมนูนั้นจะหายไปจากแถบล่าง</p>
-          ${FEATS.map(([k, art, t, s]) => `<label class="switch use-row">${Mascot(art)}<b>${t}<small>${s}</small></b><input type="checkbox" name="useFt" value="${k}" ${u[k] ? 'checked' : ''}><span></span></label>`).join('')}
+        <fieldset class="use-set">${useHead('เรื่องอื่นในแอป', 'useFt')}
+          <p class="hint top">แตะเพื่อเปิดหรือปิดได้ทุกเรื่อง</p>
+          <div class="use-cards feats">${FEATS.map(([k, art, t, s]) => useCard('useFt', k, u[k], `<i class="use-pic">${Mascot(art)}</i>`, t, s, 'var(--primary)')).join('')}</div>
         </fieldset>`;
+  /** ปุ่ม “เลือกทั้งหมด”: ติ๊กทุกใบในกลุ่ม แล้วบันทึกครั้งเดียว */
+  const bindAll = (el, done) => $$('[data-all]', el).forEach(b => b.addEventListener('click', () => { $$(`[name=${b.dataset.all}]`, el).forEach(i => { i.checked = true; }); done(); }));
   const readUse = el => ({ periods: $$('[name=usePd]:checked', el).map(i => i.value), ...Object.fromEntries($$('[name=useFt]', el).map(i => [i.value, i.checked])) });
   function viewUse(el) {
     const old = ['bp', 'meals', 'sleep', 'labs'].some(c => S.list(c).length); // ใช้แอปอยู่แล้ว → ติ๊กไว้ให้ครบเหมือนเดิม
@@ -2941,6 +3028,7 @@
       </section>`;
     const f = $('#useForm', el), err = $('#useErr', el);
     f.addEventListener('change', () => { err.hidden = true; });
+    bindAll(f, () => { err.hidden = true; });
     f.addEventListener('submit', e => {
       e.preventDefault();
       const u = readUse(f);
@@ -2964,10 +3052,10 @@
     const z = boot ? $('#splash') : document.createElement('button');
     if (!boot) {
       z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
-      z.innerHTML = `<i class="lz-bg"></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ${home ? 'หน้าหลัก' : ''}</small>`;
+      z.innerHTML = `<i class="lz-bg"><i class="lz-cv"></i></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ${home ? 'หน้าหลัก' : ''}</small>`;
       document.body.append(z);
     }
-    const bg = $('.lz-bg', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
+    const bg = $('.lz-bg', z), curve = $('.lz-cv', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
     // สำเนาโลโก้+ชื่อเล็ก วางทับตัวจริงบนแถบบน
     const mini = document.createElement('span');
     mini.className = 'lz-mini'; mini.setAttribute('aria-hidden', 'true');
@@ -2989,13 +3077,15 @@
       group.style.transformOrigin = `${cx - g.left}px ${cy - g.top}px`;
       const small = `translate(${h.left + h.width / 2 - cx}px, ${h.top + h.height / 2 - cy}px) scale(${h.width / l.width})`;
       const up = o.height - $('.app-header').getBoundingClientRect().bottom;
+      // หน้าบัตรมีโลโก้อยู่ที่เดิมบนท้องฟ้าแล้ว → พื้นฟ้าค่อยๆ ละลายเป็นท้องฟ้า ไม่ต้องเลื่อนม่าน
+      const sky = boot && $('#lock');
       parts = [
-        [bg, 'transform', `translate(0px, ${-up}px)`, 'translate(0px, 0px)', [0, 1], [0, 1]],
+        ...(sky ? [[bg, 'opacity', '0', '1', [0, 1], [0.12, 0.72]]] : [[bg, 'transform', `translate(0px, ${-up}px)`, 'translate(0px, 0px)', [0, 1], [0, 1]], [curve, 'transform', 'scaleY(0)', 'scaleY(1)', [0, 0.7], [0.35, 1]]]),
         [group, 'transform', small, 'translate(0px, 0px) scale(1)', [0, 1], [0, 1]],
         [logo, 'opacity', '0', '1', [0, 0.08], [0.9, 1]],
         [mLogo, 'opacity', '1', '0', [0.04, 0.14], [0.8, 0.92]],
         [mName, 'opacity', '1', '0', [0, 0.22], [0.6, 0.92]],
-        [name, 'opacity', '0', '1', [0.3, 0.75], [0, 0.4]],
+        [name, 'opacity', '0', '1', [0.3, 0.75], [0, 0.3]],
         ...(hint ? [[hint, 'opacity', '0', '1', [0.8, 1], [0, 0.15]]] : []),
       ];
     };
@@ -3004,7 +3094,7 @@
     const play = (opening, ms, done) => {
       // เริ่มจากค่าปัจจุบันเสมอ แตะกลางคันก็ต่อเนื่อง
       const now = parts.map(([el, k, sm, full]) => (anims.length ? getComputedStyle(el)[k] : opening ? sm : full));
-      const old = anims, ease = opening ? 'cubic-bezier(.5, 0, .1, 1)' : 'cubic-bezier(.45, 0, .15, 1)';
+      const old = anims, ease = opening ? 'cubic-bezier(.32, .72, 0, 1)' : 'cubic-bezier(.6, 0, .12, 1)';
       anims = parts.map(([el, k, sm, full, tin, tout], i) => {
         const [s, e] = opening ? tin : tout;
         return el.animate([{ [k]: now[i] }, { [k]: opening ? full : sm }], { duration: ms * (e - s), delay: ms * s, easing: k === 'transform' ? ease : 'ease-in-out', fill: 'both' });
@@ -3012,18 +3102,21 @@
       old.forEach(a => a.cancel());
       let ended = false;
       const end = () => { if (!ended) { ended = true; done(); } };
-      anims[0].onfinish = () => requestAnimationFrame(end);
+      anims[parts.findIndex(x => x[0] === group || x[0] === z)].onfinish = () => requestAnimationFrame(end);
       setTimeout(end, ms + 250); // เผื่อเบราว์เซอร์ไม่แจ้งว่าแอนิเมชันจบ
     };
     const finish = () => { document.documentElement.classList.remove('boot'); z.remove(); };
 
+    /** หน้าที่รออยู่ข้างหลังลอยขึ้นมารับทีละชิ้น */
+    const rise = (els, wait) => els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translate3d(0, 34px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], { duration: 640, delay: wait + i * 65, easing: 'cubic-bezier(.16, .84, .28, 1)', fill: 'backwards' }));
     let closing = false, opened = boot;
     if (boot) {
       const go = () => {
         if (closing) return;
         closing = true;
         measure(); // วัดตอนจะเริ่มจริง (ฟอนต์และขนาดจอนิ่งแล้ว) ไม่งั้นลงจอดคลาดตำแหน่ง
-        play(false, still ? 400 : 1500, finish);
+        play(false, still ? 400 : 1050, finish);
+        if (!still) rise($('#lock') ? $$('.lk-date, .lk-time, .lk-hi, .lk-card, .lk-slide') : [...main.children].slice(0, 5), 330);
       };
       z.addEventListener('click', go);
       // รอฟอนต์และหน้าใช้งานด้านหลังวาดเสร็จก่อน แล้วค่อยซูม
@@ -3040,7 +3133,7 @@
     const away = home && place().view !== 'bp';
     let beat = null, wait = false;
     measure();
-    play(true, still ? 220 : 900, async () => {
+    play(true, still ? 220 : 720, async () => {
       if (away) { const drawn = new Promise(ok => window.addEventListener('hashchange', () => requestAnimationFrame(ok), { once: true })); location.hash = '#/bp'; await drawn; }
       opened = true;
       if (wait) { close(); return; }
@@ -3055,8 +3148,8 @@
       if (beat) { const s = $('svg', logo), now = getComputedStyle(s).transform; beat.cancel(); s.animate([{ transform: now }, { transform: 'none' }], { duration: 240, easing: 'ease-out' }); }
       if (opened) measure();
       // หน้าหลักค่อยๆ ลอยขึ้นมารับ ตอนม่านสีฟ้าเลื่อนเก็บ
-      if (home && opened && !still) [$('#hero'), ...main.children].slice(0, 4).forEach((el, i) => el.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], { duration: 620, delay: 260 + i * 70, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: 'backwards' }));
-      play(false, still ? 220 : 950, () => { finish(); if (kb) brand.focus({ preventScroll: true }); });
+      if (opened && !still) rise([...main.children].filter(x => { const r = x.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < window.innerHeight; }).slice(0, 5), 220);
+      play(false, still ? 220 : 820, () => { finish(); if (kb) brand.focus({ preventScroll: true }); });
     };
     z.addEventListener('click', close);
     z.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') kb = true; if (e.key === 'Escape') close(); });
@@ -3108,14 +3201,17 @@
         document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
         const end = () => { k.remove(); lockCard = null; };
         welcomeSoon();
-        $('#hero').dataset.k = ''; drawHero(drawHero.key); setTimeout(heroHop, 620); // เข้าแอปแล้วค่อยทักทาย
+        drawHero(drawHero.key); setTimeout(heroHop, 620); // เข้าแอปแล้วค่อยทักทาย
         if (!k.animate) { end(); return; }
-        const ease = 'cubic-bezier(.3, .7, .2, 1)';
-        k.style.pointerEvents = 'none';
-        k.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.18)' }], { duration: still ? 160 : 460, easing: 'ease-in', fill: 'forwards' }).onfinish = end;
-        setTimeout(end, 700);
-        if (!still) [[$('#hero'), 0], [main, 70], [$('.app-nav'), 160]].forEach(([b, delay]) => b.animate(
-          [{ opacity: 0, transform: b === main || b === $('#hero') ? 'translateY(46px) scale(.9)' : 'translateY(100%)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay, easing: ease, fill: 'backwards' }));
+        // หน้าบัตรยกขึ้นทั้งแผ่น หน้าใช้งานลอยขึ้นมาแทน ไม่ซ้อนกัน
+        const go = { duration: still ? 160 : 620, easing: 'cubic-bezier(.62, 0, .14, 1)', fill: 'forwards' };
+        k.style.pointerEvents = 'none'; k.classList.add('lift');
+        k.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'translate3d(0, 0, 0)' }, { transform: 'translate3d(0, -102%, 0)' }], go).onfinish = end;
+        setTimeout(end, 900);
+        if (still) return;
+        const soft = 'cubic-bezier(.16, .84, .28, 1)';
+        [...main.children].slice(0, 5).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translate3d(0, 70px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], { duration: 640, delay: 190 + i * 60, easing: soft, fill: 'backwards' }));
+        $('.app-nav').animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 520, delay: 200, easing: soft, fill: 'backwards' });
       }, still ? 0 : 230);
     };
     knob.addEventListener('pointerdown', e => {
@@ -3138,6 +3234,11 @@
     const ui = uiPrefs();
     let lastBk = null; try { lastBk = localStorage.getItem(BACKUP_KEY); } catch { /* ignore */ }
     if (!/^\d{4}-\d\d-\d\d$/.test(lastBk || '')) lastBk = null;
+    const REF = [['normal', 'ทำแบบนี้ต่อไป ดีมากเลย', 'ปกติ', `${t.sysLow}–${t.sysRaised - 1}`, `${t.diaLow}–${t.diaRaised - 1}`],
+      ['raised', 'ลดเค็มลงนิด นอนให้พอ', SAY.raised, `${t.sysRaised}–${t.sysHigh - 1}`, `${t.diaRaised}–${t.diaHigh - 1}`],
+      ['high', 'พักให้สบาย วัดต่อเนื่อง แล้วเล่าให้หมอฟัง', SAY.high, `${t.sysHigh} ขึ้นไป`, `${t.diaHigh} ขึ้นไป`],
+      ['crisis', 'นั่งพัก 5 นาที วัดซ้ำ ถ้ายังสูงมาก ติดต่อแพทย์วันนี้', SAY.crisis, `${CRISIS.sys} ขึ้นไป`, `${CRISIS.dia} ขึ้นไป`],
+      ['low', 'ลุกช้าๆ ถ้าเวียนหัวให้นั่งพัก', SAY.low, `ต่ำกว่า ${t.sysLow}`, `ต่ำกว่า ${t.diaLow}`]];
     el.innerHTML = `
       <h1>ตั้งค่า</h1>
       <section class="card">
@@ -3193,15 +3294,11 @@
       <section class="card">
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
         <p class="hint top">สำหรับ<b>วัดที่บ้าน</b> อายุ 18 ปีขึ้นไป<br>ตามแนวทางสมาคมความดันโลหิตสูงแห่งประเทศไทย</p>
-        <div class="bp-cols" aria-hidden="true"><span>ค่าบน</span><span>ค่าล่าง</span></div>
-        <ul class="bp-ref">
-          ${[['normal', 'ทำแบบนี้ต่อไป ดีมากเลย', 'ปกติ', `${t.sysLow}–${t.sysRaised - 1}`, 'และ', `${t.diaLow}–${t.diaRaised - 1}`],
-            ['raised', 'ลดเค็มลงนิด นอนให้พอ', SAY.raised, `${t.sysRaised}–${t.sysHigh - 1}`, 'หรือ', `${t.diaRaised}–${t.diaHigh - 1}`],
-            ['high', 'พักให้สบาย วัดต่อเนื่อง แล้วเล่าให้หมอฟัง', SAY.high, `${t.sysHigh} ขึ้นไป`, 'หรือ', `${t.diaHigh} ขึ้นไป`],
-            ['crisis', 'นั่งพัก 5 นาที วัดซ้ำ ถ้ายังสูงมาก ติดต่อแพทย์วันนี้', SAY.crisis, `${CRISIS.sys} ขึ้นไป`, 'หรือ', `${CRISIS.dia} ขึ้นไป`],
-            ['low', 'ลุกช้าๆ ถ้าเวียนหัวให้นั่งพัก', SAY.low, `ต่ำกว่า ${t.sysLow}`, 'หรือ', `ต่ำกว่า ${t.diaLow}`],
-          ].map(([k, m, n, a, w, d]) => `<li class="${k}">${Mascot(LV_ART[k])}<b>${n}</b><span class="num">${a}</span><i>${w}</i><span class="num">${d}</span><small>${m}</small></li>`).join('')}
-        </ul>
+        <div class="bp-ref" role="group" aria-label="ระดับความดัน แตะเพื่ออ่านคำแนะนำ">
+          <div class="br-head" aria-hidden="true"><span>ระดับ</span><span>ค่าบน</span><span>ค่าล่าง</span></div>
+          ${REF.map(([k, , n, a, d]) => `<button type="button" class="br-row ${k}" data-ref="${k}">${Mascot(LV_ART[k])}<b>${n}</b><span class="num">${a}</span><span class="num">${d}</span></button>`).join('')}
+        </div>
+        <div class="br-tip" id="refTip" aria-live="polite"></div>
         <p class="hint">ถ้าค่าบนกับค่าล่างอยู่คนละระดับ แอปจะแสดงระดับที่ห่างจากปกติกว่า<br>แพทย์วินิจฉัยจากค่าเฉลี่ยหลายวัน ไม่ใช่ครั้งเดียว และอาจตั้งเป้าหมายต่างกันในแต่ละคน</p>
         <details class="rp-more bp-more">
           <summary>เกณฑ์เมื่อวัดที่โรงพยาบาล</summary>
@@ -3245,16 +3342,19 @@
     $('#uiReset', el).addEventListener('click', () => { setUiPrefs({ fs: 'm', btn: 'm', nav: 'm' }); render(); toast('คืนค่ามาตรฐานแล้ว', 'ok'); });
 
     // เปิดปิดสิ่งที่ใช้: มีผลทันที ไม่วาดทั้งหน้าใหม่ (ชื่อหรืออายุที่กำลังแก้อยู่จะได้ไม่หาย)
-    $('#useCard', el).addEventListener('change', e => {
-      const u = readUse(e.currentTarget), i = e.target;
-      if (!u.periods.length) { i.checked = true; toast('ต้องมีอย่างน้อย 1 ช่วง', 'warn'); return; }
-      S.setSettings({ use: u });
+    const useC = $('#useCard', el), saveUse = msg => {
+      const u = readUse(useC); S.setSettings({ use: u });
       if (!u.meals) resetDraft();
-      drawNav(); updateReminderBar();
+      drawNav(); updateReminderBar(); drawHero('settings');
       $$('[data-rt]', el).forEach(t => { t.parentElement.hidden = !u.periods.includes(t.dataset.rt); });
-      const what = i.name === 'usePd' ? `ช่วง${PERIODS[i.value].th}` : FEATS.find(x => x[0] === i.value)[2];
-      toast(`${i.checked ? 'เปิด' : 'ปิด'}${what}แล้ว`, 'ok');
+      toast(msg, 'ok');
+    };
+    useC.addEventListener('change', e => {
+      const i = e.target;
+      if (!readUse(useC).periods.length) { i.checked = true; toast('ต้องมีอย่างน้อย 1 ช่วง', 'warn'); return; }
+      saveUse(`${i.checked ? 'เปิด' : 'ปิด'}${i.name === 'usePd' ? `ช่วง${PERIODS[i.value].th}` : FEATS.find(x => x[0] === i.value)[2]}แล้ว`);
     });
+    bindAll(useC, () => saveUse('เปิดทั้งหมดแล้ว'));
     $('#useCard', el).addEventListener('input', e => e.stopPropagation()); // บันทึกแล้วทันที ไม่นับว่ากรอกค้าง
 
     bindProfile(el, () => { dirty = false; toast('บันทึกข้อมูลแล้ว', 'ok'); thumbs(); });
@@ -3266,6 +3366,17 @@
     const thumbs = IDCard.picker($('#cardFrames', el), () => drawCard());
     pf.addEventListener('pf-photo', () => { drawCard(); thumbs(); });
 
+
+    // ตารางเกณฑ์: แตะระดับไหน ตัวการ์ตูนของระดับนั้นเล่าให้ฟัง · เปิดมาชี้ระดับของค่าล่าสุดให้เลย
+    const lastBP = S.list('bp').pop(), mineLv = lastBP ? (anyCrisis(lastBP) ? 'crisis' : recLevel(lastBP)) : '';
+    const showRef = k => {
+      const [, m, n] = REF.find(x => x[0] === k), box = $('#refTip', el);
+      $$('[data-ref]', el).forEach(b => { b.classList.toggle('on', b.dataset.ref === k); b.setAttribute('aria-pressed', b.dataset.ref === k); });
+      box.className = `br-tip ${k}`;
+      box.innerHTML = `<p><b>${k === mineLv ? 'ครั้งล่าสุดของคุณ: ' : ''}${n}</b><span>${m}</span></p>`;
+    };
+    showRef(mineLv || 'normal');
+    $('.bp-ref', el).addEventListener('click', e => { const b = e.target.closest('[data-ref]'); if (b) showRef(b.dataset.ref); });
 
     $('#redOn', el).addEventListener('change', e => { setUiPrefs({ red: e.target.checked }); toast(e.target.checked ? 'ใช้สีแดงมาตรฐานแล้ว' : 'ใช้สีอ่อนแล้ว', 'ok'); });
     $('#avgOn', el).addEventListener('change', e => {
@@ -3398,7 +3509,7 @@
     if (S.sync() && !window.BPBusy()) render();
     // วันที่ เวลา และช่วงที่แนะนำบนจอเก่าแล้ว → วาดใหม่ (ถ้าไม่ได้กรอกค้างไว้)
     if (hidAt && (Date.now() - hidAt > 5 * 60000 || hidDay !== today()) && !window.BPBusy()) { resetDraft(); render(); }
-    checkReminders();
+    checkReminders(); lateNight();
     if (!$('#lock')) welcomeSoon();
   });
   // ขอให้เบราว์เซอร์ไม่ล้างข้อมูลเองเมื่อพื้นที่เหลือน้อย
@@ -3413,7 +3524,7 @@
   let lastTouch = Date.now(), dozing = 0, nap = null; // nap = ฟังก์ชันปิดจอพักที่เปิดอยู่
   const restless = () => document.hidden || document.body.matches('.gated, .kb-open') || onboarding() || $('#lock, #splash') || window.BPBusy() || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   function doze() {
-    const pal = $('.hero-pal'); if (!pal || $('#hero').hidden || dozing) return;
+    const pal = $('.hero-pal'); if (!pal || $('#hero').hidden || $('#hero').classList.contains('open') || dozing) return;
     dozing = 1; pal.classList.remove('talk', 'hop', 'nod'); pal.classList.add('yawn');
     doze.t = setTimeout(() => {
       dozing = 2; pal.classList.remove('yawn'); pal.classList.add('doze');
@@ -3428,14 +3539,7 @@
     if (!pal) return;
     pal.classList.remove('yawn', 'doze');
     if (!slept || !at) return;
-    heroHop();
-    if (at.closest && at.closest('#hero, .app-nav, .app-header')) return;
-    const b = $('.hero-say b'), s = $('.hero-line'), was = [b.innerHTML, s.innerHTML], hi = 'ตื่นแล้วๆ';
-    b.textContent = hi; s.textContent = 'มาต่อกันเลย';
-    setTimeout(() => {
-      if (!b.isConnected || b.textContent !== hi) return;
-      [b.innerHTML, s.innerHTML] = was; $$('.hero-say .hw').forEach(w => { w.style.animation = 'none'; });
-    }, 2600);
+    if (!(at.closest && at.closest('.hero-pal'))) heroHop();
   }
   /** ฉากท้องฟ้าเต็มจอ (จอพัก และฉากต้อนรับ) → { el, close } · ปุ่มย้อนกลับของเครื่องปิดได้เหมือนป๊อปอัป */
   function skyScene(cls, label, html, onClose) {
@@ -3483,6 +3587,7 @@
 
   /* หายไปหลายวัน → หมอหัวใจวิ่งมารับ (เก็บแค่วันที่เปิดล่าสุดในเครื่องนี้) */
   const LAST_KEY = 'bplog.last';
+  const lateNight = () => { const d = new Date(), h = d.getHours(); if (S.isDemo() || onboarding() || !(h >= 23 || h < 4)) return; const k = h < 4 ? addDays(today(), -1) : today(), l = stored(LATE_KEY, []); if (!l.includes(k)) store(LATE_KEY, [...l, k].slice(-14)); };
   const sawApp = () => { try { if (!S.isDemo() && !needProfile()) localStorage.setItem(LAST_KEY, today()); } catch { /* ignore */ } };
   const awayDays = () => { const k = localStorage.getItem(LAST_KEY); return /^\d{4}-\d\d-\d\d$/.test(k || '') ? Math.round((toDate(today()) - toDate(k)) / 864e5) : 0; };
   function welcomeSoon() {
@@ -3520,6 +3625,7 @@
     esc, toast, loadPhoto, needFlip,
   });
   if (demoLink) { if (!/^#\/(summary|report)/.test(location.hash)) history.replaceState(null, '', '#/report'); setDemo(true); }
+  lateNight();
   render();
   openLock();
   if (document.documentElement.classList.contains('boot')) { window.bootStarted = true; openLogo(true); }

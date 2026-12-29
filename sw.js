@@ -3,13 +3,14 @@
    - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
    - เปลี่ยนเวอร์ชัน: ผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.37.0';
+const VERSION = '1.38.0';
 const CACHE = `bplog-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/sky.js', 'js/pdf.js', 'js/app.js', 'js/install.js', 'js/update.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/logo-lek-health.png', 'img/card-penguin.webp', 'img/card-bear.webp',
   ...['rocket', 'hill', 'cloud1', 'cloud2', 'smoke', 'moon', 'planet', 'heart'].map(k => `img/up-${k}.webp`),
+  ...'apple apple-w board board-w bpCrisis bpCrisis-w bpGood bpHigh bpLow bpRaised bpRaised-w clock clock-w danger drop drop-w dropHigh dropLow gift heart heart-w heartHigh heartLow heartMid moon moonGood moonOk moonPoor pill pill-w plaster plaster-w s-evening s-morning s-noon s-snack salt salt-w scale scale-w yay'.split(' ').map(k => `img/m/${k}.webp`),
   ...[400, 500, 600, 700].flatMap(w => [`fonts/plex-thai-thai-${w}.woff2`, `fonts/plex-thai-latin-${w}.woff2`]),
   ...[500, 600].flatMap(w => [`fonts/mitr-thai-${w}.woff2`, `fonts/mitr-latin-${w}.woff2`]),
 ];
@@ -66,6 +67,7 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cached = () => caches.match(key, { ignoreSearch: true }).then(h => h || caches.match(req, { ignoreSearch: true }));
     const nav = req.mode === 'navigate';
+    if (key.startsWith('img/m/')) { const hit = await cached(); if (hit) return hit; } // รูปตัวการ์ตูนมากับเวอร์ชันแล้ว ไม่ต้องโหลดซ้ำทุกครั้งที่เปิด
     if (!nav && localPages.has(e.clientId)) { const hit = await cached(); if (hit) return hit; }
     try {
       const res = await Promise.race([

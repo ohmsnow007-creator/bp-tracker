@@ -55,7 +55,7 @@ const Store = (() => {
   /** ช่วงที่วัดต้องมีอย่างน้อย 1 ช่วง · อ่านไม่ได้ = ถือว่ายังไม่ได้เลือก */
   const useOf = u => {
     const periods = u && typeof u === 'object' && Array.isArray(u.periods) ? ['morning', 'noon', 'evening'].filter(p => u.periods.includes(p)) : [];
-    return periods.length ? { periods, meals: u.meals !== false, sleep: u.sleep !== false, labs: u.labs !== false } : null;
+    return periods.length ? { periods, ...Object.fromEntries(['meals', 'sleep', 'labs', 'body', 'bmi', 'summary', 'report', 'party', 'buddy'].map(k => [k, u[k] !== false])) } : null;
   };
 
   const fresh = () => ({
