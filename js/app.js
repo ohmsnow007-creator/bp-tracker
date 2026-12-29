@@ -15,9 +15,11 @@
   const STATUS = {
     high: { th: 'สูง', mark: '▲' },
     low: { th: 'ต่ำ', mark: '▼' },
-    raised: { th: 'ค่อนข้างสูง', mark: '' }, // ยังไม่ถึงเกณฑ์สูง ไม่นับเป็นผิดปกติ
+    raised: { th: 'สูงเล็กน้อย', mark: '' }, // ยังไม่ถึงเกณฑ์สูง ไม่นับเป็นผิดปกติ
     normal: { th: 'ปกติ', mark: '' },
   };
+  /** คำที่ผู้ป่วยเห็นในแอป: นุ่มกว่า ไม่ให้ตกใจ แต่ยังตรงความหมาย · รายงานแพทย์ใช้คำใน STATUS */
+  const SAY = { high: 'สูงกว่าเกณฑ์', low: 'ต่ำกว่าเกณฑ์', raised: STATUS.raised.th, normal: STATUS.normal.th, crisis: 'สูงมาก' };
   const C_HIGH = '#dc2626', C_LOW = '#d97706', C_SYS = '#0e7490', C_DIA = '#16a34a';
 
   /* ---------------- utils ---------------- */
@@ -65,7 +67,7 @@
     return 'normal';
   }
 
-  /** ระดับที่แสดงให้เห็น = ผลข้างบน + แยก "ค่อนข้างสูง" ออกจากปกติ */
+  /** ระดับที่แสดงให้เห็น = ผลข้างบน + แยก "สูงเล็กน้อย" ออกจากปกติ */
   function bpLevel(sys, dia) {
     const s = bpStatus(sys, dia), t = S.settings().thresholds;
     return s === 'normal' && (sys >= t.sysRaised || dia >= t.diaRaised) ? 'raised' : s;
@@ -111,6 +113,25 @@
   const bmiChip = b => `<span class="bmi-chip" style="--c:${b.label ? BMI_LV[b.lv][2] : '#334155'}"><small>BMI</small> <b class="num">${b.v.toFixed(1)}</b>${b.label ? ` <span>${b.label}</span>` : ''}</span>`;
   /** ค่าห่างจากปกติมาก มักพิมพ์ผิด → ถามก่อน */
   const bmiOk = (kg, cm) => { const b = bmiOf(kg, cm); return !b || (b.v >= 11 && b.v <= 60) || confirm(`ส่วนสูง ${r1(cm)} ซม. น้ำหนัก ${r1(kg)} กก. ถูกต้องไหม?`); };
+  /* ---------- พลังงานที่ร่างกายใช้ต่อวัน: สูตร Harris-Benedict ตัวเลขและการปัดเศษเดียวกับ petcharavejhospital.com/th/Article/BMR-calculator-loseweight ---------- */
+  const ACTS = [[1.2, 'นั่งหรือนอนเป็นส่วนใหญ่'], [1.375, 'ออกกำลังเบาๆ 1–3 วัน/สัปดาห์'], [1.55, 'ออกกำลังปานกลาง 3–5 วัน/สัปดาห์'], [1.725, 'ออกกำลังหนัก 6–7 วัน/สัปดาห์'], [1.9, 'ออกกำลังหนักมาก ทุกวันเช้าเย็น']];
+  /** → { bmr, tdee } · tdee = null เมื่อยังไม่เลือกกิจกรรม · null = ข้อมูลไม่ครบ หรืออายุไม่ถึง 20 ปี (สูตรผู้ใหญ่) */
+  function energyOf(kg, { height: cm, age, sex, act } = S.settings()) {
+    if (!kg || !cm || !(age >= 20) || !['m', 'f'].includes(sex)) return null;
+    const bmr = Math.round(sex === 'm' ? 66 + 13.7 * kg + 5 * cm - 6.8 * age : 665 + 9.6 * kg + 1.8 * cm - 4.7 * age), a = ACTS[act];
+    return bmr > 0 ? { bmr, tdee: a ? Math.round(a[0] * bmr) : null } : null;
+  }
+  function energyHtml(kg) {
+    const e = energyOf(kg), act = S.settings().act, n = v => v.toLocaleString('en-US');
+    if (!e) return '';
+    return `<div class="en-box">
+        <h3>พลังงานที่ร่างกายใช้ต่อวัน</h3>
+        <div class="en-row"><span>ขณะพัก <small>(BMR)</small></span><b class="num">${n(e.bmr)}</b><small>แคล</small></div>
+        <div class="en-row"><span>รวมกิจกรรม <small>(TDEE)</small></span>${e.tdee ? `<b class="num">${n(e.tdee)}</b><small>แคล</small>` : '<small>เลือกกิจกรรมก่อน</small>'}</div>
+        <label class="field"><span>กิจกรรมในแต่ละวัน</span><select id="enAct"><option value="" ${ACTS[act] ? '' : 'selected'} disabled>แตะเพื่อเลือก</option>${ACTS.map((x, i) => `<option value="${i}" ${act === i ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></label>
+        <p class="hint">ค่าประมาณ ไม่ใช่เป้าหมายการกิน ให้ทำตามที่แพทย์แนะนำ<br>สูตร Harris-Benedict อ้างอิงโปรแกรมคำนวณของ รพ.เพชรเวช</p>
+      </div>`;
+  }
   function bmiCard() {
     const st = S.settings(), w = lastWeight(), b = w && bmiOf(w.value);
     if (!b) return '';
@@ -121,6 +142,7 @@
         ${b.label ? `<div class="bmi-bar" aria-hidden="true"><i style="left:${pos.toFixed(1)}%"></i>${BMI_LV.map((x, i) => `<span style="flex:${[3.5, 4.5, 2, 5, 5][i]};background:${x[3]}"></span>`).join('')}${BMI_LV.slice(0, 4).map(x => `<em style="left:${(x[0] - 15) * 5}%">${x[0]}</em>`).join('')}</div>` : ''}
         <p class="bmi-info">ส่วนสูง <b>${r1(st.height)}</b> ซม. · น้ำหนัก <b>${r1(w.value)}</b> กก. <small>(${fmtDay(w.ts.slice(0, 10))})</small></p>
         <p class="hint">${b.label ? `น้ำหนักที่สมส่วน ${Math.ceil(18.5 * m2)}–${Math.floor(22.9 * m2)} กก.` : 'อายุต่ำกว่า 20 ปี ใช้เกณฑ์ผู้ใหญ่ไม่ได้ ให้แพทย์ดูค่า'}</p>
+        ${energyHtml(w.value)}
       </section>`;
   }
 
@@ -137,11 +159,11 @@
   /** ตัวเลขสีปกติเสมอ บอกสูง/ต่ำด้วยลูกศร */
   const bpVal = x => `<span class="bpv"><b class="num">${x.sys}/${x.dia}</b>${arrow(bpStatus(x.sys, x.dia))}</span>`;
   /** ตัวเลข + ลูกศร + คำ เช่น 145/92 ▲ สูง */
-  const bpWord = x => { const s = bpStatus(x.sys, x.dia); return `<span class="bpv"><b class="num">${x.sys}/${x.dia}</b>${s === 'normal' ? '' : `<span class="mkw">${STATUS[s].mark} ${STATUS[s].th}</span>`}</span>`; };
+  const bpWord = (x, doc) => { const s = bpStatus(x.sys, x.dia); return `<span class="bpv"><b class="num">${x.sys}/${x.dia}</b>${s === 'normal' ? '' : `<span class="mkw">${STATUS[s].mark} ${doc ? STATUS[s].th : isCrisis(x) ? SAY.crisis : SAY[s]}</span>`}</span>`; };
   /** วัด 2 ครั้ง → แสดงสองบรรทัด */
-  /** ในแอป: บอก "ค่อนข้างสูง" ต่อท้ายด้วย (รายงานแพทย์ใช้ bpWord เดิม) */
+  /** ในแอป: บอก "สูงเล็กน้อย" ต่อท้ายด้วย (รายงานแพทย์ใช้ bpWord เดิม) */
   const bpWordLv = x => (bpLevel(x.sys, x.dia) === 'raised' ? bpWord(x).replace(/<\/span>$/, `<span class="mkw rs">${STATUS.raised.th}</span></span>`) : bpWord(x));
-  const bpTwo = r => `<div class="bp2">${readings(r).map((x, i) => `<div><span>ครั้งที่ ${i + 1}</span>${bpWord(x)}</div>`).join('')}</div>`;
+  const bpTwo = (r, doc) => `<div class="bp2">${readings(r).map((x, i) => `<div><span>ครั้งที่ ${i + 1}</span>${bpWord(x, doc)}</div>`).join('')}</div>`;
 
   function bpStats(list) {
     const all = list.flatMap(r => readings(r).map(x => ({ ...x, ts: r.ts }))), p = all.map(r => r.pulse).filter(v => v);
@@ -342,7 +364,7 @@
   const chartW = () => (paper ? 704 : Math.round(Math.min(760, Math.max(300, main.clientWidth - 64))));
 
   const periodChip = p => `<span class="pchip" style="--c:${PERIODS[p].color}">${PERIODS[p].th}</span>`;
-  const statusBadge = st => `<span class="badge ${st}">${STATUS[st].mark} ${STATUS[st].th}</span>`;
+  const statusBadge = (st, doc, crisis) => `<span class="badge ${st}">${STATUS[st].mark} ${doc ? STATUS[st].th : crisis ? SAY.crisis : SAY[st]}</span>`;
   const empty = msg => `<div class="empty">${Mascot('plaster')}<span>${msg}</span></div>`;
 
   /* ---------------- router ---------------- */
@@ -366,28 +388,86 @@
     askSex();
     updateReminderBar();
   }
-  /* ---------- ตัวการ์ตูนประจำหน้า ---------- */
+  /* ---------- ตัวการ์ตูนประจำหน้า: ยืนคุยกับเรา ไม่มีกรอบ · แตะตัว = เล่าเรื่องต่อไป · แตะคำตอบ = ตอบกลับ (ไม่เก็บคำตอบ) ----------
+     ask: [ปุ่ม, หัวข้อ, ข้อความ, หน้าตา] · tips: [หัวข้อ, ข้อความ] วนไปเรื่อยๆ */
   const HEROES = {
-    height: ['scale', 'ขอส่วนสูงหน่อยนะ', 'ใช้คำนวณ BMI ให้อัตโนมัติ', '#d8f3ee'],
-    welcome: ['heart', 'ยินดีต้อนรับ', 'บอกหมอหัวใจหน่อยว่าคุณคือใคร', '#ffe3e8'],
-    bp: ['heart', '', 'นั่งพักนิ่งๆ 5 นาทีก่อนวัดนะ', '#ffe3e8'],
-    meals: ['apple', 'มื้อนี้กินอะไรดี', 'ลดเค็มลงหน่อย ดีต่อความดัน', '#e3f7d9'],
-    sleep: ['moon', 'เมื่อคืนหลับดีไหม', 'นอนให้ได้วันละ 7–8 ชั่วโมงนะ', '#e9e5ff'],
-    labs: ['drop', 'ผลเลือดเป็นอย่างไรบ้าง', 'จดไว้ที่นี่ หมอถามก็ตอบได้เลย', '#ffe3e8'],
-    summary: ['pill', 'มาดูผลกัน', 'ยิ่งวัดครบ ผลยิ่งแม่น', '#d9f1fb'],
-    report: ['board', 'พร้อมไปหาหมอแล้ว', 'ส่งออก PDF ให้หมอดูได้เลย', '#ffefd2'],
-    card: ['yay', 'บัตรของฉัน', 'ใส่รูปและแต่งบัตรได้ตามใจ', '#d9f1fb'],
-    settings: ['plaster', 'ปรับให้ถนัดมือ', 'แก้ข้อมูลและขนาดตัวอักษรได้ที่นี่', '#ffeadb'],
+    height: { who: 'scale', t: 'ขอส่วนสูงหน่อยนะ', s: 'ใช้คำนวณ BMI ให้อัตโนมัติ', tips: [['ไม่แน่ใจก็ไม่เป็นไร', 'ใส่ค่าโดยประมาณได้เลย']] },
+    welcome: { who: 'heart', t: 'ยินดีต้อนรับ', s: 'บอกหมอหัวใจหน่อยว่าคุณคือใคร', tips: [['กรอกครั้งเดียวพอ', 'แก้ทีหลังได้ในตั้งค่า'], ['ไม่ต้องห่วงนะ', 'ข้อมูลเก็บในเครื่องนี้เท่านั้น']] },
+    bp: { who: 'heart', t: () => `สวัสดี ${S.settings().name.split(/\s+/)[0]}`,
+      s: () => { const p = suggestPeriod(nowLocal()); return S.list('bp', today(), today()).some(r => r.period === p) ? `วัดช่วง${PERIODS[p].th}แล้ว เก่งมาก รู้สึกยังไงบ้าง` : 'วันนี้รู้สึกยังไงบ้าง'; },
+      ask: [['สบายดี', 'ดีใจจังเลย', 'วัดความดันไว้ทุกวัน จะได้สบายใจ', 'yay'],
+        ['ไม่ค่อยสบาย', 'นั่งพักก่อนนะ', () => `แล้ววัดความดันดู ถ้าเจ็บหน้าอก แขนขาอ่อนแรง หรือพูดไม่ชัด โทร ${TEL}`, 'heartLow']],
+      tips: [['ก่อนวัด', 'นั่งพักนิ่งๆ 5 นาทีนะ'], ['ตอนวัด', 'นั่งพิงหลัง วางแขนระดับหัวใจ ไม่พูดคุย'], ['จะวัดแล้วใช่ไหม', 'แตะปุ่มฟ้า “วัดความดัน” ได้เลย']] },
+    meals: { who: 'apple', t: 'มื้อนี้กินอะไรดี', s: 'เลือกเมนูข้างล่างได้เลย',
+      ask: [['ขอคำแนะนำ', 'ลดเค็มลงหน่อย', 'ชิมก่อนปรุง ดีต่อความดัน']],
+      tips: [['น้ำซุป น้ำจิ้ม', 'มีโซเดียมเยอะ เหลือไว้บ้างก็ดี'], ['เติมผักสักหน่อย', 'อิ่มสบายท้อง']] },
+    sleep: { who: 'moon', t: 'เมื่อคืนหลับดีไหม', s: 'เล่าให้ฟังหน่อย',
+      ask: [['หลับดี', 'เยี่ยมไปเลย', 'จดเวลานอนไว้ด้วยนะ', 'moonGood'], ['หลับไม่ดี', 'ไม่เป็นไรนะ', 'คืนนี้ลองเข้านอนให้ตรงเวลา ถ้าเป็นหลายคืน เล่าให้หมอฟังได้', 'moonPoor']],
+      tips: [['นอนให้พอ', 'วันละ 7–8 ชั่วโมงนะ'], ['ก่อนนอน', 'วางมือถือ ปิดไฟ จะหลับง่ายขึ้น']] },
+    labs: { who: 'drop', t: 'ไปเจาะเลือดมาหรือยัง', s: 'จดไว้ที่นี่ หมอถามก็ตอบได้เลย',
+      ask: [['กรอกยังไง', 'ดูจากใบผลตรวจ', 'กรอกเท่าที่มี ช่องไหนไม่มี ข้ามได้']], tips: [['ถ้าอ่านผลไม่เข้าใจ', 'เก็บไว้ถามคุณหมอได้นะ']] },
+    summary: { who: 'pill', t: 'มาดูผลกัน', s: 'ยิ่งวัดครบ ผลยิ่งแม่น',
+      ask: [['ดูยังไง', 'เลือกข้างล่างนี้', 'รายวัน รายสัปดาห์ หรือรายเดือน']], tips: [['ค่าขึ้นลงบ้าง', 'เป็นเรื่องธรรมดา หมอดูจากหลายๆ วัน']] },
+    report: { who: 'board', t: 'พร้อมไปหาหมอแล้ว', s: 'ส่งให้หมอดูได้เลย',
+      ask: [['ส่งยังไง', 'ง่ายนิดเดียว', 'แตะ “ส่ง PDF ให้หมอ” แล้วเลือก LINE']], tips: [['ส่งประจำ', 'อาทิตย์ละครั้ง หรือเดือนละครั้งก็ได้']] },
+    card: { who: 'yay', t: 'บัตรของฉัน', s: 'ใส่รูปและแต่งบัตรได้ตามใจ', tips: [['สวยแล้ว', 'เลือกกรอบที่ชอบได้เลย']] },
+    settings: { who: 'plaster', t: 'ปรับให้ถนัดมือ', s: 'อยากปรับอะไรบอกได้',
+      ask: [['ตัวหนังสือเล็กไป', 'ปรับได้เลย', 'เลื่อนลงไปที่ “ขนาดตัวอักษรและปุ่ม”']], tips: [['อย่าลืมนะ', 'เก็บไฟล์ข้อมูลสำรองไว้บ้าง']] },
+  };
+  /** แบ่งคำให้ค่อยๆ ขึ้นทีละคำเหมือนกำลังพูด (ข้อความเต็มอยู่ในหน้าครบตั้งแต่แรก) */
+  const seg = window.Intl && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
+  function heroWords(el, from) {
+    let n = from;
+    [...el.childNodes].forEach(node => {
+      if (node.nodeType !== 3) { node.classList.add('hw'); node.style.setProperty('--i', n++); return; }
+      const f = document.createDocumentFragment();
+      (seg ? [...seg.segment(node.data)].map(x => x.segment) : [node.data]).forEach(w => { const s = document.createElement('span'); s.className = 'hw'; s.style.setProperty('--i', n++); s.textContent = w; f.append(s); });
+      node.replaceWith(f);
+    });
+    return n;
+  }
+  let heroTip = 0;
+  /** พูด: ข้อความขึ้นทีละคำ + ขยับปาก · who = หน้าตาตอนพูด · ask = ปุ่มคำตอบ */
+  function heroSay(who, title, text, ask) {
+    const box = $('#hero'), b = $('.hero-say b', box), s = $('.hero-line', box), pal = $('.hero-pal', box);
+    if (pal.dataset.w !== who) { pal.classList.toggle('swap', !!pal.dataset.w); pal.dataset.w = who; $('.hero-body', pal).innerHTML = Mascot(who); }
+    b.textContent = title; s.innerHTML = text;
+    const n = heroWords(s, heroWords(b, 0));
+    $('.hero-ask', box).innerHTML = (ask || []).map((q, i) => `<button type="button" data-q="${i}">${q[0]}</button>`).join('');
+    pal.classList.add('talk');
+    clearTimeout(heroSay.t); heroSay.t = setTimeout(() => pal.classList.remove('talk'), 300 + n * 70);
+  }
+  const heroHop = (kind = 'hop') => {
+    const pal = $('.hero-pal'); if (!pal || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    pal.classList.remove('hop', 'nod'); void pal.offsetWidth; pal.classList.add(kind);
+    if (kind !== 'hop') return;
+    const fx = document.createElement('span'); fx.className = 'hero-fx';
+    fx.innerHTML = [0, 1, 2, 3, 4].map(i => `<svg viewBox="0 0 24 24" style="--x:${[-46, -24, 2, 28, 48][i]}px;--y:${[-34, -58, -68, -56, -32][i]}px;--d:${i * 40}ms"><path d="M12 21C4 15 2 11 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 3-2 7-10 13z" fill="${['#ff6b81', '#ffc928', '#19b5c4', '#ff8fa3', '#8b7cf6'][i]}"/></svg>`).join('');
+    pal.append(fx); setTimeout(() => fx.remove(), 1000);
   };
   function drawHero(key) {
-    const box = $('#hero'), [who, title, sub, bg] = HEROES[key] || HEROES.bp;
-    const t = title || `สวัสดี ${S.settings().name.split(/\s+/)[0]}`;
-    box.hidden = false;
-    if (box.dataset.k === key + t) return; // หน้าเดิม ไม่ต้องวาดซ้ำ
-    box.dataset.k = key + t;
-    box.style.setProperty('--hb', bg);
-    box.innerHTML = `<div class="hero-in">${Mascot(who)}<p class="hero-say"><b>${esc(t)}</b><span>${sub}</span></p></div>`;
+    const box = $('#hero'), h = HEROES[key] || HEROES.bp, val = v => (typeof v === 'function' ? v() : v), t = val(h.t), s = val(h.s);
+    box.hidden = false; drawHero.key = key;
+    if (box.dataset.k === key + t + s) return; // หน้าเดิม ไม่ต้องวาดซ้ำ (คุยค้างไว้ถึงไหนก็อยู่ตรงนั้น)
+    box.dataset.k = key + t + s; heroTip = 0;
+    box.innerHTML = `<div class="hero-in"><button type="button" class="hero-pal" aria-label="แตะเพื่อคุยกับตัวการ์ตูน"><span class="hero-body"></span></button>
+      <div class="hero-say"><p aria-live="polite"><b></b><span class="hero-line"></span></p><div class="hero-ask"></div></div></div>`;
+    heroSay(h.who, t, s, h.ask);
+    $('.hero-pal', box).addEventListener('click', () => { const x = h.tips[heroTip++ % (h.tips.length + 1)]; heroHop(); if (x) heroSay(h.who, x[0], x[1]); else heroSay(h.who, t, s, h.ask); });
+    $('.hero-ask', box).addEventListener('click', e => {
+      const q = e.target.closest('[data-q]'); if (!q) return;
+      const [, a, c, face] = h.ask[q.dataset.q], sad = face === 'heartLow' || face === 'moonPoor';
+      heroHop(sad ? 'nod' : 'hop'); heroSay(face || h.who, a, val(c));
+      $('.hero-pal', box).focus({ preventScroll: true });
+    });
   }
+  // แตะตรงไหน ตาก็มองตามไป
+  document.addEventListener('pointerdown', e => {
+    const pal = $('.hero-pal'); if (!pal) return;
+    const r = pal.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, d = Math.hypot(x, y) || 1, k = d < 50 ? 0 : 3.2;
+    pal.style.setProperty('--lx', `${(x / d * k).toFixed(1)}px`); pal.style.setProperty('--ly', `${(y / d * k).toFixed(1)}px`);
+    clearTimeout(heroHop.t); heroHop.t = setTimeout(() => { pal.style.setProperty('--lx', '0px'); pal.style.setProperty('--ly', '0px'); }, 1600);
+  }, { passive: true });
 
   /* ---------- สลับหน้า: เลื่อนเข้าตามทิศของเมนู (ใช้เฉพาะ transform/opacity ให้ลื่น) ---------- */
   const ORDER = ['bp', 'meals', 'health', 'summary', 'report', 'settings', 'card'];
@@ -470,19 +550,18 @@
     const lateList = PERIOD_KEYS.filter(p => todayStatus[p] === 'late');
     el.innerHTML = `
       <section class="card">
-        <div class="card-head"><h1>ความดันโลหิต</h1></div>
+        <div class="card-head"><h1>ความดันโลหิต</h1><span class="head-chip">วันนี้วัดแล้ว ${PERIOD_KEYS.filter(p => todayStatus[p] === 'done').length} จาก ${PERIOD_KEYS.length}</span></div>
         <div class="day-cards" role="list" aria-label="สถานะการวัดวันนี้">
           ${PERIOD_KEYS.map(p => {
             const st = todayStatus[p];
-            const txt = { done: '✓ วัดแล้ว', late: 'ยังไม่วัด', wait: `${S.settings().reminders[p]} น.` }[st];
+            const txt = { done: 'วัดแล้ว', late: 'ยังไม่วัด', wait: `${S.settings().reminders[p]} น.` }[st];
             return `<div role="listitem" class="dcard ${st}" style="--c:${PERIODS[p].color}">${Mascot.scene(p)}<b>${PERIODS[p].th}</b><small>${txt}</small></div>`;
           }).join('')}
         </div>
-        ${lateList.length ? `<div class="day-note late">${Mascot('clock')}<span><b>ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(' ').replace(/ (\S+)$/, ' และ$1')}</b></span></div>`
-          : PERIOD_KEYS.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}
+        ${PERIOD_KEYS.every(p => todayStatus[p] === 'done') ? `<div class="day-note ok">${Mascot('yay')}<span><b>วันนี้วัดครบแล้ว</b><small>เก่งมาก พรุ่งนี้มาวัดกันอีกนะ</small></span></div>` : ''}
         <div class="bp-start">
-          <button type="button" class="btn primary big bp-go" id="bpGo">${Mascot('heart')}<span>วัดความดัน</span></button>
-          <button type="button" class="btn ghost big" id="exGo">กรอกน้ำหนัก น้ำตาล</button>
+          <button type="button" class="btn primary big bp-go" id="bpGo"><i class="bp-face">${Mascot('heart')}</i><span class="bp-t"><b>วัดความดัน</b>${lateList.length ? `<small>ยังไม่ได้วัดช่วง${lateList.map(p => PERIODS[p].th).join(' ').replace(/ (\S+)$/, ' และ$1')}</small>` : ''}</span><svg class="bp-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="btn ghost big" id="exGo">${Mascot('scale')}กรอกน้ำหนัก น้ำตาล</button>
         </div>
       </section>
 
@@ -491,6 +570,11 @@
         <div id="bpList" class="list"></div>
       </section>`;
     $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
+    $('.bmi-card', el)?.addEventListener('change', e => {
+      if (e.target.id !== 'enAct') return;
+      S.setSettings({ act: Number(e.target.value) });
+      $('.en-box', el).outerHTML = energyHtml(lastWeight().value); $('#enAct', el).focus();
+    });
 
     $('#bpGo', el).addEventListener('click', askRest);
     $('#exGo', el).addEventListener('click', () => bpForm(null, true));
@@ -637,7 +721,7 @@
       const t = S.settings().thresholds;
       const msg = { high: `สูงกว่าเกณฑ์ (≥ ${t.sysHigh}/${t.diaHigh})`, low: `ต่ำกว่าเกณฑ์ (< ${t.sysLow}/${t.diaLow})`, raised: `ยังไม่ถึงเกณฑ์สูง (${t.sysHigh}/${t.diaHigh})`, normal: 'อยู่ในเกณฑ์ปกติ' }[st];
       box.className = `live-status ${st}`;
-      box.innerHTML = `${statusBadge(st)} <span>${msg}</span>`;
+      box.innerHTML = `${statusBadge(st, false, anyCrisis(cur))} <span>${msg}</span>`;
     };
     attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
     if (!rec) {
@@ -702,7 +786,7 @@
         if (!ok) { toast(GONE, 'warn'); return; }
         toast('แก้ไขเรียบร้อย', 'ok');
         const now = S.get('bp', rec.id);
-        if (now && anyCrisis(now)) bpAlert(now, 'high'); // แก้เป็นค่าสูงอันตราย ต้องเตือนเหมือนตอนบันทึกใหม่
+        if (now && anyCrisis(now)) bpAlert(now, 'high'); // แก้เป็นค่าสูงมาก ต้องเตือนเหมือนตอนบันทึกใหม่
         return;
       }
       const saved = S.add('bp', data);
@@ -757,7 +841,7 @@
     const box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<div class="modal alert ${crisis ? 'crisis' : st}" role="alertdialog" aria-modal="true" aria-labelledby="alTitle">
-        <div class="al-pal">${Mascot(crisis ? 'danger' : st === 'low' ? 'heartLow' : 'heartHigh')}</div>
+        <div class="al-pal">${Mascot(st === 'low' && !crisis ? 'heartLow' : 'heartHigh')}</div>
         <h2 id="alTitle">${title}</h2>
         ${two ? bpTwo(rec) : `<div class="bp2 one"><div>${bpWord(rec)}</div></div>`}
         ${body}
@@ -794,7 +878,7 @@
         <div class="item-meta">${periodChip(r.period)} ${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
         ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
       </div>
-      ${statusBadge(st)}
+      ${statusBadge(st, false, anyCrisis(r))}
       <div class="item-act">
         <button class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>
         <button class="btn danger sm" data-del="${r.id}">ลบ</button>
@@ -1062,8 +1146,7 @@
       <section class="card">
         <div class="card-head">
           <h1>${editRec ? 'แก้ไขมื้ออาหาร' : 'บันทึกการกิน'}</h1>
-          ${editRec ? '' : `<div class="kcal-today" aria-label="วันนี้กินไปแล้ว"><small>วันนี้</small><b class="num">${todayK != null ? kc(todayK) : '–'}</b><small>แคล</small>
-            ${todayN ? '' : '<span class="kt-na"><small>/ โซเดียม</small> <b class="num">–</b> <small>มก.</small></span>'}</div>`}
+          ${editRec ? '' : todayK != null ? `<span class="head-chip">วันนี้ <b class="num">${kc(todayK)}</b> แคล</span>` : S.list('meals', today(), today()).length ? '<span class="head-chip">วันนี้จดแล้ว</span>' : '<span class="head-chip soft">วันนี้ยังไม่ได้จด</span>'}
         </div>
         ${!editRec && todayN ? naMeter(todayN) : ''}
         <form id="mealForm" novalidate>
@@ -1117,7 +1200,7 @@
         const ms = todayMeals.filter(m => m.meal === k && m.id !== D.editing);
         const kk = ms.reduce((a, m) => a + (m.kcal || 0), 0);
         return `<div role="listitem" class="mpill ${ms.length ? 'done' : ''}" style="--c:${MEAL_COLORS[k]}">
-          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k].replace('มื้อ', '')}</b><small>${ms.length ? `✓ ${kk ? `${kc(kk)} แคล` : 'บันทึกแล้ว'}` : 'ยังไม่มี'}</small></span></div>`;
+          ${Mascot.scene(MEAL_ART[k])}<span class="mp-t"><b>${MEALS[k].replace('มื้อ', '')}</b><small>${ms.length ? (kk ? `${kc(kk)} แคล` : 'บันทึกแล้ว') : 'ยังไม่มี'}</small></span></div>`;
       }).join('');
     };
 
@@ -1367,9 +1450,9 @@
     { k: 'egfr', th: 'การทำงานของไต', code: 'eGFR', unit: 'mL/min', min: 1, max: 200, ref: '≥ 90', line: 60, low: true, rule: v => (v < 60 ? 'bad' : v < 90 ? 'warn' : 'ok') },
     { k: 'uric', th: 'กรดยูริก', code: 'Uric acid', unit: 'mg/dL', min: 0.5, max: 25, ref: '≤ 7', line: 7, rule: v => (v > 7 ? 'bad' : 'ok') },
   ];
-  const labStatus = (L, v) => {
+  const labStatus = (L, v, doc) => { // doc = คำเดิมในรายงานแพทย์
     const st = L.rule(v);
-    const label = st === 'ok' ? 'ปกติ' : L.low ? (st === 'bad' ? 'ต่ำ' : 'ลดลงเล็กน้อย') : st === 'bad' ? 'สูง' : 'ค่อนข้างสูง';
+    const label = st === 'ok' ? 'ปกติ' : L.low ? (st === 'bad' ? (doc ? 'ต่ำ' : SAY.low) : 'ลดลงเล็กน้อย') : st === 'bad' ? (doc ? 'สูง' : SAY.high) : doc ? 'ค่อนข้างสูง' : SAY.raised;
     return [st, label];
   };
   const labVal = v => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
@@ -1595,7 +1678,7 @@
       if (ex) S.update('labs', ex.id, { values: { ...ex.values, ...values }, note: f.note.value.trim() || ex.note });
       else S.add('labs', { ts: `${f.date.value}T00:00`, values, note: f.note.value.trim() });
       const bad = LABS.filter(L => values[L.k] != null && L.rule(values[L.k]) === 'bad');
-      if (bad.length) toast(`บันทึกแล้ว · ${bad.map(L => L.code).join(', ')} ผิดปกติ ควรปรึกษาแพทย์`, 'warn');
+      if (bad.length) toast(`บันทึกแล้ว · ${bad.map(L => L.code).join(', ')} ผิดปกติ โปรดติดต่อแพทย์`, 'warn');
       else cheer('drop', 'บันทึกผลเลือดแล้ว', 'อย่าลืมเอาไปให้หมอดูนะ');
       render();
     });
@@ -1677,7 +1760,7 @@
 
   /** ภาพรวมช่วงเวลา: ค่าที่วัดล่าสุด + คำสรุปจากจำนวนรอบ + สัดส่วนแต่ละระดับ */
   function overview(list, forDoctor) { // รายงานแพทย์คงแบบเดิม 3 ระดับ
-    const lv = forDoctor ? recStatus : recLevel;
+    const lv = forDoctor ? recStatus : recLevel, W = forDoctor ? { high: STATUS.high.th, low: STATUS.low.th, crisis: 'สูงอันตราย' } : SAY;
     const last = list[list.length - 1], st = lv(last), n = list.length;
     const cnt = k => list.filter(r => lv(r) === k).length;
     const nN = cnt('normal'), nR = cnt('raised'), nH = cnt('high'), nL = cnt('low');
@@ -1686,26 +1769,26 @@
     const verdict = !nH && !nL && !nR ? 'อยู่ในเกณฑ์ปกติทุกรอบ'
       : nH >= nL && nH / n >= 0.25 ? `สูงกว่าเกณฑ์ ${nH} จาก ${n} รอบ ควรปรึกษาแพทย์`
       : nL / n >= 0.25 ? `ต่ำกว่าเกณฑ์ ${nL} จาก ${n} รอบ ควรปรึกษาแพทย์`
-      : nR && nR >= nN ? `ค่อนข้างสูง ${nR} จาก ${n} รอบ${nH || nL ? '' : ' ยังไม่มีค่าถึงเกณฑ์สูง'}`
+      : nR && nR >= nN ? `สูงเล็กน้อย ${nR} จาก ${n} รอบ${nH || nL ? '' : ' ยังไม่มีค่าถึงเกณฑ์สูง'}`
       : nN / n > 0.5 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : `อยู่ในเกณฑ์ปกติ ${nN} จาก ${n} รอบ`;
-    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(anyCrisis(last) ? 'danger' : { high: 'heartHigh', low: 'heartLow', raised: 'heartMid', normal: 'yay' }[st])}</span>
+    return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(anyCrisis(last) ? 'heartHigh' : { high: 'heartHigh', low: 'heartLow', raised: 'heartMid', normal: 'yay' }[st])}</span>
         <div class="ov-main">
           <span class="ov-label">วัดล่าสุด · ${fmtDay(last.ts.slice(0, 10), { year: undefined })} ${PERIODS[last.period].th}</span>
-          ${last.r2 ? bpTwo(last) : `<b class="ov-val num">${last.sys}<span>/</span>${last.dia}</b>`}
+          ${last.r2 ? bpTwo(last, forDoctor) : `<b class="ov-val num">${last.sys}<span>/</span>${last.dia}</b>`}
           <span class="ov-unit">mmHg${last.pulse ? ` · ชีพจร ${last.pulse}` : ''}</span>
         </div>
-        <div class="ov-side">${statusBadge(st)}</div>
+        <div class="ov-side">${statusBadge(st, forDoctor, anyCrisis(last))}</div>
       </div>
       <p class="ov-verdict">${verdict}</p>
-      ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
-      <div class="dist" role="img" aria-label="ปกติ ${nN} ครั้ง ${forDoctor ? '' : `ค่อนข้างสูง ${nR} ครั้ง `}สูง ${nH} ครั้ง ต่ำ ${nL} ครั้ง">
+      ${nC ? `<p class="ov-crisis">▲ มีค่า${W.crisis} ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
+      <div class="dist" role="img" aria-label="ปกติ ${nN} ครั้ง ${forDoctor ? '' : `สูงเล็กน้อย ${nR} ครั้ง `}${W.high} ${nH} ครั้ง ${W.low} ${nL} ครั้ง">
         ${nN ? `<i class="normal" style="flex:${nN}"></i>` : ''}${nR ? `<i class="raised" style="flex:${nR}"></i>` : ''}${nH ? `<i class="high" style="flex:${nH}"></i>` : ''}${nL ? `<i class="low" style="flex:${nL}"></i>` : ''}
       </div>
       <div class="dist-legend">
         <span class="normal"><i></i>ปกติ <b>${nN}</b> <small>(${pct(nN)}%)</small></span>
-        ${forDoctor ? '' : `<span class="raised"><i></i>ค่อนข้างสูง <b>${nR}</b> <small>(${pct(nR)}%)</small></span>`}
-        <span class="high"><i></i>สูง <b>${nH}</b> <small>(${pct(nH)}%)</small></span>
-        <span class="low"><i></i>ต่ำ <b>${nL}</b> <small>(${pct(nL)}%)</small></span>
+        ${forDoctor ? '' : `<span class="raised"><i></i>สูงเล็กน้อย <b>${nR}</b> <small>(${pct(nR)}%)</small></span>`}
+        <span class="high"><i></i>${W.high} <b>${nH}</b> <small>(${pct(nH)}%)</small></span>
+        <span class="low"><i></i>${W.low} <b>${nL}</b> <small>(${pct(nL)}%)</small></span>
         <span class="tot">วัดทั้งหมด <b>${n}</b> รอบ</span>
       </div>`;
   }
@@ -1716,7 +1799,7 @@
       const rs = list.filter(r => r.period === p), s = bpStats(rs);
       return `<div class="prow" style="--c:${PERIODS[p].color}">
         ${Mascot.scene(p)}<div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
-        ${s.n ? `<div class="prow-top num">${bpWord(s.top)}<small>สูงสุด ${onDay(s.top)}</small></div>
+        ${s.n ? `<div class="prow-top num">${forDoctor ? bpWord(s.top, true) : bpVal(s.top)}<small>สูงสุด ${onDay(s.top)}</small></div>
         <div class="prow-range num">${bpVal(s.low)}<small>ต่ำสุด ${onDay(s.low)}</small></div>
         <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : `✓<small>${!forDoctor && rs.some(r => recLevel(r) === 'raised') ? 'ไม่ถึงเกณฑ์สูง' : 'ปกติ'}</small>`}</div>`
         : '<div class="prow-none">ไม่มีการวัด</div>'}
@@ -1754,7 +1837,7 @@
   /** สรุปของวันนั้นบรรทัดเดียว ให้เห็นภาพรวมได้ทันทีโดยไม่ต้องไล่อ่านทีละบรรทัด */
   function dayHeadline(bp, mt, sl, meals, nC, nAbn) {
     const parts = [];
-    if (bp.length) parts.push(`วัดความดัน ${bp.length} ครั้ง${nC ? ` · <b class="c-high">สูงอันตราย ${nC} ครั้ง</b>` : nAbn ? ` · <b class="c-high">ผิดปกติ ${nAbn} ครั้ง</b>` : bp.some(r => recLevel(r) === 'raised') ? ' · ค่อนข้างสูง' : ' · ปกติ'}`);
+    if (bp.length) parts.push(`วัดความดัน ${bp.length} ครั้ง${nC ? ` · <b class="c-high">${SAY.crisis} ${nC} ครั้ง โปรดติดต่อแพทย์</b>` : nAbn ? ` · <b class="c-high">ผิดปกติ ${nAbn} ครั้ง โปรดติดต่อแพทย์</b>` : bp.some(r => recLevel(r) === 'raised') ? ' · สูงเล็กน้อย' : ' · ปกติ'}`);
     const w = ofKind(mt, 'weight'), g = ofKind(mt, 'glucose');
     if (w.length) parts.push(`น้ำหนัก ${r1(w[w.length - 1].value)} กก.`);
     if (g.length) parts.push(`น้ำตาล ${g[g.length - 1].value} mg/dL`);
@@ -1793,7 +1876,7 @@
       naps.length && line('moonOk', 'งีบ', `<b>${fmtDur(naps.reduce((a, r) => a + r.mins, 0))}</b>`),
       meals.length && line('apple', 'อาหาร', `<b>${meals.length} มื้อ</b>${k != null ? `<small>${kc(k)} แคล</small>` : ''}${n ? `<small class="${n.mg > NA_LIMIT ? 'na-high' : ''}">โซเดียม ${naNum(n)} มก.${n.mg > NA_LIMIT ? ' เกินเกณฑ์' : ''}</small>` : ''}`),
     ].filter(Boolean).join('');
-    const tag = crisis ? ['bad', 'สูงอันตราย'] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.some(r => recLevel(r) === 'raised') ? ['mid', 'ความดันค่อนข้างสูง'] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
+    const tag = crisis ? ['bad', `ความดัน${SAY.crisis}`] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.some(r => recLevel(r) === 'raised') ? ['mid', 'ความดันสูงเล็กน้อย'] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
     return `<article class="dy-card ${abn ? 'abn' : ''}" aria-labelledby="dy-${d}">
         ${dayHead(d, tag)}
         <div class="dy-body">
@@ -1841,7 +1924,7 @@
         <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge(bp.some(r => recLevel(r) === 'raised') ? 'raised' : 'normal')}</div>
         ${PERIOD_KEYS.map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
           `<div class="sd-bp">${readings(r).map(bpWordLv).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
-        ${nC ? `<p class="ov-crisis">▲ มีค่าสูงอันตราย ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
+        ${nC ? `<p class="ov-crisis">▲ มีค่า${SAY.crisis} ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       </section>
       <section class="card"><h2>น้ำหนัก น้ำตาล การนอน</h2>
         ${row(Mascot('scale'), 'น้ำหนัก', ofKind(mt, 'weight').map(m => `<div><b class="num">${r1(m.value)}</b> กก.<small>${bmiOf(m.value) ? `${bmiTxt(bmiOf(m.value))} · ` : ''}${timeOf(m.ts)} น.</small>${act('metrics', m)}</div>`))}
@@ -1897,7 +1980,7 @@
           <button class="btn ghost sm" data-w="-1" ${weekOffset === 0 ? 'disabled' : ''} aria-label="สัปดาห์ถัดไป">ถัดไป ›</button>
         </div>
         <p class="sd-headline">${(() => { const m = days.filter(dd => PERIOD_KEYS.some(p => at(dd, p).length)).length;
-          return m ? `วัดความดันแล้ว ${m} จาก 7 วัน${abnDays.length ? ` · <b class="c-high">ผิดปกติ ${abnDays.length} วัน</b>` : ''}` : 'ยังไม่ได้วัดความดันในช่วงนี้'; })()}</p>
+          return m ? `วัดความดันแล้ว ${m} จาก 7 วัน${abnDays.length ? ` · <b class="c-high">ผิดปกติ ${abnDays.length} วัน โปรดติดต่อแพทย์</b>` : ''}` : 'ยังไม่ได้วัดความดันในช่วงนี้'; })()}</p>
         ${list.length ? overview(list) : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${has.length ? `<h2 class="dy-title">ทีละวัน</h2>
@@ -2279,7 +2362,7 @@
       ${overview(list, true)}
       ${avgTable(list)}`}
       <div class="sh-find">${list.length ? findings(list, from, to) : ''}${lifeFindings(metrics, sleeps, kDays, nDays)}</div>
-      ${lab ? `<p class="sh-lab"><b>ผลเจาะเลือดล่าสุด</b> (${fmtDay(lab.ts.slice(0, 10))}) ${LABS.filter(L => lab.values[L.k] != null).map(L => { const v = lab.values[L.k], q = labStatus(L, v); return `${L.code} ${q[0] === 'ok' ? labVal(v) : `<b>${labVal(v)} ${q[1]}</b>`}`; }).join(' · ')}</p>` : ''}
+      ${lab ? `<p class="sh-lab"><b>ผลเจาะเลือดล่าสุด</b> (${fmtDay(lab.ts.slice(0, 10))}) ${LABS.filter(L => lab.values[L.k] != null).map(L => { const v = lab.values[L.k], q = labStatus(L, v, true); return `${L.code} ${q[0] === 'ok' ? labVal(v) : `<b>${labVal(v)} ${q[1]}</b>`}`; }).join(' · ')}</p>` : ''}
       ${!list.length ? '' : `
       <h2>ค่าสถิติแยกตามช่วงเวลา</h2>
       <div class="rep-table">${statsTable(list)}</div><div class="rep-cards">${periodRows(list, true)}</div>
@@ -2345,7 +2428,7 @@
         <table class="report-table">
           <thead><tr><th>รายการ</th><th>ค่าปกติ</th>${labs.map(r => `<th>${fmtDay(r.ts.slice(0, 10))}</th>`).join('')}</tr></thead>
           <tbody>${LABS.filter(L => labs.some(r => r.values[L.k] != null)).map(L => `<tr><td>${L.th} <small>(${L.code}, ${L.unit})</small></td><td>${L.ref}</td>
-            ${labs.map(r => { const v = r.values[L.k]; if (v == null) return '<td>–</td>'; const st = labStatus(L, v);
+            ${labs.map(r => { const v = r.values[L.k]; if (v == null) return '<td>–</td>'; const st = labStatus(L, v, true);
               return `<td class="num">${st[0] === 'ok' ? labVal(v) : `<b>${labVal(v)} ${st[1]}</b>`}</td>`; }).join('')}</tr>`).join('')}</tbody>
         </table>` : ''}
       ${sleeps.length ? (() => {
@@ -2796,6 +2879,7 @@
         behind.forEach(b => { b.inert = false; });
         document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
         const end = () => { k.remove(); lockCard = null; };
+        $('#hero').dataset.k = ''; drawHero(drawHero.key); setTimeout(heroHop, 620); // เข้าแอปแล้วค่อยทักทาย
         if (!k.animate) { end(); return; }
         const ease = 'cubic-bezier(.3, .7, .2, 1)';
         k.style.pointerEvents = 'none';
@@ -2873,19 +2957,19 @@
         <div class="bp-cols" aria-hidden="true"><span>ค่าบน</span><span>ค่าล่าง</span></div>
         <ul class="bp-ref">
           ${[['normal', 'heart', 'ปกติ', `${t.sysLow}–${t.sysRaised - 1}`, 'และ', `${t.diaLow}–${t.diaRaised - 1}`],
-            ['raised', 'heartMid', 'ค่อนข้างสูง', `${t.sysRaised}–${t.sysHigh - 1}`, 'หรือ', `${t.diaRaised}–${t.diaHigh - 1}`],
-            ['high', 'heartHigh', 'สูง', `${t.sysHigh} ขึ้นไป`, 'หรือ', `${t.diaHigh} ขึ้นไป`],
-            ['crisis', 'danger', 'สูงอันตราย', `${CRISIS.sys} ขึ้นไป`, 'หรือ', `${CRISIS.dia} ขึ้นไป`],
-            ['low', 'heartLow', 'ต่ำ', `ต่ำกว่า ${t.sysLow}`, 'หรือ', `ต่ำกว่า ${t.diaLow}`],
+            ['raised', 'heartMid', SAY.raised, `${t.sysRaised}–${t.sysHigh - 1}`, 'หรือ', `${t.diaRaised}–${t.diaHigh - 1}`],
+            ['high', 'heartHigh', SAY.high, `${t.sysHigh} ขึ้นไป`, 'หรือ', `${t.diaHigh} ขึ้นไป`],
+            ['crisis', 'heartHigh', SAY.crisis, `${CRISIS.sys} ขึ้นไป`, 'หรือ', `${CRISIS.dia} ขึ้นไป`],
+            ['low', 'heartLow', SAY.low, `ต่ำกว่า ${t.sysLow}`, 'หรือ', `ต่ำกว่า ${t.diaLow}`],
           ].map(([k, m, n, a, w, d]) => `<li class="${k}">${Mascot(m)}<b>${n}</b><span class="num">${a}</span><i>${w}</i><span class="num">${d}</span></li>`).join('')}
         </ul>
-        <p class="hint">ถ้าค่าบนกับค่าล่างอยู่คนละระดับ แอปจะแสดงระดับที่ผิดปกติกว่า<br>แพทย์วินิจฉัยจากค่าเฉลี่ยหลายวัน ไม่ใช่ครั้งเดียว และอาจตั้งเป้าหมายต่างกันในแต่ละคน</p>
+        <p class="hint">ถ้าค่าบนกับค่าล่างอยู่คนละระดับ แอปจะแสดงระดับที่ห่างจากปกติกว่า<br>แพทย์วินิจฉัยจากค่าเฉลี่ยหลายวัน ไม่ใช่ครั้งเดียว และอาจตั้งเป้าหมายต่างกันในแต่ละคน</p>
         <details class="rp-more bp-more">
           <summary>เกณฑ์เมื่อวัดที่โรงพยาบาล</summary>
           <table class="report-table"><thead><tr><th>ระดับ</th><th>ค่าบน</th><th></th><th>ค่าล่าง</th></tr></thead>
             <tbody>${[['เหมาะสม', 'ต่ำกว่า 120', 'และ', 'ต่ำกว่า 80'], ['ปกติ', '120–129', 'และ', 'ต่ำกว่า 80'], ['กลุ่มเสี่ยง', '130–139', 'หรือ', '80–89'], ['สูง ระดับ 1', '140–159', 'หรือ', '90–99'], ['สูง ระดับ 2', '160–179', 'หรือ', '100–109'], ['สูง ระดับ 3', '180 ขึ้นไป', 'หรือ', '110 ขึ้นไป']].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>
           <p class="hint">ค่าที่โรงพยาบาลมักสูงกว่าที่บ้าน: 140/90 ที่โรงพยาบาล เทียบได้กับ 135/85 ที่บ้าน</p>
-          <p class="hint">ที่มา: สมาคมความดันโลหิตสูงแห่งประเทศไทย แนวทางวัดความดันที่บ้าน พ.ศ. 2565 และแนวทางการรักษา พ.ศ. 2567<br>“สูงอันตราย” ใช้ตัวเลขเดียวกับระดับ 3 ของโรงพยาบาล ส่วน “ต่ำ” ใช้เกณฑ์สากลทั่วไป</p>
+          <p class="hint">ที่มา: สมาคมความดันโลหิตสูงแห่งประเทศไทย แนวทางวัดความดันที่บ้าน พ.ศ. 2565 และแนวทางการรักษา พ.ศ. 2567<br>“${SAY.crisis}” ใช้ตัวเลขเดียวกับระดับ 3 ของโรงพยาบาล ส่วน “${SAY.low}” ใช้เกณฑ์สากลทั่วไป</p>
         </details>
       </section>
 

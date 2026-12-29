@@ -15,7 +15,9 @@ const Mascot = (() => {
       : mouth === 'flat' ? `<path d="M${cx - 5} ${cy + 12}h10" ${L}/>`
       : mouth === 'sad' ? `<path d="M${cx - 6} ${cy + 18}q6-7 12 0" fill="none" ${L}/>`
       : `<path d="M${cx - 5} ${cy + 8}q5 6 10 0" fill="none" ${L}/>`;
-    return `${eye(cx - gap)}${eye(cx + gap)}${eyes === 'tired' ? m : ''}${eyes === 'tired' ? '' : `<ellipse cx="${cx - gap - 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/><ellipse cx="${cx + gap + 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/>${m}`}`;
+    // ms-look = มองตามนิ้ว · ms-eyes = กะพริบตา · ms-mouth = ขยับปากตอนพูด (ขยับเฉพาะตัวบนหัวหน้าจอ)
+    const E = `<g class="ms-look"><g class="ms-eyes">${eye(cx - gap)}${eye(cx + gap)}</g></g>`, M = `<g class="ms-mouth">${m}</g>`;
+    return `${E}${eyes === 'tired' ? M : ''}${eyes === 'tired' ? '' : `<ellipse cx="${cx - gap - 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/><ellipse cx="${cx + gap + 7}" cy="${cy + 9}" rx="5" ry="3.2" fill="${cheek}" opacity=".75"/>${M}`}`;
   };
   const feet = (a, b, y) => `<path d="M${a} ${y}v7h-6M${b} ${y}v7h6" fill="none" ${L}/>`;
   const plus = (x, y, r, c) => `<path d="M${x - r} ${y}h${2 * r}M${x} ${y - r}v${2 * r}" stroke="${c}" stroke-width="${r * 0.9}" stroke-linecap="round"/>`;
@@ -118,31 +120,53 @@ const Mascot = (() => {
       <g fill="#e09a5f"><circle cx="48" cy="30" r="2.300"/><circle cx="60" cy="30" r="2.300"/><circle cx="72" cy="30" r="2.300"/><circle cx="48" cy="92" r="2.300"/><circle cx="60" cy="92" r="2.300"/><circle cx="72" cy="92" r="2.300"/></g>
       ${face(60, 57)}`,
   };
-  /* ฉากประจำช่วงเวลา: เช้า = พระอาทิตย์เพิ่งขึ้น, กลางวัน = แดดจ้าใส่แว่น, เย็น = พระจันทร์กับดาว */
-  const rays = (cx, cy, a, b, from, to, step) => {
-    let d = '';
-    for (let t = from; t <= to; t += step) {
-      const c = Math.cos(t * Math.PI / 180), s = Math.sin(t * Math.PI / 180);
-      d += `M${(cx + a * c).toFixed(1)} ${(cy + a * s).toFixed(1)}L${(cx + b * c).toFixed(1)} ${(cy + b * s).toFixed(1)}`;
-    }
-    return `<path d="${d}" stroke="#ff9f1c" stroke-width="5" stroke-linecap="round"/>`;
+  /* ฉากประจำช่วงเวลา: สีพาสเทล เส้นขอบสีเดียวกับตัว ไม่มีเส้นดำ · ตัวละครอยู่กลางภาพ ตัดเป็นสี่เหลี่ยมจัตุรัสหรือแนวนอนก็ไม่ขาด
+     (ไม่ใช้ gradient ที่ต้องอ้าง id เพราะรูปเดียวกันอยู่หลายที่ในหน้า) */
+  const BR = '#5b3a35';
+  const cute = (cx, cy, { gap = 11, eyes = 'open', mouth = 'cat', cheek = '#ff8f9c' } = {}) => {
+    const pen = `fill="none" stroke="${BR}" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"`;
+    const eye = x => (eyes === 'shut' ? `<path d="M${x - 4.5} ${cy}q4.500 4.500 9 0" ${pen}/>`
+      : eyes === 'happy' ? `<path d="M${x - 4.5} ${cy + 2}q4.500-6 9 0" ${pen}/>`
+      : `<ellipse cx="${x}" cy="${cy}" rx="4" ry="4.800" fill="${BR}"/><circle cx="${x + 1.4}" cy="${cy - 1.8}" r="1.700" fill="#fff"/><circle cx="${x - 1.3}" cy="${cy + 2}" r=".9" fill="#fff"/>`);
+    const m = mouth === 'open' ? `<path d="M${cx - 5} ${cy + 5}h10q-.5 7.500-5 7.500t-5-7.500z" fill="#e8596b" stroke="${BR}" stroke-width="2.200" stroke-linejoin="round"/>`
+      : mouth === 'cat' ? `<path d="M${cx - 5} ${cy + 5.5}q2.500 3.500 5 0q2.500 3.500 5 0" ${pen}/>`
+      : `<path d="M${cx - 3.5} ${cy + 6}q3.500 3.500 7 0" ${pen}/>`;
+    return `<ellipse cx="${cx - gap - 5}" cy="${cy + 7}" rx="4.600" ry="3" fill="${cheek}" opacity=".8"/><ellipse cx="${cx + gap + 5}" cy="${cy + 7}" rx="4.600" ry="3" fill="${cheek}" opacity=".8"/>${eye(cx - gap)}${eye(cx + gap)}${m}`;
   };
-  const cloud = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d="M6 20a8 8 0 0 1 1-16 11 11 0 0 1 20-1 9 9 0 0 1 4 17z" fill="#fff"/>`;
-  const star = (x, y, r) => `<path d="M${x} ${y - r}l${r * 0.3} ${r * 0.7} ${r * 0.7} ${r * 0.3}-${r * 0.7} ${r * 0.3}-${r * 0.3} ${r * 0.7}-${r * 0.3}-${r * 0.7}-${r * 0.7}-${r * 0.3} ${r * 0.7}-${r * 0.3}z" fill="#ffe27a"/>`;
+  const ring = (cx, cy, r, n, k, c) => Array.from({ length: n }, (_, i) => `<circle cx="${(cx + r * Math.cos(i * 2 * Math.PI / n)).toFixed(1)}" cy="${(cy + r * Math.sin(i * 2 * Math.PI / n)).toFixed(1)}" r="${k}" fill="${c}"/>`).join('');
+  const puff = (x, y, k, c = '#fff', o = 1) => `<path transform="translate(${x} ${y}) scale(${k})" opacity="${o}" d="M8 22a8 8 0 0 1-1-16 11 11 0 0 1 20-2 9 9 0 0 1 13 6 6.500 6.500 0 0 1-1 12z" fill="${c}"/>`;
+  const twinkle = (x, y, r, c = '#fff3b8') => `<path d="M${x} ${y - r}q${r * 0.18} ${r * 0.82} ${r} ${r}q${-r * 0.82} ${r * 0.18} ${-r} ${r}q${-r * 0.18} ${-r * 0.82} ${-r} ${-r}q${r * 0.82} ${-r * 0.18} ${r} ${-r}z" fill="${c}"/>`;
+  const love = (x, y, k, c) => `<path transform="translate(${x} ${y}) scale(${k})" d="M0 4C-6 0-7-3-5-5.500-3-7.500-.6-6.500 0-4.500.6-6.500 3-7.500 5-5.500 7-3 6 0 0 4z" fill="${c}"/>`;
+  const daisy = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})">${ring(0, 0, 4, 5, 2.8, '#fff')}<circle r="2.400" fill="#ffc83d"/></g>`;
   const SCENE = {
-    morning: `<rect width="120" height="100" fill="#bfe8ff"/><rect y="46" width="120" height="54" fill="#ffe3c2"/>${cloud(6, 12, 0.9)}${cloud(86, 22, 0.8)}
-      ${rays(60, 66, 36, 46, 190, 350, 20)}<circle cx="60" cy="66" r="29" fill="#ffd23f" ${L}/>${face(60, 58, { gap: 11 })}
-      <path d="M-4 104V84q30-14 62-4t66-4v28z" fill="#6cc655" ${L}/><path d="M16 92l3-6 3 6M92 92l3-6 3 6" fill="none" stroke="#2f8a3a" stroke-width="2.500" stroke-linecap="round"/>`,
-    noon: `<rect width="120" height="100" fill="#58c4f5"/>${cloud(2, 70, 0.9)}${cloud(88, 8, 0.8)}
-      ${rays(60, 50, 36, 46, 0, 330, 30)}<circle cx="60" cy="50" r="30" fill="#ffc61a" ${L}/>
-      <path d="M37 42h46" ${L}/><path d="M39 42h19v5a9 9 0 0 1-19 0zM62 42h19v5a9 9 0 0 1-19 0z" fill="${INK}" ${L}/><path d="M44 45l4 5M67 45l4 5" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/>
-      <ellipse cx="39" cy="61" rx="4.500" ry="3" fill="#ff8f6b"/><ellipse cx="81" cy="61" rx="4.500" ry="3" fill="#ff8f6b"/><path d="M52 62q8 11 16 0z" fill="#b3263e" ${L}/>`,
-    snack: `<rect width="120" height="100" fill="#ffd9e6"/><circle cx="14" cy="18" r="5" fill="#fff"/><circle cx="106" cy="26" r="6" fill="#fff"/><circle cx="102" cy="88" r="5" fill="#fff"/>
-      <circle cx="60" cy="50" r="38" fill="#e8ab62" ${L}/><path d="M60 16a34 34 0 0 1 34 34q-1 9-8 6t-9 6-10 5-8 6-10-5-9-1-5-9-9-8A34 34 0 0 1 60 16z" fill="#ff7fa8" ${L}/>
-      <path d="M38 30l5 3M60 22v5M80 32l-5 4M86 48h-5" stroke="#fff" stroke-width="3.500" stroke-linecap="round"/>${face(60, 48, { gap: 12 })}`,
-    evening: `<rect width="120" height="100" fill="#4b3f94"/><rect y="62" width="120" height="38" fill="#8a5fb8"/>${star(20, 22, 8)}${star(100, 20, 7)}${star(98, 56, 5)}${star(16, 56, 4)}
-      <path d="M72 14a35 35 0 1 0 18 52A30 30 0 0 1 72 14z" fill="#ffe27a" ${L}/><path d="M39 50q4 4 8 0M57 52q4 4 8 0" fill="none" ${L}/><ellipse cx="38" cy="58" rx="4" ry="2.600" fill="#ff9d8a"/><ellipse cx="66" cy="60" rx="4" ry="2.600" fill="#ff9d8a"/><path d="M48 60q4 5 8 0" fill="none" ${L}/>
-      <path d="M-4 104V88h14V78l9-7 9 7v10h56V76l11-8 11 8v12h18v16z" fill="#2d2763" ${L}/><path d="M16 82h6v6h-6zM92 80h6v6h-6z" fill="#ffe27a"/>`,
+    // เช้า: พระอาทิตย์มีต้นอ่อนบนหัว โผล่จากก้อนเมฆ มีสายรุ้ง
+    morning: `<rect width="120" height="100" fill="#ffe9cf"/><circle cx="60" cy="58" r="58" fill="#ffdfc4"/>
+      <g fill="none" stroke-width="5.500" opacity=".9"><circle cx="60" cy="66" r="52" stroke="#ff9fb0"/><circle cx="60" cy="66" r="46.500" stroke="#ffd36b"/><circle cx="60" cy="66" r="41" stroke="#9adcc0"/></g>
+      ${ring(60, 50, 26, 12, 6.5, '#ffab4a')}<circle cx="60" cy="50" r="25" fill="#ffd45e" stroke="#ffab4a" stroke-width="2"/><path d="M42 42q3-9 12-12" fill="none" stroke="#fff3c4" stroke-width="4" stroke-linecap="round"/>
+      <path d="M60 26v-8" stroke="#5fae5b" stroke-width="3" stroke-linecap="round"/><path d="M60 19q-10 1-11-8 10-1 11 8zM60 19q9 0 10-8-9-1-10 8z" fill="#8ed27f"/>
+      ${cute(60, 48)}${puff(-10, 62, 1.3, '#fff')}${puff(76, 62, 1.3, '#fff')}${puff(18, 68, 1.1, '#fff7f2')}${puff(60, 68, 1.1, '#fff7f2')}<rect y="84" width="120" height="16" fill="#fff7f2"/>${love(60, 91, 0.9, '#ffb3c7')}${love(44, 92, 0.6, '#ffd36b')}${love(76, 92, 0.6, '#9adcc0')}`,
+    // กลางวัน: พระอาทิตย์ยิ้มกว้างใส่หมวกฟาง กลางทุ่งดอกไม้
+    noon: `<rect width="120" height="100" fill="#aee3fb"/><circle cx="60" cy="50" r="50" fill="#c9eefd"/>${puff(-6, 20, 0.8)}${puff(92, 28, 0.75)}
+      <path d="M-4 104V84q32-14 64-6t64-4v30z" fill="#a8dd8c"/><path d="M-4 104V93q40-10 70-3t58-3v17z" fill="#8fce78"/>
+      ${ring(60, 54, 27, 12, 6.5, '#ffa63d')}<circle cx="60" cy="54" r="26" fill="#ffcb45" stroke="#ffa63d" stroke-width="2"/>
+      ${cute(60, 54, { eyes: 'happy', mouth: 'open' })}
+      <ellipse cx="60" cy="38" rx="31" ry="6.500" fill="#f5d699" stroke="#d9a75c" stroke-width="2"/><path d="M43 37q0-21 17-21t17 21q-17 6-34 0z" fill="#fbe3b0" stroke="#d9a75c" stroke-width="2"/><path d="M43 36q17 6 34 0v-6q-17 6-34 0z" fill="#ff8f9c"/>
+      ${daisy(16, 84, 1.1)}${daisy(104, 82, 1.1)}${daisy(30, 94, 0.8)}${daisy(90, 93, 0.8)}`,
+    // เย็น: พระจันทร์ใส่หมวกนอน หลับบนก้อนเมฆ
+    evening: `<rect width="120" height="100" fill="#8d86d9"/><circle cx="60" cy="52" r="54" fill="#a199e6"/><circle cx="60" cy="52" r="40" fill="#b7aff0"/>
+      ${twinkle(18, 24, 8)}${twinkle(102, 54, 7)}${twinkle(16, 54, 4.5, '#fff')}${twinkle(104, 18, 4.5, '#fff')}<circle cx="32" cy="12" r="1.800" fill="#fff"/><circle cx="90" cy="80" r="1.800" fill="#fff"/>
+      <circle cx="60" cy="54" r="26" fill="#fff0b3" stroke="#f0cd72" stroke-width="2"/><path d="M72 31a26 26 0 0 1-6 48 26 26 0 0 0 6-48z" fill="#f9dd8c" opacity=".7"/>
+      ${cute(60, 56, { eyes: 'shut', mouth: 'smile' })}
+      <path d="M36 43Q42 14 68 17q20 3 24 23-8-7-14-7 4 4 5 10-24-9-47 0z" fill="#74c7dc" stroke="#4fa9c2" stroke-width="2" stroke-linejoin="round"/><path d="M35 44q25-10 49 0" fill="none" stroke="#d9f3f8" stroke-width="7" stroke-linecap="round"/>${twinkle(92, 42, 7, "#ffe27a")}${twinkle(56, 28, 4.5, "#fff3b8")}${twinkle(70, 29, 3.5, "#fff3b8")}
+      ${puff(8, 68, 1.2, '#e9e5ff')}${puff(66, 69, 1.2, '#e9e5ff')}${puff(36, 74, 1.1, '#fff')}<rect y="93" width="120" height="7" fill="#fff" opacity=".9"/>`,
+    // ของว่าง: โดนัทสตรอว์เบอร์รีผูกโบว์
+    snack: `<rect width="120" height="100" fill="#ffe3ec"/><circle cx="60" cy="52" r="46" fill="#fff1f5"/>${love(16, 26, 1.3, '#ffb3c7')}${love(104, 76, 1.3, '#ffb3c7')}${love(18, 78, 0.9, '#ffd08a')}${love(103, 28, 0.9, '#a9dfcf')}
+      <circle cx="60" cy="54" r="31" fill="#f2c083" stroke="#dc9f5c" stroke-width="2"/>
+      <path d="M60 25a28 28 0 0 1 28 28c0 8-5 9-8 7-3 7-9 8-12 4-3 9-13 9-16 1-4 5-11 2-12-4-4 2-8-1-8-8a28 28 0 0 1 28-28z" fill="#ff9dbb"/>
+      <path d="M38 46q3-10 12-14" fill="none" stroke="#ffd3e0" stroke-width="4" stroke-linecap="round"/>
+      <g stroke-width="3" stroke-linecap="round"><path d="M72 35l3 3" stroke="#fff3a6"/><path d="M80 47l1 4" stroke="#a5e3d2"/><path d="M59 38h4" stroke="#fff"/><path d="M37 57l2 3" stroke="#a5e3d2"/></g>
+      ${cute(60, 50, { mouth: 'cat', cheek: '#ff6f91' })}
+      <path d="M60 24q-13-10-15-1 1 9 15 1zM60 24q13-10 15-1-1 9-15 1z" fill="#ff6f91" stroke="#e5567a" stroke-width="1.800" stroke-linejoin="round"/><circle cx="60" cy="24" r="3.800" fill="#ffd45e"/>`,
   };
   const draw = k => `<svg class="mascot" viewBox="0 0 120 116" aria-hidden="true" focusable="false">${ART[k]}</svg>`;
   draw.scene = k => `<svg class="scene" viewBox="0 0 120 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${SCENE[k]}</svg>`;
