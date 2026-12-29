@@ -660,8 +660,8 @@
   // ระหว่างเลื่อนจอ ตัวการ์ตูนหยุดนิ่ง (ไม่กินแรงเครื่อง จอจะได้ไม่กระตุก) หยุดเลื่อนแล้วค่อยขยับต่อ
   let bdY = window.scrollY, bdStill = 0; window.addEventListener('scroll', () => {
     const box = $('#hero'); if (box.hidden) return;
-    if (!bdStill) { box.classList.add('still'); bdY = window.scrollY; } clearTimeout(bdStill);
-    bdStill = setTimeout(() => { bdStill = 0; box.classList.remove('still'); }, 180);
+    if (!bdStill) box.classList.add('still'); clearTimeout(bdStill);
+    bdStill = setTimeout(() => { bdStill = 0; bdY = window.scrollY; box.classList.remove('still'); }, 180); // จำจุดที่จอหยุด จอกระโดดทีเดียวก็รู้ว่าเลื่อน
     if (box.classList.contains('open') && Math.abs(window.scrollY - bdY) > 30 && Date.now() - bdLast > 900) buddyHush();
   }, { passive: true });
   window.addEventListener('resize', () => placeBuddy());
