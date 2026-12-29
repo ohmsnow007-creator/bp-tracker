@@ -34,6 +34,8 @@
   const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
   const daysBetween = (from, to) => { const out = []; for (let k = from; k <= to; k = addDays(k, 1)) out.push(k); return out; };
   const fmtDay = (key, opt = {}) => toDate(key).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', ...opt });
+  /** วันที่ในรายการ: ปีนี้ไม่ต้องบอกปี */
+  const fmtDayList = key => fmtDay(key, key.slice(0, 4) === today().slice(0, 4) ? { year: undefined } : {});
   const fmtDayShort = key => toDate(key).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric' });
   const fmtMonth = d => d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
   const timeOf = ts => ts.slice(11, 16);
@@ -148,22 +150,22 @@
     const st = S.settings(), w = lastWeight(), e = energyOf(w && w.value), ca = calciumOf(), n = v => v.toLocaleString('en-US'), picked = !!ACTS[st.act];
     const who = [st.age && `อายุ ${st.age} ปี`, st.height && `สูง ${r1(st.height)} ซม.`, w && `หนัก ${r1(w.value)} กก.`].filter(Boolean).map(x => `<span>${x}</span>`).join(' · ');
     const pick = `<label class="field"><span>กิจกรรมในแต่ละวัน</span><select id="enAct"><option value="" ${picked ? '' : 'selected'} disabled>แตะเพื่อเลือก</option>${ACTS.map((x, i) => `<option value="${i}" ${st.act === i ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></label>`;
-    const tile = (cls, pal, name, v, unit, sub) => `<div class="need ${cls}">${Mascot(pal)}<span>${name}</span>${v ? `<b class="num">${n(v)}</b><em>${unit}</em>` : ''}<small>${sub}</small></div>`;
+    const tile = (cls, pal, name, v, unit, sub) => `<div class="need ${cls}">${Mascot(pal)}<span>${name}</span>${v ? `<b class="num">${n(v)}</b><em>${unit}</em>` : ''}${sub ? `<small>${sub}</small>` : ''}</div>`;
     return `<section class="card need-card">
         <div class="card-head"><h2>ร่างกายของคุณต่อวัน</h2></div>
         ${who ? `<p class="need-who">${who}</p>` : ''}
         <div class="needs">
-          ${e ? tile('en', 'apple', 'ใช้พลังงานราว', e.tdee || e.bmr, 'แคล', e.tdee ? `ขณะพัก ${n(e.bmr)}` : 'ขณะพัก ยังไม่รวมกิจกรรม')
-              : tile('en', 'apple', 'ใช้พลังงาน', 0, '', st.age && st.age < 20 ? 'สูตรนี้ใช้กับอายุ 20 ปีขึ้นไป' : 'ใส่อายุ เพศ ส่วนสูง และน้ำหนักก่อน')}
-          ${tile('ca', 'milk', 'ควรได้แคลเซียม', ca && ca.mg, 'มก.', ca ? ca.txt : 'ใส่อายุก่อน')}
+          ${e ? tile('en', 'apple', 'ใช้พลังงานราว', e.tdee || e.bmr, 'แคล', e.tdee ? '' : 'ยังไม่รวมกิจกรรม')
+              : tile('en', 'apple', 'ใช้พลังงาน', 0, '', st.age && st.age < 20 ? 'สำหรับอายุ 20 ปีขึ้นไป' : 'กรอกข้อมูลให้ครบก่อน')}
+          ${tile('ca', 'milk', 'ควรได้แคลเซียม', ca && ca.mg, 'มก.', ca ? '' : 'ใส่อายุก่อน')}
         </div>
         ${e && !picked ? pick : ''}
-        <details class="need-more"><summary>ที่มาของตัวเลข${e && picked ? ' และกิจกรรม' : ''}</summary>
+        <details class="need-more"><summary>รายละเอียด</summary>
           ${e && picked ? pick : ''}
-          <p class="hint">พลังงาน: สูตร Harris-Benedict อ้างอิงโปรแกรมคำนวณของ รพ.เพชรเวช เป็นค่าประมาณ ไม่ใช่เป้าหมายการกิน</p>
-          <p class="hint">แคลเซียม: เกณฑ์สำหรับคนไทย พ.ศ. 2563 อ้างอิง รพ.รามาธิบดี นับรวมจากอาหารทั้งวัน และไม่ควรเกิน 1,500 มก.</p>
+          <p class="hint">${e ? `ขณะพักใช้ ${n(e.bmr)} แคล · ` : ''}ค่าประมาณ ไม่ใช่เป้าหมายการกิน<br>สูตร Harris-Benedict (รพ.เพชรเวช)</p>
+          <p class="hint">แคลเซียม${ca ? ` ${ca.txt}` : ''} ไม่ควรเกิน 1,500 มก. รวมอาหารทั้งวัน<br>เกณฑ์คนไทย พ.ศ. 2563 (รพ.รามาธิบดี)</p>
         </details>
-        <p class="need-doc">ถ้าเป็นโรคไต หรือหมอสั่งไว้ต่างจากนี้ ให้ทำตามหมอ</p>
+        <p class="need-doc">ถ้าเป็นโรคไต ให้ทำตามที่หมอสั่ง</p>
       </section>`;
   }
   function bmiCard() {
@@ -174,7 +176,6 @@
         <div class="card-head"><h2>ดัชนีมวลกาย (BMI)</h2></div>
         <div class="bmi-top">${Mascot('scale')}<b class="bmi-v num">${b.v.toFixed(1)}</b>${b.label ? `<span class="bmi-lv" style="--c:${BMI_LV[b.lv][2]}">${b.label}</span>` : ''}</div>
         ${b.label ? `<div class="bmi-bar" aria-hidden="true"><i style="left:${pos.toFixed(1)}%"></i>${BMI_LV.map((x, i) => `<span style="flex:${[3.5, 4.5, 2, 5, 5][i]};background:${x[3]}"></span>`).join('')}${BMI_LV.slice(0, 4).map(x => `<em style="left:${(x[0] - 15) * 5}%">${x[0]}</em>`).join('')}</div>` : ''}
-        <p class="bmi-info">ส่วนสูง <b>${r1(st.height)}</b> ซม. · น้ำหนัก <b>${r1(w.value)}</b> กก. <small>(${fmtDay(w.ts.slice(0, 10))})</small></p>
         <p class="hint">${b.label ? `น้ำหนักที่สมส่วน ${Math.ceil(18.5 * m2)}–${Math.floor(22.9 * m2)} กก.` : 'อายุต่ำกว่า 20 ปี ใช้เกณฑ์ผู้ใหญ่ไม่ได้ ให้แพทย์ดูค่า'}</p>
       </section>`;
   }
@@ -520,16 +521,16 @@
     const highs = bp.filter(r => recStatus(r) === 'high'), lows = bp.filter(r => recStatus(r) === 'low'), last = bp[bp.length - 1];
     const lowSide = lows.length > 0 && !highs.length; // ความดันค่อนไปทางต่ำ → ไม่ชวนลดเค็มเพิ่ม
     if (last && last.ts.slice(0, 10) >= addDays(T, -1) && anyCrisis(last)) add('bp', 100, 'bpCrisis', 'นั่งพัก แล้ววัดซ้ำนะ', `ค่าล่าสุดสูงมาก ถ้าวัดซ้ำแล้วยังสูงมาก โปรดติดต่อแพทย์วันนี้ ถ้าเจ็บหน้าอก แขนขาอ่อนแรง หรือพูดไม่ชัด โทร ${TEL}`, 1);
-    else if (highs.length >= 3) add('bp', 80, 'bpHigh', 'นัดคุยกับหมอได้นะ', `7 วันนี้ความดันสูงกว่าเกณฑ์ ${highs.length} จาก ${bp.length} ครั้ง เอาบันทึกนี้ให้หมอดู หมอจะช่วยดูแลต่อให้`, 1);
-    else if (last && recStatus(last) === 'high') add('bp', 60, 'bpHigh', 'พักให้สบายก่อนนะ', 'ครั้งล่าสุดสูงกว่าเกณฑ์ วัดต่อตามเวลาปกติ จะได้เห็นว่าเป็นแค่ครั้งเดียวหรือเปล่า', 1);
+    else if (highs.length >= 3) add('bp', 80, 'bpHigh', 'นัดคุยกับหมอได้นะ', `7 วันนี้ความดันสูงกว่าเกณฑ์ ${highs.length} จาก ${bp.length} ครั้ง เอาบันทึกให้หมอดูนะ`, 1);
+    else if (last && recStatus(last) === 'high') add('bp', 60, 'bpHigh', 'พักให้สบายก่อนนะ', 'ครั้งล่าสุดสูงกว่าเกณฑ์ วัดต่อตามเวลาปกติ', 1);
     if (highs.length >= 3) {
       const n = PERIOD_KEYS.map(p => [p, highs.filter(r => r.period === p).length]).sort((a, b) => b[1] - a[1]);
-      if (n[0][1] >= 2 && n[0][1] > n[1][1]) add('bp', 45, 'clock', `ช่วง${PERIODS[n[0][0]].th}สูงบ่อยกว่าช่วงอื่น`, `สูงกว่าเกณฑ์ ${n[0][1]} ครั้ง ก่อนวัดลองนั่งพักให้ครบ 5 นาที แล้วเล่าให้หมอฟังด้วย`, 1);
+      if (n[0][1] >= 2 && n[0][1] > n[1][1]) add('bp', 45, 'clock', `ช่วง${PERIODS[n[0][0]].th}สูงบ่อยกว่าช่วงอื่น`, `สูงกว่าเกณฑ์ ${n[0][1]} ครั้ง นั่งพัก 5 นาทีก่อนวัด และเล่าให้หมอฟัง`, 1);
     }
     if (lows.length) add('bp', lows.length >= 2 ? 78 : 58, 'bpLow', 'ลุกช้าๆ นะ', `7 วันนี้ความดันต่ำกว่าเกณฑ์ ${lows.length} ครั้ง ถ้าเวียนหัวให้นั่งพักก่อน${lows.length >= 2 ? ' และบอกหมอด้วย' : ''}`, 1);
     if (!highs.length && !lows.length && bp.length >= 3) {
-      if (bp.filter(r => recLevel(r) === 'raised').length > bp.length / 2) add('bp', 35, 'bpRaised', 'ดูแลอีกนิดเดียว', 'ช่วงนี้ความดันสูงเล็กน้อย ยังไม่ถึงเกณฑ์สูง ลดเค็มกับนอนให้พอช่วยได้');
-      else add('bp', 5, 'bpGood', 'ความดันดีเลย', `7 วันนี้วัด ${bp.length} ครั้ง ไม่มีครั้งไหนผิดปกติ ทำแบบนี้ต่อไปนะ`);
+      if (bp.filter(r => recLevel(r) === 'raised').length > bp.length / 2) add('bp', 35, 'bpRaised', 'ดูแลอีกนิดเดียว', 'สูงเล็กน้อย ลดเค็มกับนอนให้พอช่วยได้');
+      else add('bp', 5, 'bpGood', 'ความดันดีเลย', `7 วันนี้วัด ${bp.length} ครั้ง ไม่มีครั้งไหนผิดปกติ`);
     }
     const prev = S.list('bp', addDays(T, -13), addDays(T, -7)), ph = prev.filter(r => recStatus(r) === 'high').length;
     if (bp.length >= 5 && prev.length >= 5 && ph / prev.length - highs.length / bp.length >= 0.2) add('bp', 30, 'yay', 'ดีขึ้นกว่าอาทิตย์ก่อน', `ครั้งที่สูงกว่าเกณฑ์ลดลง จาก ${ph} ใน ${prev.length} ครั้ง เหลือ ${highs.length} ใน ${bp.length} ครั้ง`);
@@ -537,32 +538,32 @@
       const miss = u.periods.find(p => !bp.some(r => r.period === p));
       const full = [...new Set(bp.map(r => r.ts.slice(0, 10)))].filter(d => d < T), skip = p => full.filter(d => !bp.some(r => r.period === p && r.ts.startsWith(d))).length;
       const worst = u.periods.map(p => [p, skip(p)]).sort((a, b) => b[1] - a[1])[0];
-      if (!miss && full.length >= 4 && worst[1] >= 3) add('bp', 24, 'clock', `ช่วง${PERIODS[worst[0]].th}ลืมบ่อยนะ`, `ไม่ได้วัด ${worst[1]} จาก ${full.length} วัน ลองวัดเวลาเดิมทุกวัน หรือเปิดเตือนในตั้งค่า`);
-      if (miss) add('bp', 20, 'clock', `ลองวัดช่วง${PERIODS[miss].th}ด้วย`, '7 วันนี้ยังไม่มีค่าช่วงนี้เลย วัดเพิ่มแล้วหมอจะเห็นภาพครบขึ้น');
+      if (!miss && full.length >= 4 && worst[1] >= 3) add('bp', 24, 'clock', `ช่วง${PERIODS[worst[0]].th}ลืมบ่อยนะ`, `ไม่ได้วัด ${worst[1]} จาก ${full.length} วัน ลองวัดเวลาเดิมทุกวัน`);
+      if (miss) add('bp', 20, 'clock', `ลองวัดช่วง${PERIODS[miss].th}ด้วย`, '7 วันนี้ยังไม่มีค่าช่วงนี้เลย');
     }
 
     const bDays = new Set(S.list('bp', addDays(T, -60), T).map(r => r.ts.slice(0, 10))), newest = [...bDays].pop(), gap = newest ? Math.round((toDate(T) - toDate(newest)) / 864e5) : 0;
-    if (gap >= 2) add('bp', 40, 'heart', `ไม่ได้วัดมา ${gap} วันแล้ว`, 'วันนี้ลองวัดสักครั้งนะ หมอจะได้เห็นค่าต่อเนื่อง');
+    if (gap >= 2) add('bp', 40, 'heart', `ไม่ได้วัดมา ${gap} วันแล้ว`, 'วันนี้ลองวัดสักครั้งนะ');
     else if (newest) { let run = 0; while (bDays.has(addDays(T, -run - gap))) run++; if (run >= 3) add('bp', 8, 'yay', `วัดต่อเนื่อง ${run} วันแล้ว`, 'เก่งมาก ทำแบบนี้ต่อไปนะ'); }
 
     /* อาหาร */
     const mDays = [...new Set(meals.map(m => m.ts.slice(0, 10)))], naOf = d => dayNa(meals, d);
     const naDays = mDays.map(naOf).filter(Boolean), over = naDays.filter(n => n.mg > NA_LIMIT).length, nT = naOf(T);
-    if (nT && nT.mg > NA_LIMIT) add('meal', 65, 'salt', 'วันนี้เค็มไปนิดนะ', `ได้โซเดียม ${naNum(nT)} มก. แล้ว มื้อต่อไปลองเลือกรสอ่อน ไม่ราดน้ำจิ้มเพิ่ม`, 0, 'salt');
-    else if (nT && nT.mg >= NA_LIMIT * 0.7 && !lowSide) add('meal', 50, 'salt', 'วันนี้ใกล้ครบแล้ว', `โซเดียม ${naNum(nT)} จาก ${kc(NA_LIMIT)} มก. มื้อต่อไปเลือกรสอ่อนจะพอดี`, 0, 'salt');
+    if (nT && nT.mg > NA_LIMIT) add('meal', 65, 'salt', 'วันนี้เค็มไปนิดนะ', `ได้โซเดียม ${naNum(nT)} มก. แล้ว มื้อต่อไปเลือกรสอ่อนนะ`, 0, 'salt');
+    else if (nT && nT.mg >= NA_LIMIT * 0.7 && !lowSide) add('meal', 50, 'salt', 'วันนี้ใกล้ครบแล้ว', `โซเดียม ${naNum(nT)} จาก ${kc(NA_LIMIT)} มก. มื้อต่อไปเลือกรสอ่อนนะ`, 0, 'salt');
     if (naDays.length >= 3 && over >= 2) add('meal', 48, 'salt', 'ช่วงนี้เค็มบ่อยนะ', `โซเดียมเกิน ${over} จาก ${naDays.length} วันที่จดไว้${highs.length ? ' ลดลงอีกนิด อาจช่วยเรื่องความดันได้' : ' ค่อยๆ ลดทีละมื้อก็พอ'}`, 1, 'salt');
     else if (naDays.length >= 3 && !over && naDays.every(n => !n.part)) add('meal', 6, 'yay', 'คุมเค็มได้ดีมาก', `${naDays.length} วันที่จดไว้ โซเดียมไม่เกินเลยสักวัน`);
     const dish = {};
     meals.flatMap(m => m.items || []).forEach(it => { const v = itemNa(it); if (v >= 900) { const x = dish[it.name] = dish[it.name] || { v, n: 0 }; x.n++; } });
     const top = Object.entries(dish).sort((a, b) => b[1].n * b[1].v - a[1].n * a[1].v)[0];
-    if (top && !lowSide) add('meal', 42, 'apple', `ชอบ${esc(top[0])}ใช่ไหม`, `1 ที่มีโซเดียมราว ${kc(top[1].v)} มก. ยังกินได้ ลองเหลือน้ำซุปหรือน้ำจิ้มไว้บ้าง`);
+    if (top && !lowSide) add('meal', 42, 'apple', `ชอบ${esc(top[0])}ใช่ไหม`, `1 ที่มีโซเดียมราว ${kc(top[1].v)} มก. ลองเหลือน้ำซุปหรือน้ำจิ้มไว้บ้าง`);
     const tagN = k => meals.filter(m => (m.tags || []).includes(k)).length, late = meals.filter(m => { const h = Number(m.ts.slice(11, 13)); return h >= 21 || h < 3; }).length;
     const lab = {}; // ค่าล่าสุดของแต่ละอย่าง ไม่เกิน 6 เดือน
     const labs = u.labs ? S.list('labs', addDays(T, -183), T) : []; labs.forEach(r => LABS.forEach(L => { if (r.values && r.values[L.k] != null) lab[L.k] = [L.rule(r.values[L.k]), r.values[L.k]]; }));
     const bad = k => lab[k] && lab[k][0] === 'bad', glu = mt.filter(m => m.kind === 'glucose'), gluLow = glu.some(m => m.value < 70);
-    if (tagN('sweet') >= 3 && !gluLow) add('meal', 40, 'snack', 'หวานบ่อยไปนิด', `7 วันนี้มีมื้อหวานจัด ${tagN('sweet')} มื้อ ลองสั่งหวานน้อย ค่อยๆ ปรับไป`, 0, 'sugar');
+    if (tagN('sweet') >= 3 && !gluLow) add('meal', 40, 'snack', 'หวานบ่อยไปนิด', `7 วันนี้มีมื้อหวานจัด ${tagN('sweet')} มื้อ ลองสั่งหวานน้อยนะ`, 0, 'sugar');
     if (tagN('oily') >= 3) add('meal', 38, 'apple', 'พักของทอดบ้างนะ', `7 วันนี้มีมื้อมันจัด ${tagN('oily')} มื้อ ลองสลับเป็นต้ม นึ่ง หรือย่าง`);
-    if (late >= 3) add('meal', 36, 'moon', 'กินมื้อดึกบ่อยนะ', `7 วันนี้กินหลัง 3 ทุ่ม ${late} มื้อ ลองกินให้เร็วขึ้นหน่อย จะหลับสบายขึ้น`);
+    if (late >= 3) add('meal', 36, 'moon', 'กินมื้อดึกบ่อยนะ', `7 วันนี้กินหลัง 3 ทุ่ม ${late} มื้อ ลองกินให้เร็วขึ้นหน่อย`);
     const w = lastWeight(), b = w && bmiOf(w.value), en = w && energyOf(w.value), kT = dayKcal(meals, T);
     if (!u.bmi) ; // ปิดเรื่อง BMI ไว้ ไม่ต้องแนะนำ
     else if (b && b.label && b.v < 18.5) add('meal', 37, 'scale', 'กินให้อิ่มทุกมื้อนะ', `BMI ${b.v.toFixed(1)} น้ำหนักน้อยไปนิด ถ้าน้ำหนักลดลงเองโดยไม่ได้ตั้งใจ บอกหมอด้วย`, 1);
@@ -580,11 +581,11 @@
     if (bad('cr') || bad('egfr')) add('lab', 57, 'drop', 'ถนอมไตกันนะ', 'กินรสอ่อนไว้ และถามหมอก่อนซื้อยาแก้ปวด สมุนไพร หรืออาหารเสริมกินเอง', 1);
     if (bad('uric')) add('lab', 41, 'drop', 'กรดยูริกสูงกว่าเกณฑ์', 'ลองลดเครื่องในสัตว์ น้ำต้มกระดูก และเบียร์', 1);
     if (bad('hdl')) add('lab', 25, 'drop', 'เพิ่มไขมันดีกันหน่อย', 'เดินเบาๆ เท่าที่ไหว วันละนิดก็ช่วยได้', 1);
-    if (labs.length && LABS.every(L => !lab[L.k] || lab[L.k][0] !== 'bad')) add('lab', 4, 'yay', 'ผลเลือดล่าสุดดูดี', 'ไม่มีค่าไหนผิดปกติ เก็บผลครั้งหน้ามาจดต่อได้เลย');
+    if (labs.length && LABS.every(L => !lab[L.k] || lab[L.k][0] !== 'bad')) add('lab', 4, 'yay', 'ผลเลือดล่าสุดดูดี', 'ไม่มีค่าไหนผิดปกติ');
 
     /* การนอน */
     const hr = new Date().getHours(), lateApp = stored(LATE_KEY, []).filter(d => d >= from).length;
-    if (u.sleep && (hr >= 23 || hr < 4)) add('sleep', 66, 'moon', 'ดึกแล้ว พักผ่อนกันนะ', lateApp >= 3 ? `7 วันนี้เปิดแอปตอนดึก ${lateApp} คืนแล้ว ลองวางมือถือให้เร็วขึ้น จะหลับง่ายขึ้น` : 'วางมือถือ ปิดไฟ แล้วเข้านอนกัน', 0, 'bed');
+    if (u.sleep && (hr >= 23 || hr < 4)) add('sleep', 66, 'moon', 'ดึกแล้ว พักผ่อนกันนะ', lateApp >= 3 ? `7 วันนี้เปิดแอปตอนดึก ${lateApp} คืนแล้ว ลองวางมือถือให้เร็วขึ้น` : 'วางมือถือ ปิดไฟ แล้วเข้านอนกัน', 0, 'bed');
     if (nights.length) {
       const L = nights[nights.length - 1], lastNight = L.ts.slice(0, 10) === T, bed = nightMin(L.bed), beds = nights.map(r => nightMin(r.bed)), ab = avg(beds);
       const short = nights.filter(r => r.mins < 360).length, poor = nights.filter(r => r.quality === 'poor').length;
@@ -592,12 +593,12 @@
       if (lastNight && bed >= 1410) add('sleep', L.mins < 360 ? 64 : 52, 'moonOk', 'เมื่อคืนนอนดึกนะ', `เข้านอน ${L.bed} น. ได้นอน ${fmtDur(L.mins)} คืนนี้ลองนอนไวขึ้นหน่อย สัก ${step(bed)}`, 0, 'bed');
       else if (lastNight && L.mins < 360) add('sleep', 62, 'moonOk', 'เมื่อคืนนอนน้อยไปหน่อย', `ได้นอน ${fmtDur(L.mins)} คืนนี้ลองเข้านอนสัก ${step(bed)} ดูนะ`, 0, 'bed');
       if (nights.length >= 3) {
-        if (ab >= 1410) add('sleep', 46, 'moonOk', 'ลองนอนไวขึ้นทีละนิด', `7 วันนี้เข้านอนเฉลี่ย ${hmTxt(ab)} เริ่มจากเร็วขึ้นครึ่งชั่วโมง เป็น ${step(ab)} ก็พอ`, 0, 'bed');
+        if (ab >= 1410) add('sleep', 46, 'moonOk', 'ลองนอนไวขึ้นทีละนิด', `ช่วงนี้เข้านอนราว ${hmTxt(ab)} ลองเป็น ${step(ab)} ดูนะ`, 0, 'bed');
         if (short >= 3) add('sleep', 55, 'moonPoor', 'พักผ่อนน้อยไปหน่อยนะ', `นอนไม่ถึง 6 ชั่วโมง ${short} จาก ${nights.length} คืน${highs.length ? ' นอนพอช่วยเรื่องความดันได้ด้วย' : ' ลองวางมือถือก่อนนอนครึ่งชั่วโมง'}`, 1, 'bed');
         if (poor >= 3) add('sleep', 54, 'moonPoor', 'หลับไม่ค่อยดีหลายคืน', `${poor} จาก ${nights.length} คืน ลองงดชากาแฟหลังเที่ยง ถ้ายังไม่ดีขึ้น เล่าให้หมอฟังนะ`, 1);
-        if (Math.max(...beds) - Math.min(...beds) >= 120) add('sleep', 33, 'clock', 'เข้านอนให้ใกล้เวลาเดิม', 'เวลาเข้านอนแต่ละคืนต่างกันเกิน 2 ชั่วโมง นอนเวลาเดิมทุกคืนจะหลับง่ายขึ้น');
+        if (Math.max(...beds) - Math.min(...beds) >= 120) add('sleep', 33, 'clock', 'เข้านอนให้ใกล้เวลาเดิม', 'นอนเวลาเดิมทุกคืนจะหลับง่ายขึ้น');
         if (sleepAvg(nights) > 540) add('sleep', 32, 'moonOk', 'ช่วงนี้นอนนานนะ', `เฉลี่ย ${fmtDur(Math.round(sleepAvg(nights)))} ต่อคืน ถ้ายังเพลียอยู่ เล่าให้หมอฟังได้`, 1);
-        if (!short && poor < 2 && ab < 1410 && sleepAvg(nights) >= 420 && sleepAvg(nights) <= 540) add('sleep', 5, 'moonGood', 'นอนดีมากเลย', `เฉลี่ย ${fmtDur(Math.round(sleepAvg(nights)))} ต่อคืน พอดีเลย ทำแบบนี้ต่อไปนะ`);
+        if (!short && poor < 2 && ab < 1410 && sleepAvg(nights) >= 420 && sleepAvg(nights) <= 540) add('sleep', 5, 'moonGood', 'นอนดีมากเลย', `เฉลี่ย ${fmtDur(Math.round(sleepAvg(nights)))} ต่อคืน พอดีเลย`);
       }
     }
     if (naps.filter(r => r.mins > 60).length >= 2) add('sleep', 31, 'moonOk', 'งีบสั้นลงหน่อยนะ', 'งีบสัก 20–30 นาที กลางคืนจะหลับง่ายขึ้น');
@@ -615,7 +616,7 @@
         <h2 id="avTitle">${doc ? 'เรื่องที่ควรเล่าให้หมอฟัง' : `คำแนะนำของคุณ${esc(S.settings().name.split(/\s+/)[0])}`}</h2>
         ${list.length ? `<ul class="adv-list">${list.map(a => `<li>${a.art === 'snack' ? Mascot.scene('snack') : Mascot(a.art)}<div><b>${a.t}</b><p>${a.s}</p></div></li>`).join('')}</ul>`
           : `<p>${doc ? '7 วันนี้ยังไม่มีเรื่องที่ต้องบอกหมอเป็นพิเศษ' : 'ยังมีข้อมูลไม่พอ จดอีกสัก 3 วัน แล้วจะแนะนำให้ตรงกับคุณ'}</p>`}
-        <p class="adv-foot">ดูจากที่คุณจดไว้ 7 วันล่าสุด และผลเลือดไม่เกิน 6 เดือน เป็นคำแนะนำทั่วไป ไม่ใช่การวินิจฉัย ถ้าหมอสั่งไว้ต่างจากนี้ ให้ทำตามหมอ</p>
+        <p class="adv-foot">คำแนะนำทั่วไป ไม่ใช่การวินิจฉัย ให้ทำตามหมอเป็นหลัก</p>
         <div class="modal-actions"><button type="button" class="btn primary big" data-x>ปิด</button></div></div>`;
     document.body.appendChild(box);
     box.addEventListener('click', e => { if (e.target.closest('[data-x]')) box.remove(); });
@@ -765,7 +766,7 @@
       return;
     }
     const from = at;
-    bpShown = 6; mealAll = false;
+    bpShown = 3; mealAll = false;
     if (from.view !== 'summary') { dayShown = 7; weekOffset = 0; monthOffset = 0; } // เข้าหน้าสรุปใหม่ เริ่มที่วันนี้เสมอ
     pageUrl = location.hash || '#/bp'; at = place();
     swapPage(from, at, () => { render(); window.scrollTo(0, 0); });
@@ -832,7 +833,7 @@
     const drawList = () => {
       const left = recent.length - bpShown;
       $('#bpList', el).innerHTML = recent.length ? recent.slice(0, bpShown).map(([k, r]) => (k === 'bp' ? bpItem(r) : metricItem(r))).join('')
-        + (left > 0 ? `<button type="button" class="btn ghost big" data-more>ดูรายการเก่ากว่านี้ (อีก ${kc(left)})</button>` : '') :
+        + (left > 0 ? `<button type="button" class="btn ghost big" data-more>ดูเพิ่ม (อีก ${kc(left)})</button>` : '') :
         empty('ยังไม่มีข้อมูล กดปุ่มวัดความดันด้านบน');
     };
     drawList();
@@ -845,7 +846,7 @@
     });
   }
 
-  let bpShown = 6; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
+  let bpShown = 3; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
   const GONE = 'รายการนี้ถูกลบไปแล้วในอีกหน้าต่าง จึงไม่ได้แก้';
   /** ปุ่มฟ้ากลางเมนู: ไปหน้าหลักแล้วเริ่มวัดความดัน */
@@ -1121,7 +1122,7 @@
     return `<article class="item metric has-art"><span class="item-art">${Mascot(isW ? 'scale' : 'drop')}</span>
       <div class="item-val num sm">${isW ? r1(m.value) : m.value}<small>${isW ? ' กก.' : ' mg/dL'}</small> <span class="pchip" style="--c:${isW ? '#0e7490' : '#be185d'}">${isW ? 'น้ำหนัก' : 'น้ำตาล'}</span></div>
       <div class="item-body"><div class="item-meta">
-        ${fmtDay(m.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(m.ts)}${m.context ? ` · ${GLU_CTX[m.context]}` : ''}
+        ${fmtDayList(m.ts.slice(0, 10))} · ${timeOf(m.ts)}${m.context ? ` · ${GLU_CTX[m.context]}` : ''}
       </div></div>
       <div class="item-act"><button class="btn danger sm" data-delm="${m.id}">ลบ</button></div>
     </article>`;
@@ -1133,7 +1134,7 @@
       <span class="item-art">${Mascot.scene(r.period)}</span>
       ${r.r2 ? bpTwo(r) : `<div class="item-val num">${r.sys}<span class="sl">/</span>${r.dia}</div>`}
       <div class="item-body">
-        <div class="item-meta">${periodChip(r.period)} ${fmtDay(r.ts.slice(0, 10), { weekday: 'short' })} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
+        <div class="item-meta">${periodChip(r.period)} ${fmtDayList(r.ts.slice(0, 10))} · ${timeOf(r.ts)}${r.pulse ? ` · ชีพจร <b>${r.pulse}</b>` : ''}</div>
         ${r.note ? `<div class="item-note">${esc(r.note)}</div>` : ''}
       </div>
       ${statusBadge(st, false, anyCrisis(r))}
@@ -1410,7 +1411,7 @@
         <form id="mealForm" novalidate>
           <div class="meal-pills" role="list" aria-label="มื้อที่บันทึกวันนี้" id="mealPills"></div>
           <div class="food-pick">
-            <span class="fp-label">กินอะไร <small>(แตะเลือกได้หลายอย่าง)</small></span>
+            <span class="fp-label">กินอะไร</span>
             <div id="picked" class="picked"></div>
             <input type="search" id="foodQ" class="food-q" placeholder="พิมพ์ค้นหา เช่น ข้าวผัด" autocomplete="off" enterkeyhint="search" aria-label="ค้นหาเมนู">
             <div id="foodRes" class="food-res-wrap"></div>
@@ -1433,7 +1434,7 @@
             <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
             <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span><input name="text" type="text" maxlength="200" placeholder="เช่น กินครึ่งจาน"></label>
           </div>
-          <p class="hint">แคลอรี่และโซเดียมเป็นค่าประมาณต่อ 1 ที่ ค่าจริงต่างกันตามร้านและการปรุงเพิ่ม · ถ้ามีฉลาก แตะตัวเลขเพื่อแก้ให้ตรง แอปจะจำไว้ใช้ครั้งหน้า · แนะนำโซเดียมไม่เกิน ${kc(NA_LIMIT)} มก./วัน หรือตามที่หมอสั่ง</p>
+          <p class="hint">ตัวเลขเป็นค่าประมาณ แตะเพื่อแก้ได้ · โซเดียมไม่ควรเกิน ${kc(NA_LIMIT)} มก./วัน หรือตามที่หมอสั่ง</p>
           </details>
           <p class="form-error" role="alert"></p>
           <div class="actions">
@@ -1761,7 +1762,7 @@
       ${week.length ? `<section class="card">
         <div class="card-head"><h2>เฉลี่ย 7 วันล่าสุด</h2>${lvBadge(sleepVerdict(wAvg))}</div>
         <p class="sl-avg"><b class="num">${fmtDur(Math.round(wAvg))}</b> ต่อคืน <small>(${week.length} คืน)</small></p>
-        <p class="hint">ผู้สูงอายุควรนอน 7–8 ชั่วโมง การนอนน้อยทำให้ความดันสูงขึ้นได้</p>
+        <p class="hint">ผู้สูงอายุควรนอน 7–8 ชั่วโมง</p>
       </section>` : ''}
       <section class="card"><h2>14 วันล่าสุด</h2><div id="slList" class="list"></div></section>`;
 
@@ -1860,8 +1861,8 @@
         <div class="dy-list">${visits.slice(0, 1).map(visitCard).join('')}</div>
         ${visits.length > 1 ? `<details class="lab-old"><summary>ดูผลตรวจครั้งก่อน (อีก ${visits.length - 1} ครั้ง)</summary><div class="dy-list">${visits.slice(1).map(visitCard).join('')}</div></details>` : ''}
         <section class="card lab-hint">
-        <p class="hint">เกณฑ์ทั่วไปสำหรับผู้ใหญ่${sexIs('m') ? 'ชาย' : sexIs('f') ? 'หญิง' : ''} ถ้าใบผลตรวจเขียนค่าปกติไว้ ให้ยึดตามใบผล · แพทย์อาจกำหนดเป้าหมายต่างไปตามโรค</p>
-        ${st0.sex || !withData.some(L => L.k === 'hdl' || L.k === 'cr') ? '' : '<p class="hint"><a href="#/settings">ใส่เพศในตั้งค่า</a> เพื่อใช้เกณฑ์ไขมันดีและค่าไตให้ตรง</p>'}
+        <p class="hint">เกณฑ์ทั่วไปของผู้ใหญ่${sexIs('m') ? 'ชาย' : sexIs('f') ? 'หญิง' : ''} ให้ยึดตามใบผลตรวจและแพทย์</p>
+        ${st0.sex || !withData.some(L => L.k === 'hdl' || L.k === 'cr') ? '' : '<p class="hint"><a href="#/settings">ใส่เพศในตั้งค่า</a> เพื่อให้เกณฑ์ตรง</p>'}
       </section>` : ''}
 
       ${chartable.length ? `<section class="card">
@@ -2122,13 +2123,13 @@
           <span class="dy-tag ${tag[0]}">${tag[1]}</span></header>`;
   }
 
-  /** การ์ดหนึ่งวัน: หัวข้อวันตัวใหญ่ + เฉพาะข้อมูลของวันนั้น */
-  function dayCard(d, bp, mt, sl, meals) {
+  /** การ์ดหนึ่งวัน: หัวข้อวันตัวใหญ่ + เฉพาะที่จดไว้ (ช่วงที่ยังไม่ได้วัด บอกเฉพาะวันนี้) · brief = มีความดันแล้ว ไม่ต้องแสดงเรื่องอื่นซ้ำ */
+  function dayCard(d, bp, mt, sl, meals, brief) {
     const abn = bp.filter(isAbn).length, crisis = bp.some(anyCrisis);
     const w = ofKind(mt, 'weight').pop(), g = ofKind(mt, 'glucose'), nights = nightsOf(sl), naps = sl.filter(isNap);
     const k = dayKcal(meals, d), n = dayNa(meals, d);
     const line = (art, name, val) => `<div class="dy-line">${Mascot(art)}<span>${name}</span><div>${val}</div></div>`;
-    const lines = [
+    const lines = brief && bp.length ? '' : [
       w && line('scale', 'น้ำหนัก', `<b class="num">${r1(w.value)}</b> กก.`),
       g.length && line('drop', 'น้ำตาล', g.map(m => `<div><b class="num">${m.value}</b> mg/dL <small>${GLU_CTX[m.context] || ''}</small></div>`).join('')),
       nights.length && line('moonGood', 'นอน', nights.map(r => `<div><b>${fmtDur(r.mins)}</b> ${sleepBadge(r)}</div>`).join('')),
@@ -2139,13 +2140,13 @@
     return `<article class="dy-card ${abn ? 'abn' : ''}" aria-labelledby="dy-${d}">
         ${dayHead(d, tag)}
         <div class="dy-body">
-          ${bp.length ? '<h3 class="dy-sec">ความดัน</h3>' + showPeriods(bp).map(p => {
+          ${bp.length ? showPeriods(bp).filter(p => d === today() || bp.some(r => r.period === p)).map(p => {
             const rs = bp.filter(r => r.period === p);
-            return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(bpWordLv).join('') : `<em>${d === today() ? 'ยังไม่ได้วัด' : 'ไม่ได้วัด'}</em>`}</div></div>`;
+            return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(bpWordLv).join('') : '<em>ยังไม่ได้วัด</em>'}</div></div>`;
           }).join('') : ''}
-          ${lines ? '<h3 class="dy-sec">เรื่องอื่นๆ</h3>' + lines : ''}${bp.length || lines ? '' : `<p class="dy-empty">ยังไม่ได้บันทึกอะไรในวันนี้</p>`}
+          ${lines}${bp.length || lines ? '' : `<p class="dy-empty">ยังไม่ได้บันทึกอะไรในวันนี้</p>`}
         </div>
-        <a class="btn ghost dy-more" href="#/summary/day/${d}">ดูรายละเอียด${S.isDemo() ? '' : ' / แก้ไข'}</a>
+        <a class="btn ghost dy-more" href="#/summary/day/${d}">${S.isDemo() ? 'ดูรายละเอียด' : 'ดู / แก้ไข'}</a>
       </article>`;
   }
 
@@ -2243,7 +2244,7 @@
         ${list.length ? overview(list) : empty('ไม่มีข้อมูลความดันในช่วงนี้')}
       </section>
       ${has.length ? `<h2 class="dy-title">ทีละวัน</h2>
-      <div class="dy-list">${has.map(d => dayCard(d, ...on.map(f => f(d)))).join('')}</div>
+      <div class="dy-list">${has.map(d => dayCard(d, ...on.map(f => f(d)), true)).join('')}</div>
       ${gap.length ? `<p class="dy-gap">ไม่มีบันทึกวันที่ ${gap.map(d => fmtDay(d, { year: undefined })).join(', ')}</p>` : ''}` : ''}
       ${lifeKpis(sleeps, kDays, nDays)}
       ${metricKpis(weekMt)}
@@ -2986,7 +2987,7 @@
     if (onlyHeight()) { viewHeight(el); return; }
     el.innerHTML = `<section class="card welcome">
         <h1>ข้อมูลผู้ป่วย</h1>
-        <p class="hint top">กรอกครั้งเดียวก่อนเริ่มใช้ แก้ไขได้ในตั้งค่า<br>ข้อมูลและรูปเก็บในเครื่องนี้เท่านั้น</p>
+        <p class="hint top">ข้อมูลเก็บในเครื่องนี้เท่านั้น</p>
         ${profileForm('เริ่มใช้งาน')}
       </section>
       <section class="card welcome-back">
@@ -3007,11 +3008,11 @@
   const useHead = (t, name) => `<legend>${t}</legend><button type="button" class="use-all" data-all="${name}">เลือกทั้งหมด</button>`;
   const useForm = (periods, u) => `
         <fieldset class="use-set">${useHead('ช่วงที่วัดความดัน', 'usePd')}
-          <p class="hint top">เลือกอย่างน้อย 1 ช่วง ไม่แน่ใจให้ถามหมอ</p>
+          <p class="hint top">เลือกอย่างน้อย 1 ช่วง</p>
           <div class="use-cards">${PERIOD_KEYS.map(p => useCard('usePd', p, periods.includes(p), Mascot.scene(p), PERIODS[p].th, PD_WORD[p], PERIODS[p].color)).join('')}</div>
         </fieldset>
         <fieldset class="use-set">${useHead('เรื่องอื่นในแอป', 'useFt')}
-          <p class="hint top">แตะเพื่อเปิดหรือปิดได้ทุกเรื่อง</p>
+          <p class="hint top">แตะเพื่อเปิดหรือปิด</p>
           <div class="use-cards feats">${FEATS.map(([k, art, t, s]) => useCard('useFt', k, u[k], `<i class="use-pic">${Mascot(art)}</i>`, t, s, 'var(--primary)')).join('')}</div>
         </fieldset>`;
   /** ปุ่ม “เลือกทั้งหมด”: ติ๊กทุกใบในกลุ่ม แล้วบันทึกครั้งเดียว */
@@ -3244,7 +3245,7 @@
       <h1>ตั้งค่า</h1>
       <section class="card">
         <h2>ข้อมูลผู้ป่วย</h2>
-        <p class="hint top">ชื่อและอายุแสดงในรายงาน · เก็บในเครื่องนี้เท่านั้น</p>
+        <p class="hint top">เก็บในเครื่องนี้เท่านั้น</p>
         <a class="idc-mini" href="#/card" aria-label="เปิดบัตร HEALTH ID"><canvas class="idc-cv" id="pfCard"></canvas></a>
         <a class="btn ghost idc-open" href="#/card">เปิดบัตร HEALTH ID</a>
         ${profileForm('บันทึกข้อมูล')}
@@ -3252,19 +3253,17 @@
 
       <section class="card" id="useCard">
         <h2>สิ่งที่ใช้ในแอป</h2>
-        <p class="hint top">เปิดปิดได้ทันที ข้อมูลที่จดไว้ไม่หาย</p>
+        <p class="hint top">ปิดแล้ว ข้อมูลที่จดไว้ไม่หาย</p>
         ${useForm(use().periods, use())}
       </section>
 
       <section class="card">
         <h2>กรอบบัตร HEALTH ID</h2>
-        <p class="hint top">แตะแบบที่ชอบ ใช้ได้ทันที</p>
         <div id="cardFrames"></div>
       </section>
 
       <section class="card">
         <h2>ขนาดตัวอักษร ปุ่ม และเมนู</h2>
-        <p class="hint top">ใช้เฉพาะเครื่องนี้</p>
         <fieldset class="seg four size-opts"><legend>ขนาดตัวอักษร</legend>
           ${[['s', 'เล็ก'], ['m', 'มาตรฐาน'], ['l', 'ใหญ่'], ['xl', 'ใหญ่มาก']].map(([k, v]) =>
             `<label class="fs-${k}"><input type="radio" name="uiFs" value="${k}" ${ui.fs === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
@@ -3289,18 +3288,18 @@
         <h2>สีของค่าที่สูง</h2>
         <label class="switch"><input type="checkbox" id="redOn" ${ui.red ? 'checked' : ''}><span></span> ใช้สีมาตรฐาน (สีแดง)</label>
         <div class="red-demo" aria-hidden="true"><b class="num">142/88</b> ${statusBadge('high')}</div>
-        <p class="hint">ปิดไว้ = สีอ่อน สบายตา · เปิด = สีแดง<br>รายงานที่ส่งให้แพทย์ใช้สีแดงเสมอ</p>
+        <p class="hint">รายงานที่ส่งให้แพทย์ใช้สีแดงเสมอ</p>
       </section>
 
       <section class="card">
         <h2>เกณฑ์ค่าความดัน <small>(mmHg)</small></h2>
-        <p class="hint top">สำหรับ<b>วัดที่บ้าน</b> อายุ 18 ปีขึ้นไป<br>ตามแนวทางสมาคมความดันโลหิตสูงแห่งประเทศไทย</p>
+        <p class="hint top"><b>วัดที่บ้าน</b> อายุ 18 ปีขึ้นไป</p>
         <div class="bp-ref" role="group" aria-label="ระดับความดัน แตะเพื่ออ่านคำแนะนำ">
           <div class="br-head" aria-hidden="true"><span>ระดับ</span><span>ค่าบน</span><span>ค่าล่าง</span></div>
           ${REF.map(([k, , n, a, d]) => `<button type="button" class="br-row ${k}" data-ref="${k}">${Mascot(LV_ART[k])}<b>${n}</b><span class="num">${a}</span><span class="num">${d}</span></button>`).join('')}
         </div>
         <div class="br-tip" id="refTip" aria-live="polite"></div>
-        <p class="hint">ถ้าค่าบนกับค่าล่างอยู่คนละระดับ แอปจะแสดงระดับที่ห่างจากปกติกว่า<br>แพทย์วินิจฉัยจากค่าเฉลี่ยหลายวัน ไม่ใช่ครั้งเดียว และอาจตั้งเป้าหมายต่างกันในแต่ละคน</p>
+        <p class="hint">แพทย์ดูจากค่าหลายวัน และอาจตั้งเป้าหมายต่างกันในแต่ละคน</p>
         <details class="rp-more bp-more">
           <summary>เกณฑ์เมื่อวัดที่โรงพยาบาล</summary>
           <table class="report-table"><thead><tr><th>ระดับ</th><th>ค่าบน</th><th></th><th>ค่าล่าง</th></tr></thead>
@@ -3313,7 +3312,7 @@
       <section class="card">
         <h2>รายงานสำหรับแพทย์</h2>
         <label class="switch"><input type="checkbox" id="avgOn" ${st.showAvg ? 'checked' : ''}><span></span> แสดงค่าเฉลี่ยความดัน</label>
-        <p class="hint">เปิดแล้ว รายงานจะมีค่าเฉลี่ยเพิ่ม แยกเช้า กลางวัน เย็น</p>
+        <p class="hint">แยกเช้า กลางวัน เย็น</p>
       </section>
 
       <section class="card">
@@ -3323,14 +3322,14 @@
         <div class="times">
           ${PERIOD_KEYS.map(p => `<label class="time-row" ${use().periods.includes(p) ? '' : 'hidden'}>${Mascot.scene(p)}<span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
         </div>
-        <p class="rm-off"><b>ปิดแอปแล้ว แอปเตือนไม่ได้</b><br>ให้ปฏิทินในเครื่องเตือนแทน: แตะปุ่มข้างล่าง เปิดไฟล์ แล้วกดเพิ่ม</p>
-        <p class="hint">เปลี่ยนเวลาแล้วต้องเพิ่มใหม่ · ถ้าเปิดไฟล์ไม่ได้ ตั้งนาฬิกาปลุกในเครื่องแทน</p>
+        <p class="rm-off"><b>ปิดแอปแล้ว แอปเตือนไม่ได้</b><br>เพิ่มเข้าปฏิทินให้เครื่องเตือนแทน</p>
+        <p class="hint">เปลี่ยนเวลาแล้วต้องเพิ่มใหม่</p>
         <div class="actions"><button class="btn ghost" id="icsBtn">เพิ่มเข้าปฏิทิน</button></div>
       </section>
 
       <section class="card" id="backupCard">
         <h2>เก็บข้อมูลสำรอง</h2>
-        <p class="hint top">ข้อมูลอยู่ในเครื่องนี้เท่านั้น ถ้าลบแอปหรือเปลี่ยนเครื่อง ข้อมูลจะหาย<br>เก็บเป็นไฟล์ไว้ แล้วนำกลับมาได้</p>
+        <p class="hint top">ถ้าลบแอปหรือเปลี่ยนเครื่อง ข้อมูลจะหาย</p>
         <p class="bk-last">${lastBk ? `เก็บล่าสุด <b>${fmtDay(lastBk)}</b>` : '<b>ยังไม่เคยเก็บ</b>'}</p>
         <div class="actions"><button class="btn primary" type="button" id="bkSave">เก็บข้อมูล</button>${restoreBtn('ghost')}</div>
         <p class="hint">ไฟล์มีข้อมูลสุขภาพ ส่งให้เฉพาะคนที่ไว้ใจ</p>

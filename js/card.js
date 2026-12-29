@@ -468,7 +468,7 @@ const IDCard = (() => {
           <button type="button" class="btn ghost" data-c="adj" id="idcAdjBtn">ปรับตำแหน่งรูป</button>
           <button type="button" class="btn ghost" data-c="del" id="idcDel">ลบรูป</button>
         </div>
-        <p class="hint">ใช้รูปตัวเองหรือรูปการ์ตูนก็ได้ · รูปอยู่ในเครื่องนี้เท่านั้น</p>
+        <p class="hint">รูปอยู่ในเครื่องนี้เท่านั้น</p>
       </section>
       <section class="card idc">
         <h2>เก็บบัตร</h2>
@@ -481,7 +481,6 @@ const IDCard = (() => {
       </section>
       <section class="card idc">
         <h2>กรอบบัตร</h2>
-        <p class="hint top">แตะแบบที่ชอบ ใช้ได้ทันที</p>
         <div id="idcFrames"></div>
         <a class="btn ghost big" href="#/card/template">แต่งเองเพิ่มเติม</a>
       </section>`;

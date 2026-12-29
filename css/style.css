@@ -1733,7 +1733,6 @@ html:not([data-red]) .item.high { border-left-color: var(--hi-mark); }
 @media (max-width: 340px) { html[data-fs="xl"] .item.bp .item-val { grid-row: 1; } html[data-fs="xl"] .item.bp .badge { grid-column: 2; grid-row: 2; justify-self: start; } }
 
 /* วันที่ขึ้นก่อน แล้วค่อยผลสรุป: อาหาร การนอน ผลเลือด รายวัน */
-.dy-sec { margin: 12px 0 2px; font: 600 1rem/1.3 var(--font); color: var(--ink-2); }
 .dy-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; padding: 14px 14px 0; }
 .dy-sum > div { padding: 10px 12px; border-radius: 14px; background: var(--primary-soft); } .dy-sum small { display: block; font-size: .92rem; color: var(--ink-2); } .dy-sum b { font-size: 1.5rem; line-height: 1.25; }
 .dy-sum .over { background: var(--high-soft); } .dy-sum .over b { color: var(--high); }
