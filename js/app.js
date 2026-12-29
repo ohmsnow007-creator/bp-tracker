@@ -130,13 +130,18 @@
   const bmiChip = b => `<span class="bmi-chip" style="--c:${b.label ? BMI_LV[b.lv][2] : '#334155'}"><small>BMI</small> <b class="num">${b.v.toFixed(1)}</b>${b.label ? ` <span>${b.label}</span>` : ''}</span>`;
   /** ค่าห่างจากปกติมาก มักพิมพ์ผิด → ถามก่อน */
   const bmiOk = (kg, cm) => { const b = bmiOf(kg, cm); return !b || (b.v >= 11 && b.v <= 60) || confirm(`ส่วนสูง ${r1(cm)} ซม. น้ำหนัก ${r1(kg)} กก. ถูกต้องไหม?`); };
-  /* ---------- พลังงานที่ร่างกายใช้ต่อวัน: สูตร Harris-Benedict ตัวเลขและการปัดเศษเดียวกับ petcharavejhospital.com/th/Article/BMR-calculator-loseweight ---------- */
-  const ACTS = [[1.2, 'นั่งหรือนอนเป็นส่วนใหญ่'], [1.375, 'ออกกำลังเบาๆ 1–3 วัน/สัปดาห์'], [1.55, 'ออกกำลังปานกลาง 3–5 วัน/สัปดาห์'], [1.725, 'ออกกำลังหนัก 6–7 วัน/สัปดาห์'], [1.9, 'ออกกำลังหนักมาก ทุกวันเช้าเย็น']];
-  /** → { bmr, tdee } · tdee = null เมื่อยังไม่เลือกกิจกรรม · null = ข้อมูลไม่ครบ หรืออายุไม่ถึง 20 ปี (สูตรผู้ใหญ่) */
-  function energyOf(kg, { height: cm, age, sex, act } = S.settings()) {
-    if (!kg || !cm || !(age >= 20) || !['m', 'f'].includes(sex)) return null;
-    const bmr = Math.round(sex === 'm' ? 66 + 13.7 * kg + 5 * cm - 6.8 * age : 665 + 9.6 * kg + 1.8 * cm - 4.7 * age), a = ACTS[act];
-    return bmr > 0 ? { bmr, tdee: a ? Math.round(a[0] * bmr) : null } : null;
+  /* ---------- พลังงานที่แนะนำต่อวัน (แคล): ตัวเลขตรงจากสำนักโภชนาการ กรมอนามัย ไม่ได้คำนวณเอง
+     อายุ 6–59: ธงโภชนาการ (รายงานประชุม FBDGs ครั้งที่ 1/2565) · อายุ 60–80: ข้อแนะนำการบริโภคของผู้สูงอายุไทย · นอกช่วงนี้ไม่มีเกณฑ์ → ไม่แสดงตัวเลข ---------- */
+  const EN_OLD = [['low', 1400, 'แทบไม่ได้ออกกำลังกาย'], ['light', 1600, 'ออกกำลังกาย 1–3 ครั้ง/สัปดาห์'], ['mid', 1800, 'ออกกำลังกาย 3–5 ครั้ง/สัปดาห์']];
+  const EN_HARD = ['hard', 2400, 'ใช้แรงมาก เช่น ทำไร่ทำนา ใช้แรงงาน'];
+  /** → { kcal, k, opts } · k = กิจกรรมที่เลือก (ยังไม่เลือก = เบา/ทั่วไป) · { why } = ไม่มีตัวเลขให้ */
+  function energyOf({ age, sex, act } = S.settings()) {
+    if (!age) return { why: 'ใส่อายุก่อน' };
+    if (age < 6 || age >= 81) return { why: 'ให้ถามหมอ' };
+    if (age >= 25 && age < 60 && !['m', 'f'].includes(sex)) return { why: 'ใส่เพศก่อน' };
+    const opts = age >= 60 ? EN_OLD : age < 14 ? [['light', 1600, 'ทั่วไป']] : [['light', age >= 25 && sex === 'f' ? 1600 : 2000, 'ทั่วไป'], EN_HARD];
+    const o = opts.find(x => x[0] === act) || opts.find(x => x[0] === 'light');
+    return { kcal: o[1], k: o[0], opts };
   }
   /* ---------- แคลเซียมที่ควรได้ต่อวัน (มก.) ตามอายุ: ปริมาณสารอาหารอ้างอิงสำหรับคนไทย พ.ศ. 2563 ตามที่คณะแพทยศาสตร์ รพ.รามาธิบดีเผยแพร่ · ไม่ควรเกิน 1,500 ---------- */
   const CALCIUM = [[1, 3, 500], [4, 8, 800], [9, 18, 1100], [19, 50, 800], [51, 150, 1000]];
@@ -145,25 +150,16 @@
     const r = CALCIUM.find(x => age >= x[0] && age < x[1] + 1);
     return r ? { mg: r[2], txt: r[1] > 100 ? `อายุ ${r[0]} ปีขึ้นไป` : `อายุ ${r[0]}–${r[1]} ปี` } : null;
   }
-  /** การ์ดบนสุดของหน้าแรก: พลังงานที่ใช้ + แคลเซียมที่ควรได้ คำนวณจากข้อมูลของคนนี้ */
+  /** หน้าอาหาร: พลังงานและแคลเซียมที่แนะนำต่อวันของคนนี้ */
   function needCard() {
-    const st = S.settings(), w = lastWeight(), e = energyOf(w && w.value), ca = calciumOf(), n = v => v.toLocaleString('en-US'), picked = !!ACTS[st.act];
-    const who = [st.age && `อายุ ${st.age} ปี`, st.height && `สูง ${r1(st.height)} ซม.`, w && `หนัก ${r1(w.value)} กก.`].filter(Boolean).map(x => `<span>${x}</span>`).join(' · ');
-    const pick = `<label class="field"><span>กิจกรรมในแต่ละวัน</span><select id="enAct"><option value="" ${picked ? '' : 'selected'} disabled>แตะเพื่อเลือก</option>${ACTS.map((x, i) => `<option value="${i}" ${st.act === i ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></label>`;
-    const tile = (cls, pal, name, v, unit, sub) => `<div class="need ${cls}">${Mascot(pal)}<span>${name}</span>${v ? `<b class="num">${n(v)}</b><em>${unit}</em>` : ''}${sub ? `<small>${sub}</small>` : ''}</div>`;
+    const e = energyOf(), ca = calciumOf(), n = v => v.toLocaleString('en-US');
+    const tile = (cls, pal, name, v, unit, why) => `<div class="need ${cls}">${Mascot(pal)}<div><span>${name}</span>${v ? `<b class="num">${n(v)}</b> <em>${unit}</em>` : `<small>${why}</small>`}</div></div>`;
     return `<section class="card need-card">
-        <div class="card-head"><h2>ร่างกายของคุณต่อวัน</h2></div>
-        ${who ? `<p class="need-who">${who}</p>` : ''}
-        <div class="needs">
-          ${e ? tile('en', 'apple', 'ใช้พลังงานราว', e.tdee || e.bmr, 'แคล', e.tdee ? '' : 'ยังไม่รวมกิจกรรม')
-              : tile('en', 'apple', 'ใช้พลังงาน', 0, '', st.age && st.age < 20 ? 'สำหรับอายุ 20 ปีขึ้นไป' : 'กรอกข้อมูลให้ครบก่อน')}
-          ${tile('ca', 'milk', 'ควรได้แคลเซียม', ca && ca.mg, 'มก.', ca ? '' : 'ใส่อายุก่อน')}
-        </div>
-        ${e && !picked ? pick : ''}
+        <h2>ควรได้ต่อวัน</h2>
+        <div class="needs">${tile('en', 'apple', 'พลังงาน', e.kcal, 'แคล', e.why)}${tile('ca', 'milk', 'แคลเซียม', ca && ca.mg, 'มก.', 'ใส่อายุก่อน')}</div>
         <details class="need-more"><summary>รายละเอียด</summary>
-          ${e && picked ? pick : ''}
-          <p class="hint">${e ? `ขณะพักใช้ ${n(e.bmr)} แคล · ` : ''}ค่าประมาณ ไม่ใช่เป้าหมายการกิน<br>สูตร Harris-Benedict (รพ.เพชรเวช)</p>
-          <p class="hint">แคลเซียม${ca ? ` ${ca.txt}` : ''} ไม่ควรเกิน 1,500 มก. รวมอาหารทั้งวัน<br>เกณฑ์คนไทย พ.ศ. 2563 (รพ.รามาธิบดี)</p>
+          ${e.opts && e.opts.length > 1 ? `<label class="field"><span>กิจกรรมของคุณ</span><select id="enAct">${e.opts.map(o => `<option value="${o[0]}" ${o[0] === e.k ? 'selected' : ''}>${o[2]}</option>`).join('')}</select></label>` : ''}
+          <p class="hint">พลังงาน: กรมอนามัย กระทรวงสาธารณสุข<br>แคลเซียม${ca ? ` ${ca.txt}` : ''}: รพ.รามาธิบดี ไม่ควรเกิน 1,500 มก.</p>
         </details>
         <p class="need-doc">ถ้าเป็นโรคไต ให้ทำตามที่หมอสั่ง</p>
       </section>`;
@@ -564,11 +560,11 @@
     if (tagN('sweet') >= 3 && !gluLow) add('meal', 40, 'snack', 'หวานบ่อยไปนิด', `7 วันนี้มีมื้อหวานจัด ${tagN('sweet')} มื้อ ลองสั่งหวานน้อยนะ`, 0, 'sugar');
     if (tagN('oily') >= 3) add('meal', 38, 'apple', 'พักของทอดบ้างนะ', `7 วันนี้มีมื้อมันจัด ${tagN('oily')} มื้อ ลองสลับเป็นต้ม นึ่ง หรือย่าง`);
     if (late >= 3) add('meal', 36, 'moon', 'กินมื้อดึกบ่อยนะ', `7 วันนี้กินหลัง 3 ทุ่ม ${late} มื้อ ลองกินให้เร็วขึ้นหน่อย`);
-    const w = lastWeight(), b = w && bmiOf(w.value), en = w && energyOf(w.value), kT = dayKcal(meals, T);
+    const w = lastWeight(), b = w && bmiOf(w.value), en = energyOf(), kT = dayKcal(meals, T);
     if (!u.bmi) ; // ปิดเรื่อง BMI ไว้ ไม่ต้องแนะนำ
     else if (b && b.label && b.v < 18.5) add('meal', 37, 'scale', 'กินให้อิ่มทุกมื้อนะ', `BMI ${b.v.toFixed(1)} น้ำหนักน้อยไปนิด ถ้าน้ำหนักลดลงเองโดยไม่ได้ตั้งใจ บอกหมอด้วย`, 1);
     else if (b && b.label && b.v >= 25) add('meal', 28, 'scale', 'ค่อยๆ ปรับน้ำหนัก', `BMI ${b.v.toFixed(1)} ลองลดข้าวหรือของหวานลงทีละนิด ไม่ต้องอดอาหาร`);
-    if (en && en.tdee && kT > en.tdee && !(b && b.v < 18.5)) add('meal', 34, 'apple', 'วันนี้อิ่มพอแล้วนะ', `กินไปราว ${kc(kT)} แคล ร่างกายใช้ราว ${kc(en.tdee)} แคล มื้อต่อไปเบาๆ ก็พอ`);
+    if (en.kcal && S.settings().act === en.k && kT > en.kcal && !(b && b.v < 18.5)) add('meal', 34, 'apple', 'วันนี้อิ่มพอแล้วนะ', `กินไปราว ${kc(kT)} แคล ที่แนะนำต่อวันคือ ${kc(en.kcal)} แคล มื้อต่อไปเบาๆ ก็พอ`);
 
     /* น้ำตาลที่วัดเอง */
     if (gluLow) add('lab', 82, 'dropLow', 'พกของหวานติดตัวไว้นะ', '7 วันนี้น้ำตาลเคยต่ำกว่า 70 อย่าอดมื้ออาหาร และเล่าให้หมอฟังด้วย', 1);
@@ -811,42 +807,47 @@
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>รายการล่าสุด</h2>${use().summary ? '<a class="btn ghost hd" href="#/summary/day">ดูสรุป</a>' : ''}</div>
+        <div class="card-head"><h2>ผลวัดล่าสุด</h2>${use().summary ? '<a class="btn ghost hd" href="#/summary/day">ดูสรุป</a>' : ''}</div>
         <div id="bpList" class="list"></div>
       </section>`;
     if (use().bmi) {
-      $('.bp-start', el).closest('.card').insertAdjacentHTML('beforebegin', needCard());
       $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
     }
-    el.onchange = e => {
-      if (e.target.id !== 'enAct') return;
-      S.setSettings({ act: Number(e.target.value) });
-      const open = $('.need-more', el).open; $('.need-card', el).outerHTML = needCard(); $('.need-more', el).open = open;
-      (open ? $('#enAct', el) : $('.need-more summary', el)).focus({ preventScroll: true });
-    };
-
     $('#bpGo', el).addEventListener('click', askRest);
     $('#exGo', el)?.addEventListener('click', () => bpForm(null, true));
 
-    const recent = [...S.list('bp').map(r => ['bp', r]), ...S.list('metrics').map(m => ['m', m])]
-      .sort((a, b) => (a[1].ts < b[1].ts ? 1 : -1));
+    const [bpD, mtD] = [byDay(S.list('bp')), byDay(S.list('metrics'))];
+    const recent = [...new Set([...S.list('bp'), ...S.list('metrics')].map(r => r.ts.slice(0, 10)))].sort().reverse();
     const drawList = () => {
       const left = recent.length - bpShown;
-      $('#bpList', el).innerHTML = recent.length ? recent.slice(0, bpShown).map(([k, r]) => (k === 'bp' ? bpItem(r) : metricItem(r))).join('')
-        + (left > 0 ? `<button type="button" class="btn ghost big" data-more>ดูเพิ่ม (อีก ${kc(left)})</button>` : '') :
+      $('#bpList', el).innerHTML = recent.length ? recent.slice(0, bpShown).map(d => dayRow(d, bpD(d), mtD(d))).join('')
+        + (left > 0 ? `<button type="button" class="btn ghost big" data-more>ดูวันก่อนหน้า (อีก ${kc(left)} วัน)</button>` : '') :
         empty('ยังไม่มีข้อมูล กดปุ่มวัดความดันด้านบน');
     };
     drawList();
     $('#bpList', el).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if ('more' in b.dataset) { bpShown = bpShown < 50 ? 50 : bpShown * 2; drawList(); return; }
+      if ('more' in b.dataset) { bpShown = bpShown < 10 ? 10 : bpShown * 2; drawList(); return; }
       if (b.dataset.delm && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.delm); render(); return; }
       if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
       if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
     });
   }
 
-  let bpShown = 3; // จำนวนรายการล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
+  let bpShown = 3; // จำนวนวันล่าสุดที่แสดง (กดดูเพิ่มได้จนครบ)
+  /** หนึ่งวันหนึ่งแถว: เช้า กลางวัน เย็น เรียงกัน · แตะแล้วเห็นเวลา ชีพจร โน้ต และปุ่มแก้ไข/ลบ */
+  function dayRow(d, bp, mt) {
+    const w = mt.filter(m => m.kind === 'weight').pop(), g = mt.filter(m => m.kind === 'glucose').pop();
+    const word = x => { const l = bpLevel(x.sys, x.dia); return `<b class="num">${x.sys}/${x.dia}</b><small class="${l}">${isCrisis(x) ? SAY.crisis : SAY[l]}</small>`; };
+    const cell = p => { const rs = bp.filter(r => r.period === p);
+      return `<span class="dr-c ${rs.some(isAbn) ? 'abn' : ''}"><i>${PERIODS[p].th}</i><span>${rs.flatMap(readings).map(word).join('') || '<em aria-label="ไม่มีค่า">–</em>'}</span></span>`; };
+    const more = [w && `น้ำหนัก <b class="num">${r1(w.value)}</b> กก.`, g && `น้ำตาล <b class="num">${g.value}</b>`].filter(Boolean).join(' · ');
+    return `<details class="day-row"><summary>
+        <span class="dr-h"><b>${dayWord(d) || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}</b> ${fmtDayList(d)}<span class="dr-e">แก้ไข</span></span>
+        ${bp.length ? `<span class="dr-p">${showPeriods(bp).map(cell).join('')}</span>` : ''}
+        ${more ? `<span class="dr-m">${more}</span>` : ''}
+      </summary><div class="dr-in">${[...bp.map(r => [r.ts, bpItem(r)]), ...mt.map(m => [m.ts, metricItem(m)])].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(x => x[1]).join('')}</div></details>`;
+  }
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
   const GONE = 'รายการนี้ถูกลบไปแล้วในอีกหน้าต่าง จึงไม่ได้แก้';
   /** ปุ่มฟ้ากลางเมนู: ไปหน้าหลักแล้วเริ่มวัดความดัน */
@@ -1402,6 +1403,7 @@
     const todayK = dayKcal(S.list('meals', today(), today()), today());
     const todayN = dayNa(S.list('meals', today(), today()), today());
     el.innerHTML = `
+      ${editRec ? '' : `<div id="needBox">${needCard()}</div>`}
       <section class="card">
         <div class="card-head">
           <h1>${editRec ? 'แก้ไขมื้ออาหาร' : 'บันทึกการกิน'}</h1>
@@ -1445,6 +1447,10 @@
       </section>
       <h2 class="dy-title">ที่กินใน 7 วันล่าสุด</h2><div id="mealList" class="dy-list"></div>`;
 
+    $('#needBox', el)?.addEventListener('change', e => {
+      S.setSettings({ act: e.target.value });
+      e.currentTarget.innerHTML = needCard(); $('.need-more', el).open = true; $('#enAct', el).focus({ preventScroll: true });
+    });
     const f = $('#mealForm', el);
     f.ts.value = D.ts || nowLocal();
     f.text.value = D.text || '';
@@ -1764,7 +1770,7 @@
         <p class="sl-avg"><b class="num">${fmtDur(Math.round(wAvg))}</b> ต่อคืน <small>(${week.length} คืน)</small></p>
         <p class="hint">ผู้สูงอายุควรนอน 7–8 ชั่วโมง</p>
       </section>` : ''}
-      <section class="card"><h2>14 วันล่าสุด</h2><div id="slList" class="list"></div></section>`;
+      <section class="card"><h2>การนอนที่ผ่านมา</h2><div id="slList"></div></section>`;
 
     const f = $('#slForm', el);
     f.bed.value = last ? last.bed : '22:00';
@@ -1804,20 +1810,18 @@
     });
 
     const list = S.list('sleep', addDays(today(), -13), today()).reverse();
-    $('#slList', el).innerHTML = list.length ? list.map(r => {
-      const nap = isNap(r), v = nap ? ['ok'] : sleepVerdict(r.mins);
-      const day = r.ts.slice(0, 10), dt = toDate(day);
-      return `<article class="item sleep sl-day">
-        <div class="sl-date"><b class="num">${dt.getDate()}</b><span>${dayWord(day) || dt.toLocaleDateString('th-TH', { weekday: 'long' }).replace('วัน', '').replace('พฤหัสบดี', 'พฤหัส')}<small>${dt.toLocaleDateString('th-TH', { month: 'short' })}</small></span></div>
-        <div class="item-body">
-          <div class="sl-res"><b class="num">${fmtDur(r.mins)}</b> ${sleepBadge(r)}</div>
-          <div class="sl-bar ${v[0]}"><i style="width:${Math.min(100, (r.mins / 600) * 100).toFixed(0)}%"></i></div>
-          <div class="item-meta">${r.bed}–${r.wake}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''}</div>
-        </div>
-        <div class="item-act"><button class="btn danger sm" data-del="${r.id}">ลบ</button></div>
-      </article>`;
-    }).join('') : empty('ยังไม่มีบันทึกการนอน');
+    let slAll = false;
+    const drawSleep = () => {
+      const left = slAll ? 0 : list.length - 7;
+      $('#slList', el).innerHTML = list.length ? list.slice(0, slAll ? 99 : 7).map(r => {
+        const day = r.ts.slice(0, 10);
+        return `<details class="sl-row"><summary><span class="sr-d"><b>${dayWord(day) || toDate(day).toLocaleDateString('th-TH', { weekday: 'long' }).replace('วัน', '').replace('พฤหัสบดี', 'พฤหัส')}</b><small>${fmtDayList(day)}</small></span><b class="sr-t">${fmtDur(r.mins)}</b>${sleepBadge(r)}</summary>
+          <div class="sr-in"><span>${r.bed}–${r.wake}${r.quality ? ` · ${SLEEP_Q[r.quality].th}` : ''}</span><button class="btn danger sm" data-del="${r.id}">ลบ</button></div></details>`;
+      }).join('') + (left > 0 ? `<button type="button" class="btn ghost big" data-more>ดูเพิ่ม (อีก ${left})</button>` : '') : empty('ยังไม่มีบันทึกการนอน');
+    };
+    drawSleep();
     $('#slList', el).addEventListener('click', e => {
+      if (e.target.closest('[data-more]')) { slAll = true; drawSleep(); return; }
       const b = e.target.closest('[data-del]');
       if (b && confirm('ลบรายการนี้?')) { S.remove('sleep', b.dataset.del); render(); }
     });
@@ -3001,7 +3005,7 @@
 
   /* ---------- เลือกสิ่งที่จะใช้: หน้าบังคับก่อนเริ่ม และในตั้งค่า ใช้แบบฟอร์มเดียวกัน ---------- */
   const FEATS = [['meals', 'apple', 'อาหาร', 'แคลอรี่ โซเดียม'], ['sleep', 'moon', 'การนอน', 'เข้านอน ตื่นนอน'], ['labs', 'drop', 'ผลเลือด', 'จากโรงพยาบาล'],
-    ['body', 'scale', 'น้ำหนัก', 'และน้ำตาล'], ['bmi', 'bpGood', 'BMI', 'พลังงาน แคลเซียม'], ['summary', 'pill', 'สรุปผล', 'วัน สัปดาห์ เดือน'],
+    ['body', 'scale', 'น้ำหนัก', 'และน้ำตาล'], ['bmi', 'bpGood', 'BMI', 'น้ำหนักสมส่วน'], ['summary', 'pill', 'สรุปผล', 'วัน สัปดาห์ เดือน'],
     ['report', 'board', 'รายงาน', 'ส่งให้คุณหมอ'], ['buddy', 'heart', 'เพื่อนการ์ตูน', 'ลอยเตือนในแอป'], ['party', 'yay', 'ฉลอง', 'เมื่อวัดครบวัน']];
   const PD_WORD = { morning: 'ก่อน 11 โมง', noon: '11 โมง–4 เย็น', evening: 'หลัง 4 เย็น' };
   const useCard = (name, k, on, art, t, s, col) => `<label class="use-card" style="--c:${col}"><input type="checkbox" name="${name}" value="${k}" ${on ? 'checked' : ''}><span>${art}<b>${t}</b><small>${s}</small></span></label>`;
