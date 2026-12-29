@@ -421,7 +421,7 @@
     nav.style.setProperty('--cols', `${side(left)} minmax(66px, 1.3fr) ${side(right)}`);
     nav.style.setProperty('--cols2', on.length === 4 ? 2 : 3); // เมนูแบบใหญ่มาก
   }
-  /* ---------- เพื่อนการ์ตูน: ลอยอยู่มุมจอ ไม่กินที่ในหน้า · ลากย้ายได้ · แตะตัว = คุยเรื่องต่อไป
+  /* ---------- เพื่อนการ์ตูน: อยู่มุมขวาล่างที่เดิมทุกหน้า ไม่ขยับตามการเลื่อนจอ · แตะตัว = คุยเรื่องต่อไป
      พูดเองเมื่อเห็นเรื่องที่ทำบ่อย (นอนดึก กินเค็ม ลืมวัด …) เรื่องละครั้งต่อวัน แตะที่อื่นหรือเลื่อนจอ = เงียบเอง
      moods: [หน้าตา, คำใต้รูป, หัวข้อ, ข้อความ] แตะหน้าไหน ตัวการ์ตูนเปลี่ยนเป็นหน้านั้นแล้วตอบ · tips: [หัวข้อ, ข้อความ] */
   const HEROES = {
@@ -458,11 +458,8 @@
   let bdLines = [], bdAt = 0, bdAuto = 0, bdLast = 0; // เรื่องที่จะคุยในหน้านี้ · คุยถึงข้อไหน · ตัวจับเวลา · พูดเองครั้งล่าสุดเมื่อไร
   const stored = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
-  /** ไม่ได้คุย: หุบข้อความ แล้วค่อยแอบไปครึ่งตัวข้างจอ จะได้ไม่บังเนื้อหา */
-  function buddyHush(soon) {
-    const box = $('#hero'); box.classList.remove('open'); clearTimeout(buddyHush.t); clearTimeout(buddyHush.k);
-    buddyHush.k = setTimeout(() => box.classList.add('tuck'), soon ? 0 : 2600);
-  }
+  /** เลิกคุย: หุบข้อความ ตัวการ์ตูนอยู่ที่เดิม */
+  function buddyHush() { $('#hero').classList.remove('open'); clearTimeout(buddyHush.t); }
   /** พูด: ข้อความขึ้นทีละคำ + ขยับปาก · m = { who, t, s, moods } · all = ปุ่มดูคำแนะนำทั้งหมด */
   function heroSay(m, { all = '', auto = false } = {}) {
     const box = $('#hero'), b = $('.hero-say b', box), s = $('.hero-line', box), pal = $('.hero-pal', box), val = v => (typeof v === 'function' ? v() : v);
@@ -471,8 +468,7 @@
     const n = heroWords(s, heroWords(b, 0));
     $('.bd-moods', box).innerHTML = (m.moods || []).map((q, i) => `<button type="button" data-q="${i}">${Mascot(q[0])}<span>${q[1]}</span></button>`).join('');
     $('.hero-ask', box).innerHTML = all ? `<button type="button" data-adv>${all}</button>` : '';
-    clearTimeout(buddyHush.t); clearTimeout(buddyHush.k);
-    box.classList.remove('tuck'); placeBuddy(); box.classList.add('open'); pal.classList.add('talk');
+    clearTimeout(buddyHush.t); placeBuddy(); box.classList.add('open'); pal.classList.add('talk');
     clearTimeout(heroSay.t); heroSay.t = setTimeout(() => pal.classList.remove('talk'), 300 + n * 70);
     buddyHush.t = setTimeout(buddyHush, (auto ? 7000 : 10000) + n * 260); // ข้อความยาวอยู่นานขึ้น
   }
@@ -608,18 +604,16 @@
     $('[data-x]', box).focus({ preventScroll: true });
   }
 
-  /** ที่อยู่ของเพื่อนการ์ตูน: ลอยเหนือเมนูล่างเสมอ · ข้อความอยู่บนหัว ถ้าลากขึ้นไปสูงก็ย้ายมาอยู่ใต้ตัว */
+  /** ที่อยู่ของเพื่อนการ์ตูน: มุมขวาล่าง เหนือเมนูเสมอ (วัดจากความสูงเมนู จึงไม่ขยับตอนแถบที่อยู่ของเบราว์เซอร์หุบ) */
   function placeBuddy() {
     const box = $('#hero'), pal = $('.hero-pal', box); if (!pal || box.hidden) return;
-    const at = stored('bplog.buddy', {}), H = window.innerHeight, h = pal.offsetHeight || 68, nav = $('.app-nav').getBoundingClientRect();
-    const floor = nav.height && nav.top > H / 2 ? H - nav.top + 12 : 18, most = Math.max(floor, H - h - 76), up = Math.min(most, floor + (at.y || 0));
-    box.classList.toggle('left', at.side === 'left'); box.style.setProperty('--b', `${up}px`);
-    const down = up + h + 230 > H - 60; box.classList.toggle('down', down);
-    box.style.setProperty('--say', down ? `${H - up + 10}px` : `${up + h + 12}px`);
+    const nav = $('.app-nav').getBoundingClientRect(), b = nav.height && nav.top > window.innerHeight / 2 ? Math.round(nav.height) + 12 : 18;
+    if (placeBuddy.b === b) return; placeBuddy.b = b;
+    box.style.setProperty('--b', `${b}px`);
   }
   function drawHero(key) {
     const box = $('#hero'), h = HEROES[key] || HEROES.bp, on = use().buddy;
-    if (drawHero.key !== key && box.classList.contains('open')) buddyHush(true); // เปลี่ยนหน้า = จบเรื่องของหน้าเดิม
+    if (drawHero.key !== key && box.classList.contains('open')) buddyHush(); // เปลี่ยนหน้า = จบเรื่องของหน้าเดิม
     drawHero.key = key;
     box.hidden = !on; document.body.classList.toggle('has-buddy', on);
     clearTimeout(bdAuto); if (!on) { box.innerHTML = ''; return; }
@@ -650,25 +644,7 @@
   }
   function bindBuddy(box) {
     const pal = $('.hero-pal', box);
-    let from = null, moved = false;
-    const next = () => { const m = bdLines[bdAt++ % bdLines.length]; clearTimeout(bdAuto); heroHop(); heroSay(m, { all: drawHero.all }); };
-    pal.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY }; moved = false; try { pal.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
-    pal.addEventListener('pointermove', e => {
-      if (!from) return; const x = e.clientX - from.x, y = e.clientY - from.y;
-      if (!moved && Math.hypot(x, y) < 9) return;
-      if (!moved) { moved = true; box.classList.remove('open', 'tuck'); box.classList.add('drag'); clearTimeout(buddyHush.k); }
-      pal.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-    });
-    const drop = e => {
-      if (!from) return; from = null; if (!moved) return;
-      const r = pal.getBoundingClientRect(), nav = $('.app-nav').getBoundingClientRect(), floor = nav.height && nav.top > window.innerHeight / 2 ? window.innerHeight - nav.top + 12 : 18;
-      store('bplog.buddy', { side: r.left + r.width / 2 < window.innerWidth / 2 ? 'left' : 'right', y: Math.max(0, Math.round(window.innerHeight - r.bottom - floor)) });
-      box.classList.remove('drag'); pal.style.transform = ''; placeBuddy();
-      if (!calmUI() && pal.animate) { const n = pal.getBoundingClientRect(); pal.animate([{ transform: `translate3d(${r.left - n.left}px, ${r.top - n.top}px, 0)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3, 1.3, .5, 1)' }); }
-      buddyHush();
-    };
-    pal.addEventListener('pointerup', drop); pal.addEventListener('pointercancel', drop);
-    pal.addEventListener('click', e => { if (moved) { moved = false; e.preventDefault(); return; } next(); });
+    pal.addEventListener('click', () => { const m = bdLines[bdAt++ % bdLines.length]; clearTimeout(bdAuto); heroHop(); heroSay(m, { all: drawHero.all }); });
     $('.hero-say', box).addEventListener('click', e => {
       if (e.target.closest('.bd-x')) { buddyHush(); return; }
       if (e.target.closest('[data-adv]')) { buddyHush(); openAdvice(drawHero.key); return; }
@@ -681,9 +657,12 @@
   // แตะที่อื่น เลื่อนจอ หรือกด Esc → เงียบเอง ไม่บังงาน
   document.addEventListener('pointerdown', e => { if ($('#hero').classList.contains('open') && !(e.target.closest && e.target.closest('#hero'))) buddyHush(); }, { passive: true, capture: true });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#hero').classList.contains('open')) buddyHush(); });
-  let bdY = 0; window.addEventListener('scroll', () => {
-    const box = $('#hero'), y = window.scrollY; if (box.hidden || Math.abs(y - bdY) < 30) return;
-    bdY = y; if (box.classList.contains('open') && Date.now() - bdLast > 900) buddyHush(true); else if (!box.classList.contains('open')) { clearTimeout(buddyHush.k); box.classList.add('tuck'); }
+  // ระหว่างเลื่อนจอ ตัวการ์ตูนหยุดนิ่ง (ไม่กินแรงเครื่อง จอจะได้ไม่กระตุก) หยุดเลื่อนแล้วค่อยขยับต่อ
+  let bdY = window.scrollY, bdStill = 0; window.addEventListener('scroll', () => {
+    const box = $('#hero'); if (box.hidden) return;
+    if (!bdStill) { box.classList.add('still'); bdY = window.scrollY; } clearTimeout(bdStill);
+    bdStill = setTimeout(() => { bdStill = 0; box.classList.remove('still'); }, 180);
+    if (box.classList.contains('open') && Math.abs(window.scrollY - bdY) > 30 && Date.now() - bdLast > 900) buddyHush();
   }, { passive: true });
   window.addEventListener('resize', () => placeBuddy());
   if (window.ResizeObserver) new ResizeObserver(() => placeBuddy()).observe($('.app-nav'));

@@ -1,9 +1,9 @@
 /* ระบบอัปเดต (ไม่ต้องปิดแอป)
-   1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "อัปเดตตอนนี้"
+   1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "เริ่มอัปเดต"
       → ฉากจรวด 3 มิติเล่นระหว่างโหลดไฟล์จริง (ราว 8 วินาที เน็ตช้าก็บินรอจนเสร็จ)
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → แถบแจ้งด้านบน "อัปเดตเสร็จแล้ว" หายเอง ใช้แอปต่อได้เลยไม่ต้องกด */
 (() => {
-  const APP_VERSION = '1.38.0';
+  const APP_VERSION = '1.38.1';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -176,15 +176,16 @@
     };
   }
 
-  function showUpdate(info) {
+  /** ป๊อปอัปมีปุ่มเริ่มอัปเดต · ready = เปิดแอปมาได้ไฟล์ใหม่แล้ว ยังต้องกดเริ่มเองเหมือนกัน */
+  function showUpdate(info, ready) {
     open = true;
     preload(); // โหลดภาพรอไว้ตั้งแต่ตอนเด้งบอก
     const tries = Number(sessionStorage.getItem('bplog.upTry.' + info.version) || 0);
     const box = modal(`<div class="sr-pal up-pal">${Mascot('gift')}</div>
       <h2>มีเวอร์ชันใหม่</h2>
-      <p class="up-ver">เวอร์ชัน <b>${esc(info.version)}</b> <span>(ตอนนี้ ${APP_VERSION})</span></p>
+      <p class="up-ver">เวอร์ชัน <b>${esc(info.version)}</b> <span>(ตอนนี้ ${esc(ready ? localStorage.getItem(SEEN) || APP_VERSION : APP_VERSION)})</span></p>
       ${notesHTML(info)}
-      <button class="btn primary big" data-go>อัปเดตตอนนี้</button>
+      <button class="btn primary big" data-go>เริ่มอัปเดต</button>
       ${tries >= 2 ? '<button class="btn ghost big up-later" data-later>ใช้ต่อก่อน แล้วลองใหม่ภายหลัง</button>' : ''}
       <p class="up-safe">ข้อมูลที่บันทึกไว้จะไม่หาย</p>`);
     box.querySelector('[data-later]')?.addEventListener('click', () => { box.remove(); });
@@ -200,12 +201,12 @@
       sessionStorage.setItem('bplog.upTry.' + info.version, tries + 1);
       const land = fly(box, info.version, from);
       try {
-        if (reg) {
+        if (reg && !ready) {
           await Promise.race([reg.update(), new Promise(r => setTimeout(r, 4000))]);
           if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
         }
         // รอให้ไฟล์ชุดใหม่ลงเครื่องครบ (ไม่ลบชุดเดิมเอง ถ้าเน็ตหลุดกลางทางแอปต้องยังเปิดได้)
-        for (let i = 0; reg && i < 30 && !(await caches.has('bplog-' + info.version) && !reg.installing && !reg.waiting); i++) await new Promise(r => setTimeout(r, 400));
+        for (let i = 0; reg && !ready && i < 30 && !(await caches.has('bplog-' + info.version) && !reg.installing && !reg.waiting); i++) await new Promise(r => setTimeout(r, 400));
       } catch { /* ignore */ }
       if (!await land()) { noNet(); return; } // เน็ตหลุดกลางทาง → กลับเข้าแอป ไม่ค้างอยู่ที่ฉากนี้
       setTimeout(noNet, 15000); // เปิดหน้าใหม่ไม่สำเร็จ → ใช้ของเดิมต่อ
@@ -214,66 +215,51 @@
     });
   }
 
-  /** เปิดครั้งแรกหลังอัปเดต → แจ้งเฉยๆ ไม่บังจอ ไม่ต้องกด · ปุ่มตกลงแค่ปิดแถบ ไม่โหลดหน้าใหม่
-      กดอัปเดตมาเอง = อ่านแล้วว่ามีอะไรใหม่ · ได้เวอร์ชันใหม่ตอนเปิดแอป = บอกด้วยว่ามีอะไรใหม่ */
-  async function announce(pressed) {
+  /** เปิดครั้งแรกหลังกดอัปเดต → แจ้งเฉยๆ ไม่บังจอ หายเอง (อ่านว่ามีอะไรใหม่ในป๊อปอัปแล้ว) */
+  async function announce() {
     const seen = localStorage.getItem(SEEN);
     localStorage.setItem(SEEN, APP_VERSION);
     if (!seen || seen === APP_VERSION) return;
-    const info = pressed ? null : await fetchInfo();
-    const notes = info && info.version === APP_VERSION ? notesHTML(info) : '';
     while (document.querySelector('#splash, .logo-zoom')) await new Promise(r => setTimeout(r, 300)); // รอโลโก้เปิดแอปจบก่อน
     const bar = document.createElement('div');
     bar.className = 'up-done no-print';
     bar.setAttribute('role', 'status');
     bar.innerHTML = `${Mascot('yay')}<p><b>อัปเดตเสร็จแล้ว</b><span>เวอร์ชัน ${APP_VERSION}</span></p>
-      <button class="btn primary" type="button" data-ok>ตกลง</button>${notes}`;
+      <button class="btn primary" type="button" data-ok>ตกลง</button>`;
     document.body.appendChild(bar);
     const close = () => bar.remove();
     bar.querySelector('[data-ok]').addEventListener('click', close);
-    setTimeout(close, notes ? 20000 : 8000);
+    setTimeout(close, 8000);
   }
 
-  /* ปิดแล้วเปิดแอปใหม่ = ได้เวอร์ชันใหม่จากเว็บเลยโดยไม่ผ่านปุ่มอัปเดต → เล่นฉากเดียวกันให้ 1 ครั้งต่อเวอร์ชัน แล้วจบที่หน้าโลโก้เหมือนกัน
-     เปิดดูเมื่อไรก็ได้ที่ ?fly · ไม่มีเน็ต / ภาพโหลดไม่ทัน / ตั้งเครื่องให้ลดการเคลื่อนไหว = ข้าม เข้าแอปเลย */
-  const FLOWN = 'bplog.flown', pressed = /[?&]u=/.test(location.search);
-  const replay = (() => {
+  /* ปิดแล้วเปิดแอปใหม่ = ได้ไฟล์เวอร์ชันใหม่จากเว็บมาแล้ว → ขึ้นป๊อปอัปให้กดเริ่มเอง ไม่เล่นฉากเอง
+     ยังไม่กด (ปิดแอปไปก่อน / ไม่มีเน็ต) = รอบหน้าถามใหม่ · เปิดดูเมื่อไรก็ได้ที่ ?fly */
+  const pressed = /[?&]u=/.test(location.search);
+  const isNew = (() => {
     try {
-      if (!supported || pressed || !navigator.onLine || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-      if (/[?&]fly\b/.test(location.search)) return true;
+      if (!supported || pressed) return false;
       const seen = localStorage.getItem(SEEN);
-      return !!seen && seen !== APP_VERSION && localStorage.getItem(FLOWN) !== APP_VERSION;
+      return /[?&]fly\b/.test(location.search) || (!!seen && seen !== APP_VERSION);
     } catch { return false; }
   })();
-  async function playOnce() {
+  async function askStart() {
     open = true;
-    localStorage.setItem(FLOWN, APP_VERSION); // ปิดแอปกลางฉาก → รอบหน้าไม่เล่นซ้ำ
-    // หน้าโลโก้ค้างไว้ด้านหลังจนกว่าภาพพร้อม ไม่ให้หน้าใช้งานแวบขึ้นมาก่อน
-    const cover = document.getElementById('splash').cloneNode(true), box = document.createElement('div');
-    cover.removeAttribute('id'); cover.classList.add('u3-cover'); box.className = 'modal-back up-fly no-print';
-    document.body.append(cover, box);
-    const stop = () => { cover.remove(); box.remove(); open = false; return false; };
-    preload();
-    const ready = Promise.all(NAMES.map(n => ART[n].decode())).then(() => true, () => false);
-    if (!await Promise.race([ready, wait(4000)])) return stop();
-    if (!await fly(box, APP_VERSION)()) return stop();
-    setTimeout(stop, 15000);
-    location.replace(`./?u=${APP_VERSION}-${Date.now()}&n=1${location.hash}`);
-    return true;
+    const info = await fetchInfo();
+    if (!info) { open = false; return; }
+    while (document.querySelector('#splash, .logo-zoom, .modal-back')) await wait(300); // รอโลโก้เปิดแอปและป๊อปอัปอื่นจบก่อน
+    showUpdate(info.version === APP_VERSION ? info : { version: APP_VERSION }, true);
   }
-  const played = replay ? playOnce().catch(() => { document.querySelectorAll('.u3-cover, .up-fly').forEach(x => x.remove()); open = false; return false; }) : null;
 
   window.BPUpdate = { version: APP_VERSION, check };
 
   window.addEventListener('load', async () => {
     // ลบ ?u=… ออกจากที่อยู่หลังอัปเดต
-    const read = pressed && !/[?&]n=1/.test(location.search);
     if (pressed || /[?&]fly\b/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
     if (supported) {
       try { reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); } catch { /* ignore */ }
     }
-    if (played && await played) return; // กำลังไปหน้าโลโก้
-    announce(read);
+    if (isNew) { askStart(); return; }
+    announce();
     check();
   });
   // กลับมาเปิดแอป / ทุก 15 นาที → ตรวจอีกครั้ง

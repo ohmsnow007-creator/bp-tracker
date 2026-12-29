@@ -1956,8 +1956,6 @@ html[data-fs="xl"] .mpill .scene { aspect-ratio: 8 / 5; }
 /* ฉากจรวด 3 มิติระหว่างอัปเดต (js/update.js) · จบที่หน้าตาเดียวกับหน้าโลโก้ */
 .modal-back.up-fly { display: block; padding: 0; overflow: hidden; background: transparent; touch-action: none; }
 .up-fly > * { position: absolute; margin: 0; }
-.u3-cover { z-index: 201; cursor: default; }
-.u3-cover + .up-fly { z-index: 202; }
 .u3-sky { inset: 0; width: 100%; height: 100%; animation: u3Open .7s cubic-bezier(.5, 0, .2, 1) both; }
 .u3-txt { left: 18px; right: 18px; bottom: calc(5vh + env(safe-area-inset-bottom)); max-width: 380px; margin: 0 auto !important; padding: 14px 20px 16px; border-radius: 26px; background: rgba(6, 40, 82, .82); box-shadow: 0 10px 30px rgba(3, 20, 50, .3); color: #fff; text-align: center; animation: u3Up .5s .45s both; transition: opacity .3s, transform .3s; }
 .u3-txt b { display: block; font: 500 1.4rem/1.35 var(--head); }
@@ -2019,22 +2017,17 @@ html[data-fs="xl"] .mpill .scene { aspect-ratio: 8 / 5; }
 .use-card > span { transition: transform .14s; } .use-card:active > span { transform: scale(.97); }
 html:is([data-fs="l"], [data-fs="xl"]) .use-set legend { padding-right: 0; } html:is([data-fs="l"], [data-fs="xl"]) .use-all { position: static; margin: 4px 0 8px; }
 
-/* เพื่อนการ์ตูนลอย: ชั้นคลุมจอที่แตะทะลุได้ มีแค่ตัวกับข้อความที่แตะได้ */
+/* เพื่อนการ์ตูนลอย: ชั้นคลุมจอที่แตะทะลุได้ ตัวอยู่ในวงกลมมุมขวาล่างที่เดิมทุกหน้า */
 .buddy { position: fixed; inset: 0; z-index: 25; overflow: hidden; pointer-events: none; }
 .buddy > * { pointer-events: auto; }
-.buddy .hero-pal { right: 6px; bottom: var(--b, 80px); z-index: 2; touch-action: none; transition: transform .42s cubic-bezier(.3, 1.2, .5, 1); filter: drop-shadow(0 5px 9px rgba(16, 63, 97, .22)); }
-.buddy.left .hero-pal { right: auto; left: 6px; }
-.buddy.tuck .hero-pal { transform: translate3d(45%, 0, 0); } .buddy.tuck.left .hero-pal { transform: translate3d(-45%, 0, 0); }
-.buddy.drag .hero-pal { transition: none; cursor: grabbing; }
-.hero-pal::after { height: 6px; }
-.buddy .hero-zz { right: auto; left: 0; } .buddy.left .hero-zz { left: auto; right: 2px; }
-.buddy .hero-say { position: absolute; right: 12px; bottom: var(--say, 160px); width: max-content; min-width: 220px; max-width: min(330px, calc(100vw - 24px)); padding: 14px 16px; border: 1.5px solid var(--frame); border-radius: var(--r1); background: #fff; box-shadow: 0 12px 34px rgba(16, 63, 97, .22); color: var(--ink); line-height: 1.45;
+.buddy .hero-pal { right: 10px; bottom: var(--b, 80px); z-index: 2; width: 74px; height: 74px; border: 2px solid #fff; border-radius: 50%; background: linear-gradient(#f4fbff, #cfe9f8); box-shadow: 0 0 0 1.5px var(--frame), 0 6px 16px rgba(16, 63, 97, .24); transform: translateZ(0); }
+.buddy .hero-pal::after { content: none; } .buddy .hero-body { inset: 2px 4px 4px; will-change: transform; } .buddy .hero-body .mascot { width: 62px; height: 60px; }
+.buddy .hero-zz { right: auto; left: 2px; }
+.buddy.still *, .buddy.still .hero-pal * { animation-play-state: paused !important; }
+.buddy .hero-say { position: absolute; right: 12px; bottom: calc(var(--b, 80px) + 86px); width: max-content; min-width: 220px; max-width: min(330px, calc(100vw - 24px)); padding: 14px 16px; border: 1.5px solid var(--frame); border-radius: var(--r1); background: #fff; box-shadow: 0 12px 34px rgba(16, 63, 97, .22); color: var(--ink); line-height: 1.45;
   visibility: hidden; opacity: 0; transform: translateY(10px) scale(.92); transform-origin: calc(100% - 34px) 100%; transition: opacity .16s, transform .22s, visibility 0s .22s; }
-.buddy.left .hero-say { right: auto; left: 12px; transform-origin: 34px 100%; }
-.buddy.down .hero-say { bottom: auto; top: var(--say); transform-origin: calc(100% - 34px) 0; } .buddy.down.left .hero-say { transform-origin: 34px 0; }
 .buddy.open .hero-say { visibility: visible; opacity: 1; transform: none; transition: opacity .18s, transform .34s cubic-bezier(.3, 1.35, .5, 1), visibility 0s; }
 .hero-say::after { content: ""; position: absolute; right: 26px; bottom: -8.5px; width: 14px; height: 14px; border: solid var(--frame); border-width: 0 1.5px 1.5px 0; background: #fff; transform: rotate(45deg); border-bottom-right-radius: 4px; }
-.buddy.left .hero-say::after { right: auto; left: 26px; } .buddy.down .hero-say::after { bottom: auto; top: -8.5px; transform: rotate(225deg); }
 .hero-say p { margin: 0; padding-right: 30px; } .hero-say b { display: block; font: 500 clamp(17px, 1.12rem, 21px)/1.35 var(--head); overflow-wrap: anywhere; }
 .hero-line { display: block; margin-top: 2px; font-size: clamp(15px, 1rem, 18px); color: var(--ink-2); text-wrap: pretty; }
 .hw { animation: hp-word .22s calc(var(--i) * 45ms) ease-out backwards; }
@@ -2044,8 +2037,8 @@ html:is([data-fs="l"], [data-fs="xl"]) .use-set legend { padding-right: 0; } htm
 .bd-moods .mascot { width: 50px; height: 48px; } .bd-moods .mascot * { animation: none !important; }
 .hero-ask { margin-top: 8px; } .hero-ask:empty { display: none; }
 .hero-ask button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary); font: 500 15.5px/1.2 var(--head); white-space: nowrap; cursor: pointer; } .hero-ask button::after { content: "›"; margin-left: 6px; font-size: 20px; }
-body.has-buddy .container { padding-bottom: 84px; } body.kb-open .buddy, body.gated .buddy { display: none; }
-@media (prefers-reduced-motion: reduce) { .buddy .hero-pal, .buddy .hero-say { transition: none !important; } .hw { animation: none; } }
+body.has-buddy .container { padding-bottom: 96px; } body.kb-open .buddy, body.gated .buddy { display: none; }
+@media (prefers-reduced-motion: reduce) { .buddy .hero-say { transition: none !important; } .hw { animation: none; } }
 
 /* เปิดแอป: ขอบล่างของม่านฟ้าโค้งนุ่มแล้วค่อยราบเป็นแถบบน · หน้าบัตรยกขึ้นเป็นแผ่นมุมมน */
 .lz-cv { position: absolute; left: -12%; right: -12%; bottom: -52px; height: 104px; border-radius: 50%; background: #0279b8; will-change: transform; }
