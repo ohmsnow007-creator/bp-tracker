@@ -3,7 +3,7 @@
       → ฉากจรวด 3 มิติเล่นระหว่างโหลดไฟล์จริง (ราว 8 วินาที เน็ตช้าก็บินรอจนเสร็จ)
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → แถบแจ้งด้านบน "อัปเดตเสร็จแล้ว" หายเอง ใช้แอปต่อได้เลยไม่ต้องกด */
 (() => {
-  const APP_VERSION = '1.36.1';
+  const APP_VERSION = '1.37.0';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -234,16 +234,46 @@
     setTimeout(close, notes ? 20000 : 8000);
   }
 
+  /* ปิดแล้วเปิดแอปใหม่ = ได้เวอร์ชันใหม่จากเว็บเลยโดยไม่ผ่านปุ่มอัปเดต → เล่นฉากเดียวกันให้ 1 ครั้งต่อเวอร์ชัน แล้วจบที่หน้าโลโก้เหมือนกัน
+     เปิดดูเมื่อไรก็ได้ที่ ?fly · ไม่มีเน็ต / ภาพโหลดไม่ทัน / ตั้งเครื่องให้ลดการเคลื่อนไหว = ข้าม เข้าแอปเลย */
+  const FLOWN = 'bplog.flown', pressed = /[?&]u=/.test(location.search);
+  const replay = (() => {
+    try {
+      if (!supported || pressed || !navigator.onLine || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      if (/[?&]fly\b/.test(location.search)) return true;
+      const seen = localStorage.getItem(SEEN);
+      return !!seen && seen !== APP_VERSION && localStorage.getItem(FLOWN) !== APP_VERSION;
+    } catch { return false; }
+  })();
+  async function playOnce() {
+    open = true;
+    localStorage.setItem(FLOWN, APP_VERSION); // ปิดแอปกลางฉาก → รอบหน้าไม่เล่นซ้ำ
+    // หน้าโลโก้ค้างไว้ด้านหลังจนกว่าภาพพร้อม ไม่ให้หน้าใช้งานแวบขึ้นมาก่อน
+    const cover = document.getElementById('splash').cloneNode(true), box = document.createElement('div');
+    cover.removeAttribute('id'); cover.classList.add('u3-cover'); box.className = 'modal-back up-fly no-print';
+    document.body.append(cover, box);
+    const stop = () => { cover.remove(); box.remove(); open = false; return false; };
+    preload();
+    const ready = Promise.all(NAMES.map(n => ART[n].decode())).then(() => true, () => false);
+    if (!await Promise.race([ready, wait(4000)])) return stop();
+    if (!await fly(box, APP_VERSION)()) return stop();
+    setTimeout(stop, 15000);
+    location.replace(`./?u=${APP_VERSION}-${Date.now()}&n=1${location.hash}`);
+    return true;
+  }
+  const played = replay ? playOnce().catch(() => { document.querySelectorAll('.u3-cover, .up-fly').forEach(x => x.remove()); open = false; return false; }) : null;
+
   window.BPUpdate = { version: APP_VERSION, check };
 
   window.addEventListener('load', async () => {
     // ลบ ?u=… ออกจากที่อยู่หลังอัปเดต
-    const pressed = /[?&]u=/.test(location.search);
-    if (pressed) history.replaceState(null, '', location.pathname + location.hash);
+    const read = pressed && !/[?&]n=1/.test(location.search);
+    if (pressed || /[?&]fly\b/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
     if (supported) {
       try { reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); } catch { /* ignore */ }
     }
-    announce(pressed);
+    if (played && await played) return; // กำลังไปหน้าโลโก้
+    announce(read);
     check();
   });
   // กลับมาเปิดแอป / ทุก 15 นาที → ตรวจอีกครั้ง
