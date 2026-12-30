@@ -1928,20 +1928,20 @@ html[data-fs="xl"] .mpill .scene { aspect-ratio: 8 / 5; }
 .modal-back.up-fly { display: block; padding: 0; overflow: hidden; background: transparent; touch-action: none; }
 .up-fly > * { position: absolute; margin: 0; }
 .u3-sky { inset: 0; width: 100%; height: 100%; animation: u3Open .7s cubic-bezier(.5, 0, .2, 1) both; }
-.u3-txt { left: 18px; right: 18px; bottom: calc(5vh + env(safe-area-inset-bottom)); max-width: 380px; margin: 0 auto !important; padding: 14px 20px 16px; border-radius: 26px; background: rgba(6, 40, 82, .82); box-shadow: 0 10px 30px rgba(3, 20, 50, .3); color: #fff; text-align: center; animation: u3Up .5s .45s both; transition: opacity .3s, transform .3s; }
-.u3-txt b { display: block; font: 500 1.4rem/1.35 var(--head); }
-.u3-txt span, .u3-txt small { display: block; font-size: .95rem; }
+.u3-txt { left: 0; right: 0; bottom: 0; padding: 70px 18px calc(3.5vh + env(safe-area-inset-bottom)); background: linear-gradient(rgba(5, 32, 84, 0), rgba(5, 32, 84, .62) 42%, rgba(5, 32, 84, .86)); color: #fff; text-align: center; animation: u3Up .5s .45s both; transition: opacity .3s, transform .3s; }
+.u3-orb { display: block; width: 156px; height: 156px; margin: 0 auto -4px; }
+.u3-txt p { margin: 0; font: 500 1.5rem/1.35 var(--head); }
+.u3-txt b { font-weight: 500; }
+.u3-txt i { display: inline-block; min-width: 2.6em; font-style: normal; text-align: left; font-variant-numeric: tabular-nums; }
+.u3-txt small { display: block; font-size: 1rem; }
 .u3-txt em { display: inline-block; font-style: normal; }
-.u3-bar { height: 14px; margin: 11px 0 9px; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .22); overflow: hidden; }
-.u3-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffb347, #ff5672); transform-origin: 0 50%; transform: scaleX(.92); animation: u3Bar 5.8s cubic-bezier(.3, .3, .5, 1); transition: transform .4s; }
+.u3-txt em + em::before { content: "· "; }
 .up-fly .u3-logo { position: absolute; z-index: auto; cursor: default; pointer-events: none; opacity: 0; transition: opacity .3s 1.34s; }
 .u3-logo .lz-name { opacity: 0; transform: translateY(10px); transition: opacity .35s 1.4s, transform .35s 1.4s cubic-bezier(.2, .8, .3, 1); }
-.up-fly.ok .u3-bar i { animation: none; transform: none; }
 .up-fly.go .u3-txt { opacity: 0; transform: translateY(20px); animation: none; }
 .up-fly.go .u3-logo, .up-fly.go .u3-logo .lz-name { opacity: 1; transform: none; }
 @keyframes u3Open { from { clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); } to { clip-path: circle(150vmax at var(--x, 50%) var(--y, 50%)); } }
 @keyframes u3Up { from { transform: translateY(24px); opacity: 0; } }
-@keyframes u3Bar { from { transform: scaleX(.03); } to { transform: scaleX(.92); } }
 @media (prefers-reduced-motion: reduce) { .u3-sky, .u3-txt { animation: none; } .up-fly .u3-logo, .u3-logo .lz-name { transition-delay: .1s; } }
 
 /* ===================== v1.38: ธีมเดียวทั้งแอป — กรอบ มุม เส้น และสีชุดเดียวกัน =====================
