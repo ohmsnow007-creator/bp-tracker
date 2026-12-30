@@ -889,10 +889,13 @@
   /** ป๊อปอัปกรอกค่า · rec = แก้ไขรายการเดิม · only = กรอกเฉพาะน้ำหนัก/น้ำตาล */
   function bpForm(rec = null, only = false) {
     if ($('.modal-back')) { toast('ปิดหน้าต่างที่เปิดอยู่ก่อน', 'warn'); return; }
+    // แก้ไข: น้ำหนัก/น้ำตาลที่จดพร้อมกัน = เวลาเดียวกับความดันครั้งนั้น (ลืมกรอก → เติมทีหลังได้)
+    const same = k => (rec && S.list('metrics').filter(m => m.kind === k && m.ts === rec.ts).pop()) || null;
+    const oldW = same('weight'), oldG = same('glucose');
     const el = document.createElement('div');
     el.className = 'modal-back';
     el.innerHTML = `<div class="modal bp-modal" role="dialog" aria-modal="true" aria-labelledby="bfTitle">
-        <h2 id="bfTitle">${rec ? 'แก้ไขค่าความดัน' : only ? 'น้ำหนัก และ น้ำตาล' : 'กรอกค่าความดัน'}</h2>
+        <h2 id="bfTitle">${rec ? 'แก้ไขผลวัด' : only ? 'น้ำหนัก และ น้ำตาล' : 'กรอกค่าความดัน'}</h2>
         <form id="bpForm" novalidate autocomplete="off">
           <div ${only ? 'hidden' : ''}>
           ${rec && rec.r2 ? '<p class="lcd-round">ครั้งที่ 1</p>' : ''}
@@ -911,7 +914,7 @@
           </fieldset>
           </div>
 
-          ${rec ? '' : `<fieldset class="extra" ${use().body || only ? '' : 'hidden'}>
+          <fieldset class="extra" ${use().body || only || oldW || oldG ? '' : 'hidden'}>
             <legend>น้ำหนัก และ น้ำตาล <small>(ถ้ามี)</small></legend>
             <div class="extra-grid">
               <label class="ex-cell"><span class="ex-top"><b>น้ำหนัก</b><small>กก.</small></span>
@@ -924,7 +927,7 @@
               <span class="glu-ctx-label">วัดน้ำตาลตอน</span>
               <div class="seg two">${Object.entries(GLU_CTX).map(([k, v]) => `<label><input type="radio" name="context" value="${k}"><span>${v}</span></label>`).join('')}</div>
             </div>
-          </fieldset>`}
+          </fieldset>
 
           <div class="row2">
             <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local" required></label>
@@ -964,6 +967,8 @@
         attachNumberInputs([f.sys2, f.dia2, f.pulse2], { onChange: () => live() });
       }
       f.ts.value = rec.ts; f.note.value = rec.note || ''; f.period.value = rec.period;
+      if (oldW) f.weight.value = r1(oldW.value);
+      if (oldG) f.glucose.value = oldG.value;
     } else {
       f.ts.value = nowLocal();
     }
@@ -981,17 +986,15 @@
       box.innerHTML = `${statusBadge(st, false, anyCrisis(cur))} <span>${msg}</span>${st === 'high' || st === 'low' ? `<small>${anyCrisis(cur) ? 'ค่อยๆ หายใจ' : 'ใจเย็นๆ นะ'} กดบันทึกแล้วจะบอกวิธีดูแล</small>` : ''}`;
     };
     attachNumberInputs([f.sys, f.dia, f.pulse], { onChange: live }); live();
-    if (!rec) {
-      attachNumberInputs([f.weight], { decimal: true, onChange: () => {
-        const b = bmiOf(kgOf(f.weight.value)), box = $('#bmiLive', f);
-        box.hidden = !b; box.innerHTML = b ? bmiChip(b) : '';
-      } });
-      attachNumberInputs([f.glucose], {
-        onChange: () => { $('.glu-ctx', f).hidden = !f.glucose.value; },
-      });
-      const h = new Date().getHours();
-      f.context.value = h >= 5 && h < 9 ? 'fasting' : 'random';
-    }
+    const liveW = () => {
+      const b = bmiOf(kgOf(f.weight.value)), box = $('#bmiLive', f);
+      box.hidden = !b; box.innerHTML = b ? bmiChip(b) : '';
+    };
+    const liveG = () => { $('.glu-ctx', f).hidden = !f.glucose.value; };
+    attachNumberInputs([f.weight], { decimal: true, onChange: liveW }); liveW();
+    attachNumberInputs([f.glucose], { onChange: liveG }); liveG();
+    const h = Number(f.ts.value.slice(11, 13));
+    f.context.value = (oldG && oldG.context) || (h >= 5 && h < 9 ? 'fasting' : 'random');
     const vals = () => $$('input:not([type=radio])', f).map(i => i.value).join('|');
     const before = vals();
     $('[data-ax=back]', f).addEventListener('click', () => { if (vals() === before || confirm('ทิ้งค่าที่กรอกไว้?')) el.remove(); });
@@ -1002,11 +1005,11 @@
       if ($$('.modal-back').length > 1) return; // กดบันทึกซ้ำ → ไม่เปิดป๊อปอัปซ้อน ไม่บันทึกสองรายการ
       const sys = num(f.sys.value), dia = num(f.dia.value), pulse = num(f.pulse.value);
       const err = msg => { $('#bpErr', el).textContent = msg; };
-      const w = rec ? null : num(f.weight.value), g = rec ? null : num(f.glucose.value);
+      const w = num(f.weight.value), g = num(f.glucose.value);
       const hasBP = sys != null || dia != null || pulse != null;
       if (!hasBP && w == null && g == null) return err(only ? 'กรอกน้ำหนัก หรือน้ำตาล' : 'กรอกค่าความดัน');
       if (!hasBP && !only) return err('ยังไม่ได้กรอกค่าความดัน');
-      if (w != null && (isNaN(w) || w < 20 || w > 300)) return err('น้ำหนักควรอยู่ระหว่าง 20–300 กก.');
+      if (f.weight.value && (w == null || w < 20 || w > 300)) return err('น้ำหนักควรอยู่ระหว่าง 20–300 กก.');
       if (g != null && (g < 20 || g > 600)) return err('น้ำตาลกรอกได้ 20–600 mg/dL · ถ้าเครื่องขึ้น LO หรือ HI ให้ติดต่อโรงพยาบาลทันที');
       const seenPd = f.period.value;
       if (!rec && !tsSet) { f.ts.value = nowLocal(); showPd(); } // เปิดหน้าค้างไว้นาน → ใช้เวลาที่กดบันทึกจริง
@@ -1015,6 +1018,13 @@
       if (hasBP && f.period.value !== seenPd) return err(`ตอนนี้เป็นช่วง${PERIODS[f.period.value].th}แล้ว ตรวจช่วงเวลา แล้วกดบันทึกอีกครั้ง`);
       const day = f.ts.value.slice(0, 10);
       if (day !== dayOk && !(rec && rec.ts.startsWith(day))) { if (!oldOk(day)) return err('แก้วันที่ให้ถูก แล้วกดบันทึกอีกครั้ง'); dayOk = day; }
+      /** แก้ไข: เติมค่าใหม่ แก้ค่าเดิม หรือลบช่องออก = เอารายการนั้นออก */
+      const editMetric = (old, kind, value, extra = {}) => {
+        const keep = old && value === (kind === 'weight' ? num(r1(old.value)) : old.value);
+        const patch = { ts: f.ts.value, value: keep ? old.value : value, ...extra };
+        if (value == null) { if (old) S.remove('metrics', old.id); }
+        else if (!old || !S.update('metrics', old.id, patch)) S.add('metrics', { kind, note: '', ...patch });
+      };
       const saveMetrics = () => {
         if (w != null) S.add('metrics', { ts: f.ts.value, kind: 'weight', value: w, note: '' });
         if (g != null) S.add('metrics', { ts: f.ts.value, kind: 'glucose', value: g, context: f.context.value, note: '' });
@@ -1039,9 +1049,12 @@
       err('');
       const data = { ts: f.ts.value, period: f.period.value, ...mergeBP({ sys, dia, pulse }, second), note: f.note.value.trim() };
       if (rec) {
-        const ok = S.update('bp', rec.id, data); el.remove(); render();
+        const ok = S.update('bp', rec.id, data); el.remove();
+        if (ok) { editMetric(oldW, 'weight', w); editMetric(oldG, 'glucose', g, { context: f.context.value || (oldG && oldG.context) }); }
+        render();
         if (!ok) { toast(GONE, 'warn'); return; }
         toast('แก้ไขเรียบร้อย', 'ok');
+        if (gluDanger(g) && !(oldG && oldG.value === g)) await gluAlert(g); // น้ำตาลอันตรายที่เพิ่งกรอก ต้องเตือนเหมือนตอนบันทึกใหม่
         const now = S.get('bp', rec.id);
         if (now && anyCrisis(now)) bpAlert(now, 'high'); // แก้เป็นค่าสูงมาก ต้องเตือนเหมือนตอนบันทึกใหม่
         return;

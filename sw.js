@@ -1,9 +1,8 @@
-/* Service worker: บังคับใช้เวอร์ชันล่าสุดเสมอ
-   - เปิดตอนมีเน็ต: ดึงไฟล์ใหม่จากเว็บก่อน (ได้ของล่าสุดทุกครั้ง)
-   - ไม่มีเน็ต: ใช้ไฟล์ที่เก็บไว้ในเครื่อง
-   - เปลี่ยนเวอร์ชัน: ผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
+/* Service worker: เปิดแอปจากไฟล์ในเครื่องทันที ไม่รอเน็ต (เน็ตช้าต้องไม่เห็นจอขาว)
+   - ไฟล์ทั้งชุดของแต่ละเวอร์ชันลงเครื่องพร้อมกันตอนติดตั้ง จึงไม่ปนคนละเวอร์ชัน
+   - มีเวอร์ชันใหม่ไหม: หน้าแอปถาม version.json จากเน็ต แล้วผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.40.1';
+const VERSION = '1.40.2';
 const CACHE = `bplog-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/sky.js', 'js/wow.js', 'js/pdf.js', 'js/app.js', 'js/install.js', 'js/update.js',
@@ -18,7 +17,7 @@ const SHELL = [
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE)
-      .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+      .then(c => c.addAll(SHELL.map(u => new Request(`${u}?i=${VERSION}`, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -45,13 +44,10 @@ self.addEventListener('activate', e => {
   })());
 });
 
-// หน้าที่เปิดจากไฟล์ในเครื่อง (ไม่มีเน็ต/เน็ตช้า) → ไฟล์ที่เหลือใช้ชุดในเครื่องด้วย ไม่ปนคนละเวอร์ชัน
-const localPages = new Set();
-
-const fromNet = async (req, key) => {
-  const res = await fetch(req, { cache: 'no-store' });
-  if (res.ok) { const c = await caches.open(CACHE); c.put(key, res.clone()); }
-  return res;
+/** เพิ่งกดอัปเดต (?u=เวอร์ชัน-…) แต่ชุดใหม่ยังลงเครื่องไม่ครบ → หน้านั้นใช้ไฟล์จากเว็บทั้งหน้า */
+const wantsNet = from => {
+  const u = from && new URL(from).searchParams.get('u');
+  return !!u && !u.startsWith(VERSION + '-');
 };
 
 self.addEventListener('fetch', e => {
@@ -62,24 +58,22 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   if (url.pathname.endsWith('/version.json')) return; // ดึงจากเน็ตเสมอ
 
-  // ไฟล์แอป: เน็ตก่อน (ของใหม่เสมอ) → ไม่มีเน็ต/ช้าเกิน 5 วิ ใช้ของในเครื่อง
-  const key = req.mode === 'navigate' ? 'index.html' : url.pathname.replace(/^.*\/bp-tracker\//, '').replace(/^\//, '') || 'index.html';
+  const nav = req.mode === 'navigate';
+  const key = nav ? 'index.html' : url.pathname.replace(/^.*\/bp-tracker\//, '').replace(/^\//, '') || 'index.html';
   e.respondWith((async () => {
-    const cached = () => caches.match(key, { ignoreSearch: true }).then(h => h || caches.match(req, { ignoreSearch: true }));
-    const nav = req.mode === 'navigate';
-    if (key.startsWith('img/m/')) { const hit = await cached(); if (hit) return hit; } // รูปตัวการ์ตูนมากับเวอร์ชันแล้ว ไม่ต้องโหลดซ้ำทุกครั้งที่เปิด
-    if (!nav && localPages.has(e.clientId)) { const hit = await cached(); if (hit) return hit; }
+    const cached = async () => (await caches.open(CACHE)).match(key, { ignoreSearch: true });
+    const net = wantsNet(nav ? req.url : req.referrer);
+    if (!net) return (await cached()) || fetch(req);
     try {
       const res = await Promise.race([
-        fromNet(req, key),
+        fetch(req, { cache: 'no-store' }),
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), nav ? 5000 : 20000)),
       ]);
-      if (!res.ok && res.status >= 500) throw new Error('server');
+      if (res.status >= 500) throw new Error('server');
       return res;
     } catch {
-      const hit = await cached();
-      if (hit && nav && e.resultingClientId) localPages.add(e.resultingClientId);
-      return hit || fetch(req);
+      if (nav) return Response.redirect('./'); // เน็ตไม่ไหว → เปิดชุดเดิมในเครื่องทั้งหน้า
+      return (await cached()) || fetch(req);
     }
   })());
 });
