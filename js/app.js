@@ -34,8 +34,13 @@
   const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
   const daysBetween = (from, to) => { const out = []; for (let k = from; k <= to; k = addDays(k, 1)) out.push(k); return out; };
   const fmtDay = (key, opt = {}) => toDate(key).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', ...opt });
-  /** วันที่ในรายการ: ปีนี้ไม่ต้องบอกปี */
-  const fmtDayList = key => fmtDay(key, key.slice(0, 4) === today().slice(0, 4) ? { year: undefined } : {});
+  /** วันที่ในรายการ: มีปี พ.ศ. เต็มเสมอ เช่น 30 ธ.ค. 2569 */
+  const fmtDayList = key => fmtDay(key, { year: 'numeric' });
+  /** ช่วงวันที่: 24 ธ.ค. – 30 ธ.ค. 2569 · ข้ามปีบอกปีทั้งสองข้าง */
+  const fmtSpan = (a, z) => [fmtDay(a, { year: a.slice(0, 4) === z.slice(0, 4) ? undefined : 'numeric' }), fmtDayList(z)].map(x => x.replace(/ /g, '\u00a0')).join('\u00a0– ');
+  /** ช่องเลือกวันที่ โชว์ปี พ.ศ. ทับช่องของเครื่อง (ที่ขึ้นเป็น ค.ศ.) */
+  const dayPick = d => `<span class="be-pick"><b>${fmtDayList(d)}</b><input type="date" value="${d}" max="${today()}"></span>`;
+  const fmtFull = d => d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); // วันพุธที่ 30 ธันวาคม พ.ศ. 2569
   const fmtDayShort = key => toDate(key).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric' });
   const fmtMonth = d => d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
   const timeOf = ts => ts.slice(11, 16);
@@ -1359,7 +1364,7 @@
     const url = URL.createObjectURL(blob), box = document.createElement('div');
     box.className = 'modal-back clip-view';
     box.innerHTML = `<div class="cv" role="dialog" aria-modal="true" aria-label="คลิปวัดความดัน">
-        <div class="cv-top"><b class="num">${readings(r).map(x => `${x.sys}/${x.dia}`).join(' · ')}</b><span>${PERIODS[r.period].th} ${fmtDay(r.ts.slice(0, 10))} · ${timeOf(r.ts)} น.</span></div>
+        <div class="cv-top"><b class="num">${readings(r).map(x => `${x.sys}/${x.dia}`).join(' · ')}</b><span>${PERIODS[r.period].th} ${fmtDayList(r.ts.slice(0, 10))} · ${timeOf(r.ts)} น.</span></div>
         <video src="${url}" controls autoplay playsinline></video>
         <div class="cv-act"><button type="button" class="btn ghost big" data-clipdel>ลบคลิป</button><button type="button" class="btn primary big" data-ax="back">ปิด</button></div>
       </div>`;
@@ -1879,7 +1884,7 @@
       const ex = S.list('sleep', f.date.value, f.date.value).find(r => isNap(r) === nap
         && (!nap || (hm2min(r.bed) < start + mins && start < hm2min(r.bed) + r.mins)));
       if (ex && (ex.bed !== rec.bed || ex.wake !== rec.wake)
-        && !confirm(`วันนี้มีบันทึก${nap ? 'งีบ' : 'การนอน'} ${ex.bed}–${ex.wake} อยู่แล้ว\nเปลี่ยนเป็น ${rec.bed}–${rec.wake} ไหม?`.replace('วันนี้', f.date.value === today() ? 'วันนี้' : `วันที่ ${fmtDay(f.date.value)} `))) return;
+        && !confirm(`วันนี้มีบันทึก${nap ? 'งีบ' : 'การนอน'} ${ex.bed}–${ex.wake} อยู่แล้ว\nเปลี่ยนเป็น ${rec.bed}–${rec.wake} ไหม?`.replace('วันนี้', f.date.value === today() ? 'วันนี้' : `วันที่ ${fmtDayList(f.date.value)} `))) return;
       if (ex && !q) rec.quality = ex.quality; // แก้แค่เวลา ไม่ลบคุณภาพการนอนที่เคยเลือก
       if (ex) S.update('sleep', ex.id, rec); else S.add('sleep', rec);
       if (nap) { cheer('moonGood', `${ex ? 'แก้ไข' : 'บันทึก'}แล้ว · งีบ ${fmtDur(mins)}`, 'แยกจากการนอนกลางคืนให้แล้ว'); render(); return; }
@@ -2202,7 +2207,7 @@
   function dayHead(d, tag, pre = 'dy') {
     const day = toDate(d), w = dayWord(d), long = day.toLocaleDateString('th-TH', { weekday: 'long' });
     return `<header class="dy-head"><span class="dy-num num" aria-hidden="true">${day.getDate()}</span>
-          <h2 id="${pre}-${d}">${w || long}<small>${w ? `${long} ` : ''}${day.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: w ? undefined : 'numeric' })}</small></h2>
+          <h2 id="${pre}-${d}">${w || long}<small>${w ? `${long.replace(/^วัน/, '').replace('พฤหัสบดี', 'พฤหัส')} ` : ''}${day.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}</small></h2>
           <span class="dy-tag ${tag[0]}">${tag[1]}</span></header>`;
   }
 
@@ -2240,7 +2245,7 @@
     const days = [...new Set([today(), ...[...bp, ...mt, ...sl, ...meals].map(r => r.ts.slice(0, 10))])].sort().reverse();
     const left = days.length - dayShown;
     el.innerHTML = `
-      <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${today()}" max="${today()}"></label>
+      <label class="sd-jump"><span>ไปวันที่</span>${dayPick(today())}</label>
       <div class="dy-list">${days.slice(0, dayShown).map(d => dayCard(d, ...on.map(f => f(d)))).join('')}</div>
       ${left > 0 ? `<button type="button" class="btn ghost big dy-old" data-old>ดูวันก่อนหน้านี้ (อีก ${kc(left)} วัน)</button>` : ''}`;
     el.onclick = e => { if (e.target.closest('[data-old]')) { dayShown += 7; viewDays(el); } };
@@ -2262,7 +2267,7 @@
           <div class="range-title big">${dayWord(d) || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}<small>${fmtDay(d, { month: 'long', year: 'numeric' })}</small></div>
           <button class="btn ghost sm" data-d="-1" ${d === today() ? 'disabled' : ''} aria-label="วันถัดไป">ถัดไป ›</button>
         </div>
-        <label class="sd-jump"><span>ไปวันที่</span><input type="date" value="${d}" max="${today()}"></label>
+        <label class="sd-jump"><span>ไปวันที่</span>${dayPick(d)}</label>
         ${dayHeadline(bp, mt, sl, meals, nC, nAbn)}
         <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge(bp.some(r => recLevel(r) === 'raised') ? 'raised' : 'normal')}</div>
         ${showPeriods(bp).map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
@@ -2319,7 +2324,7 @@
       <section class="card">
         <div class="range-nav">
           <button class="btn ghost sm" data-w="1" aria-label="สัปดาห์ก่อน">‹ ก่อนหน้า</button>
-          <div class="range-title">${fmtDay(start, { year: undefined })} – ${fmtDay(end)}<small>${weekOffset === 0 ? '7 วันล่าสุด' : ''}</small></div>
+          <div class="range-title">${fmtSpan(start, end)}<small>${weekOffset === 0 ? '7 วันล่าสุด' : ''}</small></div>
           <button class="btn ghost sm" data-w="-1" ${weekOffset === 0 ? 'disabled' : ''} aria-label="สัปดาห์ถัดไป">ถัดไป ›</button>
         </div>
         <p class="sd-headline">${(() => { const m = days.filter(dd => PERIOD_KEYS.some(p => at(dd, p).length)).length;
@@ -2507,7 +2512,7 @@
     const rerender = () => {
       const sh = $('#sheet', el), a = rep.from < rep.to ? rep.from : rep.to, z = rep.from < rep.to ? rep.to : rep.from;
       sh.classList.toggle('short', isShort()); sh.innerHTML = sheetHtml();
-      $('#rpWhat', el).innerHTML = `${rep.days ? `${rep.days} วันล่าสุด` : `${daysBetween(a, z).length} วัน`} · ${fmtDay(a, { year: undefined })} – ${fmtDay(z)}`;
+      $('#rpWhat', el).innerHTML = `${rep.days ? `${rep.days} วันล่าสุด` : `${daysBetween(a, z).length} วัน`} · ${fmtSpan(a, z)}`;
     };
     rerender();
     $('.rp-more', el).addEventListener('toggle', e => { rep.open = e.target.open; });
@@ -3272,7 +3277,7 @@
     document.documentElement.classList.add('locked');
     const behind = [main, $('.app-nav'), $('#hero'), $('#reminderBar')];
     behind.forEach(x => { x.inert = true; });
-    const clock = () => { const d = new Date(); $('.lk-time', k).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', k).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); k.dataset.sky = document.documentElement.dataset.sky = Sky.at(d.getHours()); $('meta[name=theme-color]').content = getComputedStyle(k).getPropertyValue('--sky1').trim(); };
+    const clock = () => { const d = new Date(); $('.lk-time', k).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', k).textContent = fmtFull(d); k.dataset.sky = document.documentElement.dataset.sky = Sky.at(d.getHours()); $('meta[name=theme-color]').content = getComputedStyle(k).getPropertyValue('--sky1').trim(); };
     clock(); const tick = setInterval(clock, 5000);
     document.addEventListener('visibilitychange', clock); // กลับเข้าแอป → เวลาและท้องฟ้าตรงทันที
     lockCard = IDCard.mount($('canvas', k));
@@ -3433,7 +3438,7 @@
       <section class="card" id="backupCard">
         <h2>เก็บข้อมูลสำรอง</h2>
         <p class="hint top">ถ้าลบแอปหรือเปลี่ยนเครื่อง ข้อมูลจะหาย</p>
-        <p class="bk-last">${lastBk ? `เก็บล่าสุด <b>${fmtDay(lastBk)}</b>` : '<b>ยังไม่เคยเก็บ</b>'}</p>
+        <p class="bk-last">${lastBk ? `เก็บล่าสุด <b>${fmtDayList(lastBk)}</b>` : '<b>ยังไม่เคยเก็บ</b>'}</p>
         <div class="actions"><button class="btn primary" type="button" id="bkSave">เก็บข้อมูล</button>${restoreBtn('ghost')}</div>
         <p class="hint">ไฟล์มีข้อมูลสุขภาพ ส่งให้เฉพาะคนที่ไว้ใจ · ไม่รวมคลิปวัดความดัน</p>
       </section>`;
@@ -3674,7 +3679,7 @@
       clearInterval(tick); nap = null; lastTouch = Date.now();
       if (day !== today() && !window.BPBusy()) { resetDraft(); render(); } // ข้ามวันระหว่างพักจอ
     });
-    const clock = () => { const d = new Date(); $('.lk-time', sc.el).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', sc.el).textContent = d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long' }); const p = dueReminders()[0]; $('.sc-due', sc.el).textContent = p ? `ถึงเวลาวัดความดันช่วง${PERIODS[p].th}` : ''; sc.paint(); };
+    const clock = () => { const d = new Date(); $('.lk-time', sc.el).textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; $('.lk-date', sc.el).textContent = fmtFull(d); const p = dueReminders()[0]; $('.sc-due', sc.el).textContent = p ? `ถึงเวลาวัดความดันช่วง${PERIODS[p].th}` : ''; sc.paint(); };
     clock(); const tick = setInterval(clock, 5000);
     nap = sc.close; wake();
     sc.el.addEventListener('click', () => sc.close());
@@ -3721,6 +3726,17 @@
       if (b.dataset.wb) { sc.close(true); $('#navBP').click(); } else { sc.close(); setTimeout(heroHop, 450); }
     });
   }
+
+  /* ช่องเลือกวันที่ของเครื่องอาจขึ้นเป็นปี ค.ศ. (2026) → บอกวันที่แบบ พ.ศ. ไว้ใต้ช่อง */
+  const beDates = () => { beDates.on = 0; $$('label.field > input[type=date], label.field > input[type=datetime-local]').forEach(i => {
+    let t = i.nextElementSibling; if (!t || !t.matches('.be-day')) { t = document.createElement('small'); t.className = 'be-day'; i.after(t); }
+    const v = i.value ? fmtFull(toDate(i.value.slice(0, 10))) : ''; if (t.textContent !== v) t.textContent = v;
+  }); };
+  // คอม: กดตรงไหนของช่องก็เปิดปฏิทิน (มือถือเปิดเองอยู่แล้ว)
+  document.addEventListener('click', e => { const i = e.target.closest('.be-pick input'); if (i && i.showPicker && matchMedia('(pointer: fine)').matches) try { i.showPicker(); } catch { /* ignore */ } });
+  const beSoon = () => { if (!beDates.on) beDates.on = requestAnimationFrame(beDates); };
+  new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && !n.matches('.be-day')))) beSoon(); }).observe(document.body, { childList: true, subtree: true });
+  ['input', 'change'].forEach(t => document.addEventListener(t, e => { if (/^date/.test(e.target.type)) beSoon(); }));
 
   /* ---------------- start ---------------- */
   IDCard.init({

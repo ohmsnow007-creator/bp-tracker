@@ -2114,3 +2114,11 @@ html.intro-on { overflow: hidden; }
 .sg-ok svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: no-preference) { .lk-go svg { animation: lk-pen 3.4s 2.4s ease-in-out infinite; } }
 @keyframes lk-pen { 0%, 62%, 100% { transform: none; } 70% { transform: translate(-3px, 2px) rotate(-7deg); } 78% { transform: translate(2px, -2px) rotate(5deg); } 86% { transform: translate(-1px, 2px) rotate(-5deg); } 94% { transform: translate(3px, 0) rotate(3deg); } }
+
+/* วันที่แบบ พ.ศ. ใต้ช่องเลือกวันที่ */
+.be-day { display: block; margin-top: 6px; font-size: 1rem; font-weight: 600; color: var(--primary); }
+.be-day:empty { display: none; }
+.be-pick { position: relative; display: inline-flex; align-items: center; min-height: 48px; padding: 6px 18px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--primary); }
+.be-pick b { font-weight: 600; white-space: nowrap; }
+.be-pick input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.be-pick:focus-within { outline: 3px solid var(--primary); outline-offset: 2px; }
