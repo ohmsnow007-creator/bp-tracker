@@ -3040,8 +3040,8 @@
         <h2 id="sxTitle">เลือกเพศของผู้ป่วย</h2>
         <p>ใช้แสดงบนบัตรและดูเกณฑ์ผลเลือด<br>แก้ได้ในตั้งค่า</p>
         <div class="sx-pick">
-          <button type="button" class="sx m" data-sex="m"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12" r="7"/><path d="M12 42V30a8 8 0 0 1 8-8h8a8 8 0 0 1 8 8v12z"/></svg>ชาย</button>
-          <button type="button" class="sx f" data-sex="f"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12" r="7"/><path d="M24 21c6 0 8 3 9.500 8L38 42H10l4.500-13c1.500-5 3.500-8 9.500-8z"/></svg>หญิง</button>
+          <button type="button" class="sx m" data-sex="m">${Mascot('boy')}ชาย</button>
+          <button type="button" class="sx f" data-sex="f">${Mascot('girl')}หญิง</button>
         </div></div>`;
     document.body.appendChild(box);
     $('.sexask', box).focus({ preventScroll: true });

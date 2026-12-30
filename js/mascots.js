@@ -37,8 +37,9 @@ const Mascot = (() => {
     scale: { f: [60, 69, { mouth: 'open' }] }, salt: { f: [60, 64, { mouth: 'open' }] }, clock: { f: [60, 59, { mouth: 'open', gap: 11 }], ring: 1 }, apple: { f: [60, 64] }, milk: { f: [60, 60, { mouth: 'open' }] },
     drop: { f: [60, 72, { mouth: 'open', cheek: '#ff9fb0' }] }, dropLow: { f: [54, 70, { eyes: 'weak', mouth: 'flat', cheek: '#ffc9d2' }] }, dropHigh: { f: [54, 68, { mouth: 'sad', cheek: '#ff9fb0' }] },
     pill: { f: [60, 46, { mouth: 'open' }] }, board: { f: [60, 55, { mouth: 'open', gap: 12 }] }, plaster: { f: [60, 57] },
+    boy: { f: [60, 51, { mouth: 'open' }] }, girl: { f: [60, 53, { mouth: 'open' }] }, // เลือกเพศ
   };
-  const WAVE = {bpRaised: [93, 56], bpCrisis: [88, 66], scale: [98, 72], salt: [92, 70], clock: [97, 66], heart: [101, 64], apple: [100, 68], milk: [89, 70], drop: [95, 72], pill: [90, 70], board: [96, 72], plaster: [98, 66]};
+  const WAVE = {bpRaised: [93, 56], bpCrisis: [88, 66], scale: [98, 72], salt: [92, 70], clock: [97, 66], heart: [101, 64], apple: [100, 68], milk: [89, 70], drop: [95, 72], pill: [90, 70], board: [96, 72], plaster: [98, 66], boy: [79, 84], girl: [77, 84]};
   // รูปประกอบช่วงเวลา: เช้า กลางวัน เย็น ของว่าง
   const SCENE = { morning: [60, 48, { gap: 11 }], noon: [60, 54, { eyes: 'happy', mouth: 'open', gap: 11 }], evening: [60, 56, { eyes: 'shut', gap: 11 }], snack: [60, 50, { gap: 11, cheek: '#ff6f91' }] };
 

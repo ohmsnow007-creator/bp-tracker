@@ -1663,9 +1663,10 @@ html[data-fs="l"] .rt-tips li, html[data-fs="xl"] .rt-tips li { grid-template-co
 .modal.rest .btn.primary { border-color: transparent; background: linear-gradient(160deg, #1a86d6, #0668b3); box-shadow: 0 8px 20px rgba(6, 104, 179, .32); }
 .modal.rest .btn, .modal.sexask .btn { border-radius: 18px; }
 .sx-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
-.sx { display: grid; justify-items: center; gap: 8px; padding: 18px 8px 14px; border: 2.5px solid transparent; border-radius: 22px; font: 500 1.35rem var(--head); cursor: pointer; }
-.sx svg { width: 76px; height: 76px; fill: currentColor; }
-.sx.m { background: #e3f2fd; color: #0668b3; } .sx.f { background: #fdeaf1; color: #b3245f; }
+.sx { display: grid; justify-items: center; gap: 6px; padding: 16px 6px 12px; border: 2.5px solid transparent; border-radius: 24px; font: 500 1.45rem var(--head); cursor: pointer; transition: transform .15s; }
+.sx .mascot { width: 124px; max-width: 100%; height: auto; aspect-ratio: 120 / 116; }
+.sx.m { background: linear-gradient(#d3ebff, #ebf6ff); color: #0668b3; } .sx.f { background: linear-gradient(#ffdbe8, #fff0f5); color: #b3245f; }
+.sx:active { transform: scale(.97); }
 .sx:active, .sx:focus-visible { border-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .rt-pal .mascot { animation: none; } }
 .pf-name { margin: 6px 0 0; font-size: .95rem; font-weight: 600; color: var(--low); }
