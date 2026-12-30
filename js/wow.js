@@ -1,4 +1,4 @@
-/* ลูกเล่นและอนิเมชันของแอป: โลโก้เต้นเบาๆ ตอนเปิด · บินทะลุเมฆตอนเข้าหน้าหลัก · การ์ดพลิกตอนเปลี่ยนหน้า · แตะแล้วมีของเด้ง
+/* ลูกเล่นและอนิเมชันของแอป: โลโก้กอดกันตอนเปิด · บินทะลุเมฆตอนเข้าหน้าหลัก · การ์ดพลิกตอนเปลี่ยนหน้า · แตะแล้วมีของเด้ง
    ใช้เฉพาะ transform/opacity กับผืนวาดเดียว จบแล้วลบทิ้ง ไม่กินแบต
    ปิดเองเมื่อเครื่องตั้ง "ลดการเคลื่อนไหว" หรือผู้ใช้ปิด "ลูกเล่น" ในตั้งค่า (Wow.off กำหนดจาก app.js) */
 const Wow = (() => {
@@ -48,15 +48,20 @@ const Wow = (() => {
   /** ฉลองเต็มจอ: พลุกระดาษจากสองมุมล่าง */
   function party() { [[-0.95, 0], [-2.19, innerWidth]].forEach(([aim, x]) => burst(x, innerHeight * 0.78, 'party', { n: 46, v: 1050, up: 160, life: 2.6, g: 560, wide: 0.75, aim, size: 1.15 })); }
 
-  /* ---------- หน้าโลโก้: โล่งๆ มีแค่โลโก้เต้นเบาๆ กับวงแสง ---------- */
-  function pulse(z, beat) {
-    if (!ok()) return;
-    const logo = z.querySelector('.lz-logo'), [x, y] = mid(logo);
-    [0, 1].forEach(i => {
-      const el = document.createElement('i'); el.className = 'wow-ring'; el.setAttribute('aria-hidden', 'true'); el.style.left = `${x}px`; el.style.top = `${y}px`; logo.closest('.lz-group').before(el);
-      el.animate([{ transform: 'scale(.7)', opacity: 0 }, { opacity: 0.4, offset: 0.2 }, { transform: 'scale(2.6)', opacity: 0 }], { duration: 1300, delay: 120 + i * 300, easing: 'ease-out', fill: 'both' }).onfinish = () => el.remove();
-    });
-    if (beat) logo.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)', offset: 0.2 }, { transform: 'scale(.98)', offset: 0.4 }, { transform: 'scale(1.05)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 820, delay: 80, easing: 'ease-in-out' });
+  /* ---------- หน้าโลโก้: ตัวเล็กกระโดดเข้ามากอด แล้วโยกตัวเบาๆ เหมือนกล่อม (ไม่พองๆ ยุบๆ แบบหัวใจเต้น) ---------- */
+  const HUG = {
+    big: [{ transform: 'rotate(0)' }, { transform: 'rotate(-9deg)', offset: 0.3 }, { transform: 'rotate(6deg)', offset: 0.62 }, { transform: 'rotate(-2deg)', offset: 0.82 }, { transform: 'rotate(0)' }],
+    small: [{ transform: 'none' }, { transform: 'scale(1.12, .86)', offset: 0.16 }, { transform: 'translate(5px, -21px) scale(.95, 1.08) rotate(14deg)', offset: 0.46 }, { transform: 'scale(1.13, .86)', offset: 0.72 }, { transform: 'scale(.97, 1.04)', offset: 0.86 }, { transform: 'none' }],
+  };
+  const pair = logo => [logo.querySelector('svg > g > g'), logo.querySelector('svg > g > path')];
+  /** sway = โยกต่อไปเรื่อยๆ จนกว่าจะปิด · คืนฟังก์ชันหยุด (ค่อยๆ กลับมาตั้งตรง) */
+  function hug(z, sway) {
+    if (!ok()) return null;
+    const logo = z.querySelector('.lz-logo'), els = pair(logo), [x, y, r] = mid(logo), run = [];
+    run.push(els[0].animate(HUG.big, { duration: 860, delay: 40, easing: 'ease-in-out' }), els[1].animate(HUG.small, { duration: 800, delay: 60, easing: 'ease-in-out' }));
+    const t = setTimeout(() => burst(x + r.width * 0.12, y, 'sun', { n: 12, v: 320, up: 110, life: 0.9, size: 0.9 }), 600);
+    if (sway) [5, -7].forEach((d, i) => run.push(els[i].animate([0, d, 0, -d, 0].map(a => ({ transform: `rotate(${a}deg)`, easing: 'ease-in-out' })), { duration: 4200, delay: 1000 + i * 160, iterations: Infinity })));
+    return () => { clearTimeout(t); const now = els.map(e => getComputedStyle(e).transform); run.forEach(a => a.cancel()); els.forEach((e, i) => e.animate([{ transform: now[i] }, { transform: 'none' }], { duration: 260, easing: 'ease-out' })); };
   }
 
   /* ---------- เข้าหน้าหลัก: เมฆปิดเข้าหากัน แล้วแหวกออก ---------- */
@@ -137,5 +142,5 @@ const Wow = (() => {
     burst(x, y - r.height * 0.2, hit[1], { n: 12, v: 260, size: 0.85 });
   });
 
-  return Object.assign(api, { ok, burst, party, pulse, clouds, prep, pivot, rise, flipIn, leap, reveal, mid, SPRING });
+  return Object.assign(api, { ok, burst, party, hug, HUG, clouds, prep, pivot, rise, flipIn, leap, reveal, mid, SPRING });
 })();

@@ -3079,7 +3079,7 @@
         ${restoreBtn('ghost big')}
       </section>`;
     bindRestore(el);
-    bindProfile(el, () => { render(); window.scrollTo(0, 0); if (!needUse()) { openLock(); toast('บันทึกข้อมูลแล้ว', 'ok'); } });
+    bindProfile(el, () => { render(); window.scrollTo(0, 0); if (needUse() && Wow.ok()) Wow.rise([...main.children]); if (!needUse()) { openLock(); toast('บันทึกข้อมูลแล้ว', 'ok'); } });
   }
 
   /* ---------- เลือกสิ่งที่จะใช้: หน้าบังคับก่อนเริ่ม และในตั้งค่า ใช้แบบฟอร์มเดียวกัน ---------- */
@@ -3121,8 +3121,8 @@
       if (!u.periods.length) { err.textContent = 'เลือกช่วงวัดความดันอย่างน้อย 1 ช่วง'; $('[name=usePd]', f).focus({ preventScroll: true }); $('.use-set', f).scrollIntoView({ block: 'center' }); toast(err.textContent, 'warn'); return; }
       S.setSettings({ use: u });
       history.replaceState(null, '', '#/bp'); pageUrl = '#/bp'; at = place(); // เริ่มที่หน้าหลักเสมอ
-      render(); window.scrollTo(0, 0); toast('พร้อมใช้งานแล้ว', 'ok');
-      if (old) welcomeSoon(); else openLock();
+      render(); window.scrollTo(0, 0);
+      if (old) { toast('พร้อมใช้งานแล้ว', 'ok'); welcomeSoon(); } else { openLock(); firstCard(); }
     });
   }
 
@@ -3204,7 +3204,7 @@
         if (!still) (Wow.ok() ? Wow.rise : rise)($('#lock') ? $$('.lk-date, .lk-time, .lk-hi, .lk-card, .lk-slide') : [...main.children].slice(0, 5), 330);
       };
       z.addEventListener('click', go);
-      Wow.pulse(z, true);
+      Wow.hug(z);
       // รอฟอนต์และหน้าใช้งานด้านหลังวาดเสร็จก่อน แล้วค่อยซูม
       setTimeout(async () => {
         setTimeout(go, 1200);
@@ -3212,7 +3212,7 @@
         let last = 0, calm = 0;
         const wait = t => { calm = last && t - last < 24 ? calm + 1 : 0; last = t; if (calm >= 4) go(); else if (!closing) requestAnimationFrame(wait); };
         requestAnimationFrame(wait);
-      }, 900);
+      }, 1150);
       return;
     }
     // โลโก้บังเต็มจอแล้วค่อยเปลี่ยนหน้าด้านหลังเป็นหน้าหลัก · แตะก่อนโลโก้มาครบ = รอให้ครบก่อนแล้วกลับให้เอง
@@ -3223,8 +3223,7 @@
       if (away) { const drawn = new Promise(ok => window.addEventListener('hashchange', () => requestAnimationFrame(ok), { once: true })); location.hash = '#/bp'; await drawn; }
       opened = true;
       if (wait) { close(); return; }
-      Wow.pulse(z);
-      if (!still && !closing) beat = $('svg', logo).animate([{ transform: 'scale(1)' }, { transform: 'scale(1.045)', offset: 0.14 }, { transform: 'scale(1)', offset: 0.3 }, { transform: 'scale(1.03)', offset: 0.42 }, { transform: 'scale(1)', offset: 0.62 }, { transform: 'scale(1)' }], { duration: 2000, iterations: Infinity, easing: 'ease-in-out' });
+      if (!closing) beat = Wow.hug(z, true);
     });
     z.focus({ preventScroll: true });
     let kb = false; // ปิดด้วยคีย์บอร์ด → คืนโฟกัสให้ปุ่ม (แตะจอไม่ต้อง จะได้ไม่มีกรอบขึ้น)
@@ -3232,7 +3231,7 @@
       if (closing) return;
       if (away && !opened) { wait = true; return; }
       closing = true;
-      if (beat) { const s = $('svg', logo), now = getComputedStyle(s).transform; beat.cancel(); s.animate([{ transform: now }, { transform: 'none' }], { duration: 240, easing: 'ease-out' }); }
+      if (beat) beat();
       if (opened) measure();
       // หน้าหลักค่อยๆ ลอยขึ้นมารับ ตอนม่านสีฟ้าเลื่อนเก็บ
       if (opened && !still) rise([...main.children].filter(x => { const r = x.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < window.innerHeight; }).slice(0, 5), 220);
@@ -3246,6 +3245,16 @@
   $('#brandBtn').addEventListener('click', () => openLogo(false, !$('#lock') && !onboarding()));
 
   /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
+  /** กรอกข้อมูลครั้งแรกเสร็จ → บัตรใบแรกพลิกขึ้นมาให้ดู */
+  function firstCard() {
+    const k = $('#lock'); if (!k) return;
+    $('.lk-hi', k).textContent = 'บัตรของคุณพร้อมแล้ว';
+    if (!Wow.ok()) return;
+    const card = $('.lk-card', k);
+    card.animate([{ opacity: 0, transform: 'perspective(1000px) translate3d(0, 46vh, 0) rotateY(-86deg) rotateZ(-8deg) scale(.5)' }, { opacity: 1, offset: 0.25 }, { transform: 'perspective(1000px) translate3d(0, -26px, 0) rotateY(16deg) rotateZ(1deg) scale(1.04)', offset: 0.72 }, { opacity: 1, transform: 'perspective(1000px) translate3d(0, 0, 0) rotateY(0deg) rotateZ(0deg) scale(1)' }], { duration: 1250, delay: 250, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'backwards' });
+    $$('.lk-hi, .lk-slide', k).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 1150 + i * 220, easing: Wow.SPRING, fill: 'backwards' }));
+    setTimeout(() => { if (card.isConnected) Wow.party(); }, 1150);
+  }
   let lockCard = null; // วาดบัตรบนหน้านี้ใหม่ เมื่อข้อมูลเปลี่ยน
   function openLock() {
     if (needProfile() || S.isDemo() || $('#lock')) return;
@@ -3603,7 +3612,7 @@
 
   /* ---------------- กรอกค้างอยู่ไหม / กลับมาเปิดแอปหลังพักไว้นาน ---------------- */
   main.addEventListener('input', () => { dirty = true; });
-  window.BPBusy = () => dirty || !!mealDraft.editing || mealDraft.items.length > 0 || !!clipBusy || !!$('.modal-back, .logo-zoom');
+  window.BPBusy = () => dirty || !!mealDraft.editing || mealDraft.items.length > 0 || !!clipBusy || !!$('.modal-back, .logo-zoom, #intro');
   window.addEventListener('bplog-full', () => setTimeout(() => toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้ ลองลบรูปหรือแอปที่ไม่ใช้', 'warn')));
   // อีกหน้าต่างบันทึกข้อมูล → ใช้ข้อมูลล่าสุด
   window.addEventListener('storage', e => { if (e.key === 'bplog.v1' && S.sync() && !window.BPBusy()) render(); });
@@ -3733,7 +3742,11 @@
   lateNight();
   render();
   openLock();
-  if (document.documentElement.classList.contains('boot')) { window.bootStarted = true; openLogo(true); }
+  const newUser = installed && !S.isDemo() && needProfile() && !S.settings().name && S.isEmpty();
+  if (document.documentElement.classList.contains('boot')) {
+    window.bootStarted = true;
+    if (newUser) Intro.open(() => { window.scrollTo(0, 0); if (Wow.ok()) Wow.rise([...main.children], 150); }); else openLogo(true);
+  }
   else $('#splash').remove();
   checkReminders();
   setInterval(checkReminders, 30000);
