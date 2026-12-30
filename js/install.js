@@ -1,12 +1,15 @@
 /* ใช้งานได้เฉพาะแอปที่ติดตั้งแล้ว: เปิดผ่านลิงก์ในเบราว์เซอร์ → แสดงหน้าติดตั้งอย่างเดียว
    (service worker + การอัปเดต อยู่ใน update.js) */
 (() => {
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const mode = matchMedia('(display-mode: standalone)'), standalone = mode.matches || navigator.standalone === true;
   // localhost: ให้ผู้พัฒนาทดสอบในเบราว์เซอร์ได้
   if (standalone || (location.hostname === 'localhost' && sessionStorage.getItem('bplog.browse'))) return;
 
   // ลิงก์ตัวอย่าง (?demo): ดูรายงานตัวอย่างได้โดยไม่ต้องติดตั้ง
   if (new URLSearchParams(location.search).has('demo')) return;
+
+  // บนคอม: ติดตั้งเสร็จหรือกด "เปิดในแอป" Chrome ย้ายหน้านี้เข้าหน้าต่างแอปโดยไม่โหลดใหม่ → โหลดเองให้เข้าแอป ไม่ค้างหน้าติดตั้ง
+  mode.addEventListener('change', e => { if (e.matches) location.reload(); });
 
   const $ = id => document.getElementById(id);
   const gate = $('installGate');
@@ -65,7 +68,9 @@
       if (!chrome) return `<div class="ig-steps"><h2>เปิดใน Chrome ก่อน</h2><p>ติดตั้งง่ายที่สุดใน <b>Chrome</b></p></div><a class="btn primary big" href="${chromeIntent}">เปิดใน Chrome</a><div class="ig-help"><p><b>กดแล้วไม่ไป?</b> คัดลอกลิงก์ ไปวางใน Chrome</p>${copyBtn}</div>`;
       return steps('ติดตั้ง 3 ขั้นตอน', [['แตะจุดสามจุด มุมขวาบน', key('kebab')], ['แตะ <b>ติดตั้งแอป</b>', key('down', 'ติดตั้งแอป'), 'บางเครื่องเขียนว่า “เพิ่มลงในหน้าจอหลัก”'], ['แตะ <b>ติดตั้ง</b> อีกครั้ง', '']]);
     }
-    return steps('แอปนี้ใช้บนมือถือ', [['ส่งลิงก์นี้เข้ามือถือ แล้วเปิดเพื่อติดตั้ง', ''], ['ใช้บนคอม: เปิดด้วย Chrome หรือ Edge แล้วกดปุ่มติดตั้ง ที่แถบที่อยู่เว็บ', '']]) + copyBtn;
+    return `<div class="ig-steps"><h2>ติดตั้งแล้ว</h2><p>เปิดจากรูป <b>LEK Health</b> บนหน้าจอคอม</p></div>
+      <div class="ig-steps"><h2>ยังไม่ได้ติดตั้ง</h2><p>เปิดลิงก์นี้ใน <b>Chrome</b> หรือ <b>Edge</b> แล้วกดปุ่ม <b>ติดตั้งแอป</b></p></div>
+      <div class="ig-help"><p><b>ใช้บนมือถือ</b> ส่งลิงก์นี้เข้ามือถือ แล้วเปิดเพื่อติดตั้ง</p>${copyBtn}</div>`;
   }
   const box = $('igGuide');
   box.innerHTML = guide();
