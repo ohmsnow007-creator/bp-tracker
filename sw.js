@@ -2,7 +2,7 @@
    - ไฟล์ทั้งชุดของแต่ละเวอร์ชันลงเครื่องพร้อมกันตอนติดตั้ง จึงไม่ปนคนละเวอร์ชัน
    - มีเวอร์ชันใหม่ไหม: หน้าแอปถาม version.json จากเน็ต แล้วผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.45.0';
+const VERSION = '1.45.1';
 const CACHE = `bplog-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/sky.js', 'js/wow.js', 'js/intro.js', 'js/sign.js', 'js/pdf.js', 'js/app.js', 'js/install.js', 'js/update.js',

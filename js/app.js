@@ -2916,6 +2916,9 @@
 
   /** ชื่อบนบัตรต้องอยู่บรรทัดเดียว: ไม่เกิน 25 ตัวอักษร (สระบน/ล่างและวรรณยุกต์ไม่กินที่ จึงไม่นับ) */
   const NAME_MAX = 25;
+  /** ชื่อใส่ได้เฉพาะตัวอักษร: ตัดอีโมจิ ตัวเลข (ไทย/อารบิก) และสัญลักษณ์ทิ้ง · เว้นวรรค จุด ขีด ใส่ได้ */
+  const nameOnly = s => s.replace(/[\p{N}\p{S}\p{Co}\p{Cn}\u200d\ufe0f\u20e3\u{E0020}-\u{E007F}]/gu, '');
+  const AGE_MAX = 99;
   const nameLen = s => [...s.trim().replace(/\p{M}/gu, '')].length;
 
   const profileForm = btn => {
@@ -2935,6 +2938,7 @@
         <label class="field"><span>ส่วนสูง <small>(ซม.)</small></span><input name="height" type="text" inputmode="decimal" maxlength="5" autocomplete="off" value="${st.height || ''}" placeholder="เช่น 160"></label>
         <label class="field"><span>น้ำหนัก <small>(กก.)</small></span><input name="weight" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="${w ? w.value : ''}" placeholder="เช่น 65"></label>
       </div>
+      <p class="pf-name" id="pfAgeHint" aria-live="polite" hidden></p>
       <p class="bmi-live" id="pfBmi" aria-live="polite" hidden></p>
       <fieldset class="seg two pf-sex"><legend>เพศ <small>(ใช้ดูเกณฑ์ผลเลือด)</small></legend>
         ${[['m', 'ชาย'], ['f', 'หญิง']].map(([k, v]) => `<label><input type="radio" name="sex" value="${k}" ${st.sex === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}
@@ -2979,6 +2983,8 @@
     // ชื่อเต็มแล้ว → พิมพ์ต่อไม่ได้ · ชื่อเดิมที่ยาวเกินอยู่แล้ว ลบให้สั้นลงได้แต่เพิ่มไม่ได้
     let okName = f.name.value, capped = false; // capped = เพิ่งตัดตัวอักษรทิ้ง → สระที่พิมพ์ตามมาต้องไม่ไปเกาะตัวก่อนหน้า
     const lockName = () => {
+      const raw = f.name.value, pure = nameOnly(raw), cut = pure !== raw;
+      if (cut) { const at = nameOnly(raw.slice(0, f.name.selectionStart ?? raw.length)).length; f.name.value = pure; if (document.activeElement === f.name) f.name.setSelectionRange(at, at); }
       if (capped && [...f.name.value].length > [...okName].length) f.name.value = okName; else capped = false;
       const over = nameLen(f.name.value) > NAME_MAX;
       if (over && nameLen(f.name.value) >= nameLen(okName)) {
@@ -2988,18 +2994,25 @@
       }
       okName = f.name.value;
       const n = nameLen(okName), h = $('#pfNameHint', el);
-      h.hidden = n < NAME_MAX;
-      h.textContent = n < NAME_MAX ? '' : n === NAME_MAX ? `ครบ ${NAME_MAX} ตัวอักษรแล้ว` : `ยาวเกิน ${NAME_MAX} ตัวอักษร ตัวหนังสือบนบัตรจะเล็ก`;
+      h.hidden = n < NAME_MAX && !cut;
+      h.textContent = cut ? 'ชื่อใส่ได้เฉพาะตัวอักษร' : n < NAME_MAX ? '' : n === NAME_MAX ? `ครบ ${NAME_MAX} ตัวอักษรแล้ว` : `ยาวเกิน ${NAME_MAX} ตัวอักษร ตัวหนังสือบนบัตรจะเล็ก`;
     };
     f.name.addEventListener('input', e => { if (!e.isComposing) lockName(); });
     f.name.addEventListener('compositionend', lockName);
+    f.name.addEventListener('change', () => { if (nameOnly(f.name.value) !== f.name.value) lockName(); });
+    // อายุ: ตัวเลขเท่านั้น เกิน 99 บอกทันที (ไม่ตัดหลักทิ้งให้เอง กัน 100 กลายเป็น 10)
+    const oldAge = S.settings().age, ageOk = a => Number.isInteger(a) && a >= 1 && (a <= AGE_MAX || a === oldAge); // อายุเดิมที่เกินอยู่แล้ว ยังแก้ข้อมูลอื่นได้
+    f.age.addEventListener('input', () => {
+      const v = f.age.value.replace(/[^0-9๐-๙]/g, ''); if (v !== f.age.value) f.age.value = v;
+      const h = $('#pfAgeHint', el), over = num(v) > AGE_MAX && !ageOk(num(v)); h.hidden = !over; h.textContent = over ? `อายุใส่ได้ไม่เกิน ${AGE_MAX} ปี` : '';
+    });
     f.addEventListener('submit', e => {
       e.preventDefault();
       const height = cmOf(f.height.value);
       lockName();
       const name = f.name.value.trim(), age = num(f.age.value), w = num(f.weight.value.replace(',', '.')), sx = $('[name=sex]:checked', f);
-      const bad = !name ? ['name', 'กรุณาใส่ชื่อผู้ป่วย']
-        : !(Number.isInteger(age) && age >= 1 && age <= 120) ? ['age', 'กรุณาใส่อายุเป็นตัวเลข 1–120 ปี']
+      const bad = !/\p{L}/u.test(name) ? ['name', 'กรุณาใส่ชื่อผู้ป่วย']
+        : !ageOk(age) ? ['age', `กรุณาใส่อายุ 1–${AGE_MAX} ปี`]
         : !height ? ['height', 'กรุณาใส่ส่วนสูงเป็นเซนติเมตร เช่น 160']
         : !(w >= 20 && w <= 300) ? ['weight', 'กรุณาใส่น้ำหนัก 20–300 กก.'] : !sx ? ['sex', 'กรุณาเลือกเพศ'] : null;
       err.hidden = !bad;
