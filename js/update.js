@@ -3,7 +3,7 @@
       → ฉากจรวด 3 มิติเล่นระหว่างโหลดไฟล์จริง (ราว 8 วินาที เน็ตช้าก็บินรอจนเสร็จ)
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → แถบแจ้งด้านบน "อัปเดตเสร็จแล้ว" หายเอง ใช้แอปต่อได้เลยไม่ต้องกด */
 (() => {
-  const APP_VERSION = '1.41.0';
+  const APP_VERSION = '1.42.0';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -41,7 +41,7 @@
 
   /* ---------- ฉากจรวด 3 มิติระหว่างอัปเดต: ออกจากฐานหน้าโรงพยาบาล → ทะลุเมฆ → อวกาศ → โหลดเสร็จแล้วพุ่งออกจอ เหลือโลโก้ตรงกับหน้าใหม่พอดี ----------
      ภาพ 3 มิติทำไว้ล่วงหน้า (img/up-*.webp) วาดลง canvas ทุกอย่างคำนวณจากเวลา t จึงบินรอในอวกาศได้นานเท่าที่โหลด */
-  const FLY_MS = 5600, ART = {}, NAMES = ['rocket', 'hill', 'cloud1', 'cloud2', 'smoke', 'moon', 'planet', 'heart'];
+  const FLY_MS = 5600, ART = {}, NAMES = ['rocket', 'hill', 'cloud1', 'cloud2', 'smoke', 'moon', 'planet', 'logo'];
   const RW = 322, RH = 511; // ขนาดเฟรมจรวด (21 เฟรม 7×3 เอียงซ้ายถึงขวา)
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const preload = () => NAMES.forEach(n => { if (!ART[n]) { ART[n] = new Image(); ART[n].src = `img/up-${n}.webp`; } });
@@ -78,7 +78,7 @@
     const size = () => {
       const d = Math.min(2, window.devicePixelRatio || 1), l = box.querySelector('.lz-logo').getBoundingClientRect();
       W = box.clientWidth; H = box.clientHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
-      u = Math.min(H * 0.42, W * 0.98) / 146; hs = Math.max(0.68 * u, W * 1.04 / 300); pad = H * 0.65; logo = { x: l.left + l.width / 2, y: l.top + l.height / 2, w: l.width * 84 / 64 };
+      u = Math.min(H * 0.42, W * 0.98) / 146; hs = Math.max(0.68 * u, W * 1.04 / 300); pad = H * 0.65; logo = { x: l.left + l.width / 2, y: l.top + l.height / 2, w: l.width };
     };
     size(); window.addEventListener('resize', size);
     const LIFT = 1.15, alt = t => { const v = Math.max(0, t - LIFT); return v < 2 ? 0.5 * v * v : 2 + 2 * (v - 2); };
@@ -148,12 +148,12 @@
       if (ART.rocket.naturalWidth) g.drawImage(ART.rocket, fr % 7 * RW, Math.floor(fr / 7) * RH, RW, RH, -46 * u, -73 * u, 92 * u, 146 * u);
       g.restore();
       puffs(true); fog(true); cloud(true); veil(0.12);
-      // ฉากจบ: วงสีฟ้าของหน้าโลโก้ขยายจากกลางจอ แล้วหัวใจเด้งขึ้นมา
+      // ฉากจบ: วงสีฟ้าของหน้าโลโก้ขยายจากกลางจอ แล้วโลโก้เด้งขึ้นมา
       if (f > 0.55) {
         const p = ramp(0.55, 1.15, f), r = Math.hypot(W, H) * 0.75 * p; glow(logo.x, logo.y, r * 1.35 + 60, '255,255,255', 0.75 * (1 - p));
         g.fillStyle = '#0279b8'; g.beginPath(); g.arc(logo.x, logo.y, r, 0, 7); g.fill();
         const b = clamp((f - 0.78) / 0.55) - 1, s = b > -1 ? 1 + 2.4 * b ** 3 + 1.4 * b * b : 0;
-        if (s > 0) { glow(logo.x, logo.y, logo.w * 0.62 * s, '255,255,255', 0.3 * (1 - ramp(1.1, 1.5, f))); put(ART.heart, logo.x, logo.y, logo.w * s); }
+        if (s > 0) { glow(logo.x, logo.y, logo.w * 0.62 * s, '255,255,255', 0.3 * (1 - ramp(1.1, 1.5, f))); put(ART.logo, logo.x, logo.y, logo.w * s); }
       }
     };
     const t0 = performance.now();
