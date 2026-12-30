@@ -831,10 +831,11 @@
     drawList();
     $('#bpList', el).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (onClip(b)) return;
       if ('more' in b.dataset) { bpShown = bpShown < 10 ? 10 : bpShown * 2; drawList(); return; }
       if (b.dataset.delm && confirm('ลบรายการนี้?')) { S.remove('metrics', b.dataset.delm); render(); return; }
       if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
-      if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); render(); }
+      if (b.dataset.del && confirm('ลบรายการนี้?')) { S.remove('bp', b.dataset.del); dropClip(b.dataset.del); render(); }
     });
   }
 
@@ -850,6 +851,7 @@
         <span class="dr-h"><b>${dayWord(d) || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}</b> ${fmtDayList(d)}<span class="dr-e">แก้ไข</span></span>
         ${bp.length ? `<span class="dr-p">${showPeriods(bp).map(cell).join('')}</span>` : ''}
         ${more ? `<span class="dr-m">${more}</span>` : ''}
+        ${bp.length ? clipMark(bp) : ''}
       </summary><div class="dr-in">${[...bp.map(r => [r.ts, bpItem(r)]), ...mt.map(m => [m.ts, metricItem(m)])].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(x => x[1]).join('')}</div></details>`;
   }
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
@@ -1157,6 +1159,7 @@
       </div>
       ${statusBadge(st, false, anyCrisis(r))}
       <div class="item-act">
+        ${clipBox(r.id)}
         <button class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>
         <button class="btn danger sm" data-del="${r.id}">ลบ</button>
       </div>
@@ -1310,6 +1313,66 @@
     box.innerHTML = `<div class="pv-wrap"><img src="${url}" alt="รูปอาหาร"><button class="btn primary big" type="button">ปิด</button></div>`;
     document.body.appendChild(box);
     box.addEventListener('click', () => box.remove());
+  }
+
+  /* ---------- คลิปวัดความดัน: คนไข้แนบเอง ดูจากเครื่องนี้ ---------- */
+  let clipFor = null, clipBusy = null; // รายการที่กำลังเลือกไฟล์ · กำลังเก็บ
+  const clipIn = document.createElement('input');
+  Object.assign(clipIn, { type: 'file', accept: 'video/*', hidden: true, id: 'clipIn' });
+  document.body.appendChild(clipIn);
+  const clipBtn = id => (clipBusy === id ? '<button type="button" class="btn ghost sm" disabled>กำลังเก็บ…</button>'
+    : Clips.has(id) ? `<button type="button" class="btn primary sm" data-clip="${id}">▶ ดูคลิป</button>`
+      : `<button type="button" class="btn ghost sm" data-clipadd="${id}">แนบคลิป</button>`);
+  const clipBox = id => `<span class="clip-box" data-clipbox="${id}">${clipBtn(id)}</span>`;
+  const clipMark = list => { const on = list.some(r => Clips.has(r.id)); return `<span class="dr-m clip-mark" data-clipmark="${list.map(r => r.id).join(' ')}" ${on ? '' : 'hidden'}>▶ มีคลิป</span>`; };
+  const drawClips = () => {
+    $$('[data-clipbox]').forEach(x => { x.innerHTML = clipBtn(x.dataset.clipbox); });
+    $$('[data-clipmark]').forEach(x => { x.hidden = !x.dataset.clipmark.split(' ').some(Clips.has); });
+  };
+  Clips.ready.then(drawClips);
+  const dropClip = id => { if (Clips.has(id)) Clips.del(id).then(drawClips).catch(() => {}); };
+  /** ปุ่มแนบ/ดูคลิปในรายการผลวัด → true = จัดการแล้ว */
+  const onClip = b => {
+    if (b.dataset.clipadd) {
+      if (clipBusy) { toast('รอคลิปก่อนหน้าเก็บเสร็จก่อน', 'warn'); return true; }
+      clipFor = b.dataset.clipadd; clipIn.value = ''; clipIn.click(); return true;
+    }
+    if (b.dataset.clip) { showClip(b.dataset.clip); return true; }
+    return false;
+  };
+  clipIn.addEventListener('change', async () => {
+    const file = clipIn.files[0], id = clipFor;
+    if (!file || !id || clipBusy) return;
+    clipBusy = id; drawClips();
+    let say = '';
+    try {
+      await Clips.add(id, file);
+      if (!S.get('bp', id)) { await Clips.del(id); say = 'ผลวัดนี้ถูกลบไปแล้ว'; } // ผลวัดถูกลบไปแล้วระหว่างเก็บ
+    } catch (e) { say = (e && e.say) || 'เก็บคลิปไม่ได้ ลองอีกครั้ง'; }
+    clipBusy = null; clipIn.value = ''; drawClips();
+    toast(say || 'แนบคลิปแล้ว เก็บไว้ในเครื่องนี้', say ? 'warn' : 'ok');
+  });
+  async function showClip(id) {
+    const r = S.get('bp', id), blob = r && await Clips.get(id).catch(() => null);
+    if (!blob) { toast('ไม่พบคลิปในเครื่องนี้', 'warn'); return; }
+    if ($('.modal-back')) return;
+    const url = URL.createObjectURL(blob), box = document.createElement('div');
+    box.className = 'modal-back clip-view';
+    box.innerHTML = `<div class="cv" role="dialog" aria-modal="true" aria-label="คลิปวัดความดัน">
+        <div class="cv-top"><b class="num">${readings(r).map(x => `${x.sys}/${x.dia}`).join(' · ')}</b><span>${PERIODS[r.period].th} ${fmtDay(r.ts.slice(0, 10))} · ${timeOf(r.ts)} น.</span></div>
+        <video src="${url}" controls autoplay playsinline></video>
+        <div class="cv-act"><button type="button" class="btn ghost big" data-clipdel>ลบคลิป</button><button type="button" class="btn primary big" data-ax="back">ปิด</button></div>
+      </div>`;
+    document.body.appendChild(box);
+    const v = $('video', box), close = () => { v.pause(); box.remove(); URL.revokeObjectURL(url); };
+    v.addEventListener('error', () => toast('เครื่องนี้เปิดคลิปไม่ได้', 'warn'));
+    $('[data-ax=back]', box).focus({ preventScroll: true });
+    box.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.ax) { close(); return; }
+      if (!confirm('ลบคลิปนี้? ผลวัดยังอยู่')) return;
+      try { await Clips.del(id); close(); drawClips(); toast('ลบคลิปแล้ว', 'ok'); } catch { toast('ลบไม่ได้ ลองอีกครั้ง', 'warn'); }
+    });
   }
 
   function fillThumbs(root) {
@@ -2189,7 +2252,7 @@
     const bp = S.list('bp', d, d), mt = S.list('metrics', d, d), sl = S.list('sleep', d, d), meals = S.list('meals', d, d);
     const k = dayKcal(meals, d), nAbn = bp.filter(isAbn).length, nC = bp.filter(anyCrisis).length;
     const none = '<span class="sd-none">ไม่ได้บันทึก</span>', body = use().body || mt.length > 0;
-    const act = (c, r) => (S.isDemo() ? '' : `<span class="sd-act">${c === 'bp' ? `<button type="button" class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>` : ''}<button type="button" class="btn danger sm" data-rm="${c}:${r.id}">ลบ</button></span>`);
+    const act = (c, r) => (S.isDemo() ? '' : `<span class="sd-act">${c === 'bp' ? `${clipBox(r.id)}<button type="button" class="btn ghost sm" data-edit="${r.id}">แก้ไข</button>` : ''}<button type="button" class="btn danger sm" data-rm="${c}:${r.id}">ลบ</button></span>`);
     const row = (art, name, vals) => `<div class="sd-row">${art}<div class="sd-name">${name}</div><div class="sd-val">${vals.join('') || none}</div></div>`;
     el.innerHTML = `
       <a class="btn ghost dy-back" href="#/summary/day">‹ กลับไปดูทุกวัน</a>
@@ -2221,9 +2284,9 @@
         ${k != null ? `<p class="sd-total">รวมทั้งวันประมาณ<br><b>${ksTxt(k, dayNa(meals, d))}</b></p>` : ''}
       </section>`}`;
     el.onclick = e => {
-      const b = e.target.closest('button'); if (!b) return;
+      const b = e.target.closest('button'); if (!b || onClip(b)) return;
       if (b.dataset.edit) { bpForm(S.get('bp', b.dataset.edit)); return; }
-      if (b.dataset.rm) { if (confirm('ลบรายการนี้?')) { const [c, id] = b.dataset.rm.split(':'); S.remove(c, id); viewDay(el, d); } return; }
+      if (b.dataset.rm) { if (confirm('ลบรายการนี้?')) { const [c, id] = b.dataset.rm.split(':'); S.remove(c, id); if (c === 'bp') dropClip(id); viewDay(el, d); } return; }
       if (!b.dataset.d) return;
       const to = addDays(d, -Number(b.dataset.d)); if (to <= today()) location.replace(`#/summary/day/${to}`);
     };
@@ -3374,7 +3437,7 @@
         <p class="hint top">ถ้าลบแอปหรือเปลี่ยนเครื่อง ข้อมูลจะหาย</p>
         <p class="bk-last">${lastBk ? `เก็บล่าสุด <b>${fmtDay(lastBk)}</b>` : '<b>ยังไม่เคยเก็บ</b>'}</p>
         <div class="actions"><button class="btn primary" type="button" id="bkSave">เก็บข้อมูล</button>${restoreBtn('ghost')}</div>
-        <p class="hint">ไฟล์มีข้อมูลสุขภาพ ส่งให้เฉพาะคนที่ไว้ใจ</p>
+        <p class="hint">ไฟล์มีข้อมูลสุขภาพ ส่งให้เฉพาะคนที่ไว้ใจ · ไม่รวมคลิปวัดความดัน</p>
       </section>`;
 
     $$('input[name=uiFs], input[name=uiBtn], input[name=uiNav]', el).forEach(i => i.addEventListener('change', () => {
@@ -3540,7 +3603,7 @@
 
   /* ---------------- กรอกค้างอยู่ไหม / กลับมาเปิดแอปหลังพักไว้นาน ---------------- */
   main.addEventListener('input', () => { dirty = true; });
-  window.BPBusy = () => dirty || !!mealDraft.editing || mealDraft.items.length > 0 || !!$('.modal-back, .logo-zoom');
+  window.BPBusy = () => dirty || !!mealDraft.editing || mealDraft.items.length > 0 || !!clipBusy || !!$('.modal-back, .logo-zoom');
   window.addEventListener('bplog-full', () => setTimeout(() => toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้ ลองลบรูปหรือแอปที่ไม่ใช้', 'warn')));
   // อีกหน้าต่างบันทึกข้อมูล → ใช้ข้อมูลล่าสุด
   window.addEventListener('storage', e => { if (e.key === 'bplog.v1' && S.sync() && !window.BPBusy()) render(); });

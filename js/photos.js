@@ -56,3 +56,73 @@ const Photos = (() => {
     },
   };
 })();
+
+/* คลิปวัดความดัน: ไฟล์ที่คนไข้แนบเอง เก็บใน IndexedDB ของเครื่องนี้เท่านั้น ใช้ id เดียวกับผลวัด ไม่ส่งออกไปไหน */
+const Clips = (() => {
+  const DB = 'bplog-clips', STORE = 'clips', MAX_SEC = 15, MAX_MB = 150;
+  const ids = new Set();
+  let dbp = null;
+  const fail = msg => Object.assign(new Error(msg), { say: msg });
+  function db() {
+    if (!dbp) {
+      dbp = new Promise((res, rej) => {
+        const r = indexedDB.open(DB, 1);
+        r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      dbp.catch(() => { dbp = null; });
+    }
+    return dbp;
+  }
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction(STORE, mode);
+      const req = fn(t.objectStore(STORE));
+      t.oncomplete = () => res(req.result);
+      t.onerror = t.onabort = () => rej(t.error || new Error('abort')); // พื้นที่เต็ม = onabort
+    });
+  }
+  /** เปิดอ่านได้จริงไหม ยาวเท่าไร (วินาที) */
+  function probe(file) {
+    return new Promise((res, rej) => {
+      const v = document.createElement('video'), url = URL.createObjectURL(file);
+      const end = (f, x) => { clearTimeout(t); v.onloadedmetadata = v.onerror = null; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); f(x); };
+      const bad = () => end(rej, fail('เปิดคลิปนี้ไม่ได้ ลองถ่ายใหม่'));
+      const t = setTimeout(bad, 15000);
+      v.onloadedmetadata = () => (v.videoWidth ? end(res, v.duration) : bad());
+      v.onerror = bad;
+      v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = url; v.load();
+    });
+  }
+  return {
+    MAX_SEC,
+    ready: tx('readonly', s => s.getAllKeys()).then(k => k.forEach(id => ids.add(id))).catch(() => {}),
+    has: id => ids.has(id),
+    /** ตรวจแล้วเก็บ · ไม่ผ่าน = โยน error ที่มี .say ไว้บอกผู้ใช้ */
+    async add(id, file) {
+      if (file.type && !file.type.startsWith('video/')) throw fail('ไฟล์นี้ไม่ใช่คลิปวิดีโอ');
+      if (file.size > MAX_MB * 1e6) throw fail('คลิปใหญ่เกินไป ลองถ่ายใหม่ให้สั้นลง');
+      const sec = await probe(file);
+      if (Number.isFinite(sec) && sec >= MAX_SEC + 1) throw fail(`คลิปยาวเกิน ${MAX_SEC} วินาที ถ่ายเฉพาะหน้าจอเครื่องวัดก็พอ`);
+      // เหลือที่ว่างไว้ให้ข้อมูลสุขภาพเสมอ
+      const e = await (navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(() => null) : null);
+      const full = fail('พื้นที่ในเครื่องไม่พอ ลบคลิปเก่าก่อน');
+      if (e && e.quota && e.quota - e.usage < file.size + 50e6) throw full;
+      try { await tx('readwrite', s => s.put(file, id)); }
+      catch (err) {
+        if (err && err.name === 'QuotaExceededError') throw full;
+        // บางเครื่องเก็บไฟล์ตรงๆ ไม่ได้ → เก็บเป็นข้อมูลดิบแทน
+        try { const buf = await file.arrayBuffer(); await tx('readwrite', s => s.put({ buf, type: file.type }, id)); }
+        catch { throw fail('เก็บคลิปไม่ได้ ลองอีกครั้ง'); }
+      }
+      ids.add(id);
+    },
+    async get(id) {
+      const v = await tx('readonly', s => s.get(id));
+      return v ? (v.buf ? new Blob([v.buf], { type: v.type }) : v) : null;
+    },
+    async del(id) { await tx('readwrite', s => s.delete(id)); ids.delete(id); },
+  };
+})();
