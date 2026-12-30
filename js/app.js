@@ -3201,7 +3201,7 @@
         closing = true;
         measure(); // วัดตอนจะเริ่มจริง (ฟอนต์และขนาดจอนิ่งแล้ว) ไม่งั้นลงจอดคลาดตำแหน่ง
         play(false, still ? 400 : 1050, finish);
-        if (!still) (Wow.ok() ? Wow.rise : rise)($('#lock') ? $$('.lk-date, .lk-time, .lk-hi, .lk-card, .lk-slide') : [...main.children].slice(0, 5), 330);
+        if (!still) (Wow.ok() ? Wow.rise : rise)($('#lock') ? $$('.lk-date, .lk-time, .lk-hi, .lk-card, .lk-go') : [...main.children].slice(0, 5), 330);
       };
       z.addEventListener('click', go);
       Wow.hug(z);
@@ -3244,7 +3244,7 @@
   // แตะชื่อแอปบนแถบหัว (จากหน้าไหนก็ได้): โชว์โลโก้เต็มจอ แตะอีกที = กลับหน้าหลัก
   $('#brandBtn').addEventListener('click', () => openLogo(false, !$('#lock') && !onboarding()));
 
-  /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
+  /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → แตะปุ่ม ปากกาเซ็นชื่อ → เข้าใช้งาน ---------- */
   /** กรอกข้อมูลครั้งแรกเสร็จ → บัตรใบแรกพลิกขึ้นมาให้ดู */
   function firstCard() {
     const k = $('#lock'); if (!k) return;
@@ -3252,7 +3252,7 @@
     if (!Wow.ok()) return;
     const card = $('.lk-card', k);
     card.animate([{ opacity: 0, transform: 'perspective(1000px) translate3d(0, 46vh, 0) rotateY(-86deg) rotateZ(-8deg) scale(.5)' }, { opacity: 1, offset: 0.25 }, { transform: 'perspective(1000px) translate3d(0, -26px, 0) rotateY(16deg) rotateZ(1deg) scale(1.04)', offset: 0.72 }, { opacity: 1, transform: 'perspective(1000px) translate3d(0, 0, 0) rotateY(0deg) rotateZ(0deg) scale(1)' }], { duration: 1250, delay: 250, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'backwards' });
-    $$('.lk-hi, .lk-slide', k).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 1150 + i * 220, easing: Wow.SPRING, fill: 'backwards' }));
+    $$('.lk-hi, .lk-go', k).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 1150 + i * 220, easing: Wow.SPRING, fill: 'backwards' }));
     setTimeout(() => { if (card.isConnected) Wow.party(); }, 1150);
   }
   let lockCard = null; // วาดบัตรบนหน้านี้ใหม่ เมื่อข้อมูลเปลี่ยน
@@ -3265,9 +3265,7 @@
     k.innerHTML = `<div class="lk-sky">${Sky.html()}</div><div class="lk-mid"><div class="lk-top"><span class="lk-date"></span><b class="lk-time num"></b></div>
         <p class="lk-hi">${(h => (h < 5 ? 'สวัสดี' : h < 12 ? 'สวัสดีตอนเช้า' : h < 16 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น'))(new Date().getHours())} ${esc(S.settings().name.split(/\s+/)[0])}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
       <div class="lk-bot">
-        <div class="lk-slide"><span class="lk-txt">เลื่อนเพื่อเข้าใช้งาน</span><i class="lk-fill"></i>
-          <button type="button" class="lk-knob" aria-label="เข้าใช้งาน"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ar" d="M5 12h13M12.5 6l6 6-6 6"/><path class="ok" d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
-        <button type="button" class="lk-tap" hidden>แตะตรงนี้เพื่อเข้าใช้งาน</button>
+        <button type="button" class="lk-go"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16 4.500a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.500 19z"/><path d="M14 6.500l3.500 3.500"/></svg></i><span>แตะเพื่อเซ็นชื่อเข้าใช้</span></button>
       </div>`;
     k.style.paddingTop = `${$('.app-header').offsetHeight + 8}px`;
     document.body.append(k);
@@ -3278,62 +3276,53 @@
     clock(); const tick = setInterval(clock, 5000);
     document.addEventListener('visibilitychange', clock); // กลับเข้าแอป → เวลาและท้องฟ้าตรงทันที
     lockCard = IDCard.mount($('canvas', k));
-    const calmDown = () => { if ($('#splash')) { setTimeout(calmDown, 400); return; } if (k.isConnected) Wow.prep(k.dataset.sky); }; setTimeout(calmDown, 700);
+    const calmDown = () => { if ($('#splash')) { setTimeout(calmDown, 400); return; } if (k.isConnected && Wow.ok()) { Wow.prep(k.dataset.sky); document.fonts.ready.then(ink); } }; setTimeout(calmDown, 700);
 
-    const bar = $('.lk-slide', k), knob = $('.lk-knob', k), fill = $('.lk-fill', k), txt = $('.lk-txt', k);
-    let x = 0, from = null, moved = false, done = false, miss = 0;
-    const max = () => bar.clientWidth - knob.offsetWidth - 2 * knob.offsetLeft;
-    const set = v => {
-      x = Math.min(max(), Math.max(0, v)); const p = x / (max() || 1);
-      knob.style.transform = `translate3d(${x}px, 0, 0)`; fill.style.transform = `scaleX(${(x + knob.offsetWidth + knob.offsetLeft) / bar.clientWidth})`;
-      fill.style.opacity = Math.min(1, p * 3); txt.style.opacity = Math.max(0, 1 - p * 1.8);
-    };
-    const back = () => { bar.classList.add('ease'); set(0); if (++miss >= 2) $('.lk-tap', k).hidden = false; }; // เลื่อนไม่ถนัด → มีปุ่มให้แตะแทน
-    const unlock = () => {
+    const go = $('.lk-go', k); let done = false, lines = null, pen = null;
+    const ink = () => { try { lines = lines || Sign.strokes((w => (w[1] && /^(นาย|นาง|นางสาว|น\.ส\.|คุณ|ด\.ช\.|ด\.ญ\.)$/.test(w[0]) ? w[1] : w[0]))(S.settings().name.trim().split(/\s+/))); } catch { lines = []; } return lines; };
+    /** ปุ่มกลายเป็นกระดาษ → ปากกาเขียนชื่อ → เข้าแอป · แตะจอระหว่างเขียน = ข้าม */
+    const sign = async () => {
       if (done) return; done = true;
-      bar.classList.add('ease', 'done'); set(max());
       try { if (navigator.vibrate) navigator.vibrate(18); } catch { /* ignore */ }
-      setTimeout(() => {
-        clearInterval(tick); document.removeEventListener('visibilitychange', clock); $('meta[name=theme-color]').content = barColor;
-        behind.forEach(b => { b.inert = false; });
-        document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
-        const end = () => { k.remove(); lockCard = null; };
-        if (Wow.ok()) { // เมฆปิดจอ → เอาหน้าบัตรออก → เมฆแหวก หน้าหลักเด้งขึ้นมา
-          k.style.pointerEvents = 'none'; const [kx, ky] = Wow.mid(knob); Wow.burst(kx, ky, 'love', { n: 18, v: 420, up: 260 });
-          Wow.clouds(k.dataset.sky, () => {
-            end(); welcomeSoon(); drawHero(drawHero.key); setTimeout(heroHop, 1000);
-            const H = window.innerHeight; Wow.rise([...main.children].filter(b => { const r = b.getBoundingClientRect(); return r.height && r.top < H; }), 150); Wow.reveal(main);
-            $('.app-nav').animate([{ transform: 'translateY(110%)' }, { transform: 'none' }], { duration: 700, delay: 420, easing: Wow.SPRING, fill: 'backwards' });
-          });
-          return;
-        }
-        welcomeSoon();
-        drawHero(drawHero.key); setTimeout(heroHop, 620); // เข้าแอปแล้วค่อยทักทาย
-        if (!k.animate) { end(); return; }
-        // หน้าบัตรยกขึ้นทั้งแผ่น หน้าใช้งานลอยขึ้นมาแทน ไม่ซ้อนกัน
-        const go = { duration: still ? 160 : 620, easing: 'cubic-bezier(.62, 0, .14, 1)', fill: 'forwards' };
-        k.style.pointerEvents = 'none'; k.classList.add('lift');
-        k.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'translate3d(0, 0, 0)' }, { transform: 'translate3d(0, -102%, 0)' }], go).onfinish = end;
-        setTimeout(end, 900);
-        if (still) return;
-        const soft = 'cubic-bezier(.16, .84, .28, 1)';
-        [...main.children].slice(0, 5).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translate3d(0, 70px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], { duration: 640, delay: 190 + i * 60, easing: soft, fill: 'backwards' }));
-        $('.app-nav').animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 520, delay: 200, easing: soft, fill: 'backwards' });
-      }, still ? 0 : 230);
+      if (!Wow.ok() || !ink().length) { leave(); return; }
+      const p = document.createElement('div'); p.className = 'lk-paper'; p.setAttribute('aria-hidden', 'true'); p.innerHTML = '<small>ลงชื่อเข้าใช้งาน</small><i class="sg-line"></i><div class="sg-ink"></div><b class="sg-ok"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></b>';
+      go.parentElement.append(p);
+      p.animate([{ opacity: 0, transform: 'scale(.94, .46)' }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: 'none' }], { duration: 420, easing: Wow.SPRING });
+      go.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+      pen = Sign.write($('.sg-ink', p), lines, 1450);
+      setTimeout(() => k.addEventListener('pointerdown', pen.skip), 350);
+      await pen.done;
+      $('.sg-ok', p).classList.add('on'); const [x, y] = Wow.mid($('.sg-ok', p)); Wow.burst(x, y, 'sun', { n: 14, v: 300, up: 120, life: 0.9 });
+      setTimeout(leave, 420);
     };
-    knob.addEventListener('pointerdown', e => {
-      if (done) return;
-      bar.classList.remove('ease'); bar.classList.add('grab'); from = e.clientX - x; moved = false;
-      try { knob.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    });
-    knob.addEventListener('pointermove', e => { if (from == null || done) return; if (Math.abs(e.clientX - from - x) > 3) moved = true; set(e.clientX - from); });
-    const drop = () => { if (from == null) return; from = null; bar.classList.remove('grab'); if (x >= max() * 0.82) unlock(); else if (moved) back(); };
-    knob.addEventListener('pointerup', drop); knob.addEventListener('pointercancel', drop);
-    knob.addEventListener('click', e => {
-      if (e.detail === 0) { unlock(); return; } // คีย์บอร์ด / โปรแกรมอ่านหน้าจอ
-      if (!moved && !done) { bar.classList.add('ease'); set(max() * 0.22); setTimeout(() => { if (from == null && !done) back(); }, 260); } // แตะเฉยๆ → ขยับให้ดูว่าต้องเลื่อน
-    });
-    $('.lk-tap', k).addEventListener('click', unlock);
+    const leave = () => {
+      clearInterval(tick); document.removeEventListener('visibilitychange', clock); $('meta[name=theme-color]').content = barColor;
+      behind.forEach(b => { b.inert = false; });
+      document.documentElement.classList.remove('locked'); window.scrollTo(0, 0);
+      const end = () => { k.remove(); lockCard = null; };
+      if (Wow.ok()) { // เมฆปิดจอ → เอาหน้าบัตรออก → เมฆแหวก หน้าหลักเด้งขึ้นมา
+        k.style.pointerEvents = 'none';
+        Wow.clouds(k.dataset.sky, () => {
+          end(); welcomeSoon(); drawHero(drawHero.key); setTimeout(heroHop, 1000);
+          const H = window.innerHeight; Wow.rise([...main.children].filter(b => { const r = b.getBoundingClientRect(); return r.height && r.top < H; }), 150); Wow.reveal(main);
+          $('.app-nav').animate([{ transform: 'translateY(110%)' }, { transform: 'none' }], { duration: 700, delay: 420, easing: Wow.SPRING, fill: 'backwards' });
+        });
+        return;
+      }
+      welcomeSoon();
+      drawHero(drawHero.key); setTimeout(heroHop, 620); // เข้าแอปแล้วค่อยทักทาย
+      if (!k.animate) { end(); return; }
+      // หน้าบัตรยกขึ้นทั้งแผ่น หน้าใช้งานลอยขึ้นมาแทน ไม่ซ้อนกัน
+      const away = { duration: still ? 160 : 620, easing: 'cubic-bezier(.62, 0, .14, 1)', fill: 'forwards' };
+      k.style.pointerEvents = 'none'; k.classList.add('lift');
+      k.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'translate3d(0, 0, 0)' }, { transform: 'translate3d(0, -102%, 0)' }], away).onfinish = end;
+      setTimeout(end, 900);
+      if (still) return;
+      const soft = 'cubic-bezier(.16, .84, .28, 1)';
+      [...main.children].slice(0, 5).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translate3d(0, 70px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], { duration: 640, delay: 190 + i * 60, easing: soft, fill: 'backwards' }));
+      $('.app-nav').animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 520, delay: 200, easing: soft, fill: 'backwards' });
+    };
+    go.addEventListener('click', sign);
     // บัตรเอียงตามนิ้ว · แตะท้องฟ้ามีดาว
     const cd = $('.lk-card', k); let tilt = false;
     const lean = e => { const r = cd.parentElement.getBoundingClientRect(), a = Math.max(-1, Math.min(1, (e.clientX - r.left) / r.width * 2 - 1)), b = Math.max(-1, Math.min(1, (e.clientY - r.top) / r.height * 2 - 1)); cd.style.transform = `perspective(800px) rotateY(${(a * 15).toFixed(1)}deg) rotateX(${(b * -11).toFixed(1)}deg) scale(1.03)`; };
