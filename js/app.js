@@ -450,7 +450,7 @@
     height: { who: 'scale', t: 'ขอส่วนสูงหน่อยนะ', s: 'ใช้คำนวณ BMI ให้อัตโนมัติ', tips: [['ไม่แน่ใจก็ไม่เป็นไร', 'ใส่ค่าโดยประมาณได้เลย']] },
     choose: { who: 'heart', t: 'คุณจะใช้อะไรบ้าง', s: 'แอปจะแสดงเฉพาะที่คุณเลือก', tips: [['เลือกผิดไม่เป็นไร', 'เปลี่ยนได้ตลอดในตั้งค่า']] },
     welcome: { who: 'heart', t: 'ยินดีต้อนรับ', s: 'บอกหมอหัวใจหน่อยว่าคุณคือใคร', tips: [['กรอกครั้งเดียวพอ', 'แก้ทีหลังได้ในตั้งค่า'], ['ไม่ต้องห่วงนะ', 'ข้อมูลเก็บในเครื่องนี้เท่านั้น']] },
-    bp: { who: 'heart', t: () => `สวัสดี ${esc(S.settings().name.split(/\s+/)[0])}`, s: 'วันนี้รู้สึกยังไงบ้าง',
+    bp: { who: 'heart', t: () => `สวัสดี ${esc(Sign.first(S.settings().name))}`, s: 'วันนี้รู้สึกยังไงบ้าง',
       moods: [['yay', 'สบายดี', 'ดีใจจังเลย', 'วัดความดันไว้ทุกวัน จะได้สบายใจ'], ['heartMid', 'เฉยๆ', 'ไม่เป็นไรนะ', 'พักสักนิด ดื่มน้ำสักแก้ว แล้วค่อยวัดความดัน'],
         ['heartLow', 'ไม่สบาย', 'นั่งพักก่อนนะ', () => `แล้ววัดความดันดู ถ้าเจ็บหน้าอก แขนขาอ่อนแรง หรือพูดไม่ชัด โทร ${TEL}`]],
       tips: [['ก่อนวัด', 'นั่งพักนิ่งๆ 5 นาทีนะ'], ['ตอนวัด', 'นั่งพิงหลัง วางแขนระดับหัวใจ ไม่พูดคุย'], ['จะวัดแล้วใช่ไหม', 'แตะปุ่มฟ้า “วัดความดัน” ได้เลย']] },
@@ -616,7 +616,7 @@
     const doc = key === 'report', list = adviceFor(key), box = document.createElement('div');
     box.className = 'modal-back';
     box.innerHTML = `<div class="modal adv" role="dialog" aria-modal="true" aria-labelledby="avTitle">
-        <h2 id="avTitle">${doc ? 'เรื่องที่ควรเล่าให้หมอฟัง' : `คำแนะนำของคุณ${esc(S.settings().name.split(/\s+/)[0])}`}</h2>
+        <h2 id="avTitle">${doc ? 'เรื่องที่ควรเล่าให้หมอฟัง' : `คำแนะนำของคุณ${esc(Sign.first(S.settings().name))}`}</h2>
         ${list.length ? `<ul class="adv-list">${list.map(a => `<li>${a.art === 'snack' ? Mascot.scene('snack') : Mascot(a.art)}<div><b>${a.t}</b><p>${a.s}</p></div></li>`).join('')}</ul>`
           : `<p>${doc ? '7 วันนี้ยังไม่มีเรื่องที่ต้องบอกหมอเป็นพิเศษ' : 'ยังมีข้อมูลไม่พอ จดอีกสัก 3 วัน แล้วจะแนะนำให้ตรงกับคุณ'}</p>`}
         <p class="adv-foot">คำแนะนำทั่วไป ไม่ใช่การวินิจฉัย ให้ทำตามหมอเป็นหลัก</p>
@@ -3281,7 +3281,7 @@
     const k = document.createElement('section');
     k.id = 'lock'; k.className = 'lock no-print'; k.setAttribute('aria-label', 'หน้าบัตรของฉัน');
     k.innerHTML = `<div class="lk-sky">${Sky.html()}</div><div class="lk-mid"><div class="lk-top"><span class="lk-date"></span><b class="lk-time num"></b></div>
-        <p class="lk-hi">${(h => (h < 5 ? 'สวัสดี' : h < 12 ? 'สวัสดีตอนเช้า' : h < 16 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น'))(new Date().getHours())} ${esc(S.settings().name.split(/\s+/)[0])}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
+        <p class="lk-hi">${(h => (h < 5 ? 'สวัสดี' : h < 12 ? 'สวัสดีตอนเช้า' : h < 16 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น'))(new Date().getHours())} ${esc(Sign.first(S.settings().name))}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
       <div class="lk-bot">
         <button type="button" class="lk-go"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16 4.500a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.500 19z"/><path d="M14 6.500l3.500 3.500"/></svg></i><span>แตะเพื่อเซ็นชื่อเข้าใช้</span></button>
       </div>`;
@@ -3297,7 +3297,7 @@
     const calmDown = () => { if ($('#splash')) { setTimeout(calmDown, 400); return; } if (k.isConnected && Wow.ok()) { Wow.prep(k.dataset.sky); document.fonts.ready.then(ink); } }; setTimeout(calmDown, 700);
 
     const go = $('.lk-go', k); let done = false, lines = null, pen = null;
-    const ink = () => { try { lines = lines || Sign.strokes((w => (w[1] && /^(นาย|นาง|นางสาว|น\.ส\.|คุณ|ด\.ช\.|ด\.ญ\.)$/.test(w[0]) ? w[1] : w[0]))(S.settings().name.trim().split(/\s+/))); } catch { lines = []; } return lines; };
+    const ink = () => { try { lines = lines || Sign.strokes(Sign.first(S.settings().name)); } catch { lines = []; } return lines; };
     /** ปุ่มกลายเป็นกระดาษ → ปากกาเขียนชื่อ → เข้าแอป · แตะจอระหว่างเขียน = ข้าม */
     const sign = async () => {
       if (done) return; done = true;
@@ -3726,7 +3726,7 @@
   }
   function welcomeBack(n) {
     sawApp(); wake();
-    const name = esc(S.settings().name.split(/\s+/)[0]), gang = n > 7;
+    const name = esc(Sign.first(S.settings().name)), gang = n > 7;
     const hearts = [8, 24, 41, 58, 74, 90].map((x, i) => `<svg viewBox="0 0 24 24" style="left:${x}%;--d:${(i * 0.55 + 0.9).toFixed(2)}s;--s:${[22, 30, 18, 26, 20, 28][i]}px"><path d="M12 21C4 15 2 11 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 3-2 7-10 13z" fill="${['#ff6b81', '#ffc928', '#ff8fa3', '#7fe0e6', '#ff6b81', '#ffd6de'][i]}"/></svg>`).join('');
     const pal = (k, c) => `<span class="wb-pal ${c}"><i>${Mascot(k)}</i></span>`;
     const sc = skyScene('comeback', 'ยินดีต้อนรับกลับมา', `<div class="wb-hearts" aria-hidden="true">${hearts}</div>

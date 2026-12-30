@@ -48,6 +48,23 @@ const Sign = (() => {
   }
   const soft = (l, n) => { for (; n--;) l = l.map((p, i) => (i && i < l.length - 1 ? [(l[i - 1][0] + p[0] * 2 + l[i + 1][0]) / 4, (l[i - 1][1] + p[1] * 2 + l[i + 1][1]) / 4] : p)); return l; };
 
+  /** สระ อิ อี อึ อือ: ในฟอนต์ฐานเป็นขีดตรง → โค้งขึ้นเหมือนเขียนมือ (วรรณยุกต์ที่อยู่เหนือขีดเลื่อนตามไปด้วย) */
+  function arch(lines, ch) {
+    const up = lines.filter(l => l.every(p => p[1] - BASE < -F * 0.62)), low = Math.max(...up.map(l => Math.max(...l.map(p => p[1]))));
+    const xs = up.flat().filter(p => p[1] > low - 2.5).map(p => p[0]), a = Math.min(...xs), w = Math.max(...xs) - a - (ch.includes('\u0e36') ? F * 0.09 : 0); // อึ: วงกลมท้ายขีดไม่ต้องโค้งตาม
+    if (w > F * 0.15) up.forEach(l => {
+      const tick = /[\u0e35\u0e37]/.test(ch) && Math.max(...l.map(p => p[1])) > low - 2.5; // หางของ อี อือ: ยกให้สูงขึ้น จะได้ไม่คล้าย อิ
+      l.forEach(([x, y], i) => { const u = (x - a) / w; l[i] = [x, (tick ? low - (low - y) * 2.4 : y) - (u > 0 && u < 1 ? Math.sin(Math.PI * u) * F * 0.12 : 0)]; });
+    });
+    return lines;
+  }
+
+  /** ชื่อจริงที่จะเซ็น: ข้ามคำนำหน้า ไทยและอังกฤษ (Mr. John → John) · มีแต่คำนำหน้า = เซ็นตามที่กรอก */
+  function first(name) {
+    const n = name.trim(), rest = n.replace(/^(?:(?:นาย|นางสาว|นาง|น\.ส\.|คุณ|ด\.ช\.|ด\.ญ\.|miss|(?:mrs?|ms|dr|prof)\.?)\s+|(?:mrs?|ms|dr|prof)\.)/i, '').trim();
+    return (rest || n).split(/\s+/)[0];
+  }
+
   /** ชื่อ → เส้นปากกาเรียงตามลำดับเขียน */
   function strokes(text) {
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), font = `400 ${F}px "IBM Plex Sans Thai", "Leelawadee UI", sans-serif`, out = [];
@@ -59,7 +76,8 @@ const Sign = (() => {
       for (let i = 0; i < a.length; i++) { const x = i % W, y = i / W | 0; a[i] = d[i * 4 + 3] > 120 && x && y && x < W - 1 && y < H - 1 ? 1 : 0; }
       thin(a, W);
       const up = Math.sin(k * 1.9 + 0.6) * F * 0.035, big = 1 + Math.sin(k * 2.7) * 0.045 + (k ? 0 : 0.14);
-      const lines = trace(a, W).map(l => soft(l, 7).filter((_, i, s) => i % 2 === 0 || i === s.length - 1).map(([x, y]) => { const Y = (y - BASE) * big; return [x0 + (x - PAD) * big - Y * 0.24, Y + up - x0 * 0.05]; }));
+      const raw = trace(a, W).map(l => soft(l, 7).filter((_, i, s) => i % 2 === 0 || i === s.length - 1));
+      const lines = (/[\u0e34-\u0e37]/.test(ch) ? arch(raw, ch) : raw).map(l => l.map(([x, y]) => { const Y = (y - BASE) * big; return [x0 + (x - PAD) * big - Y * 0.24, Y + up - x0 * 0.05]; }));
       lines.forEach(l => { if (l.length < 3) l.push([l[0][0] + 1.5, l[0][1] + 1.5]); }); // จุด เช่น บนตัว i
       out.push(...lines.sort((p, q) => (q.length > F * 0.25) - (p.length > F * 0.25))); // ตัวหลักก่อน แล้วค่อยเติมสระวรรณยุกต์
     });
@@ -113,5 +131,5 @@ const Sign = (() => {
     raf = requestAnimationFrame(step); setTimeout(finish, IN + ms + 900); // แท็บถูกพักระหว่างเขียน ก็ยังเข้าแอปได้
     return { done, skip: finish };
   }
-  return { strokes, write };
+  return { strokes, write, first };
 })();

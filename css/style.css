@@ -1080,7 +1080,7 @@ body.onboard { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .lz-mini > * { opacity: 0; position: absolute; margin: 0; white-space: nowrap; will-change: opacity; }
 .lz-mini { position: absolute; inset: 0; font-size: 1.05rem; font-weight: 700; }
 .lz-mini svg { width: 34px; height: 34px; }
-.lz-logo svg { width: 100%; height: 100%; display: block; }
+.lz-logo svg { width: 100%; height: 100%; display: block; overflow: visible; } /* ตอนกระโดด หัวลอยพ้นกรอบ ต้องไม่โดนตัด */
 .lz-name { position: relative; font-size: 2.4rem; line-height: 1.2; white-space: nowrap; will-change: opacity; }
 .lz-hint { position: relative; font-size: 1.05rem; font-weight: 500; will-change: opacity; }
 
