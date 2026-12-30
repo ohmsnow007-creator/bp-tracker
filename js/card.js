@@ -162,15 +162,14 @@ const IDCard = (() => {
   let fonts = null;
   const loadFonts = () => fonts || (fonts = Promise.all([500, 600].flatMap(w => ['HEALTH 0', 'ชื่อ'].map(t => document.fonts.load(`${w} 60px ${FONT}`, t)))).catch(() => {}));
   async function assets(tpl, data) {
-    const [logo, bg, photo, skin, mark] = await Promise.all([
+    const [logo, bg, photo, skin] = await Promise.all([
       (tpl.logo ? Photos.url(tpl.logo) : Promise.resolve(null)).then(u => image(u || LOGO)),
       tpl.bg.kind === 'image' ? Photos.url(tpl.bg.img).then(image) : null,
       Photos.url(PHOTO).then(u => image(u || data.photo)),
       SKINS[tpl.f] ? image(SKINS[tpl.f].src) : null,
-      SKINS[tpl.f] && !tpl.logo ? image('img/up-logo.webp') : null, // ตัวโลโก้ไม่มีพื้น
       loadFonts(),
     ]);
-    return { logo, bg, photo, skin, mark };
+    return { logo, bg, photo, skin };
   }
 
   /* ---------------- วาด ---------------- */
@@ -286,6 +285,13 @@ const IDCard = (() => {
   }
   const fixed = l => l.type === 'skin' || (l.type === 'photo' && !!l.skin); // กรอบ PNG กับช่องรูป: ตำแหน่งตายตัว
 
+  /** ตัวโลโก้ LEK Health ล้วนๆ ไม่มีพื้นหลัง · cx,cy = กลาง · h = ความสูง */
+  function mark(g, cx, cy, h) {
+    const k = h / 79; g.save(); g.translate(cx - 53.5 * k, cy - 52.5 * k); g.scale(k, k);
+    g.fillStyle = '#0a6cc0'; g.fill(new Path2D('M48 24a11 11 0 1 1-22 0 11 11 0 0 1 22 0zM20 48c0-6 9-9 14-4 5 6 4 24 22 30 9 3 18 1 25-4-4 14-17 23-31 21C30 88 20 70 20 48z'));
+    g.fillStyle = '#7ecb3f'; g.fill(new Path2D('M68 26.500a8.500 8.500 0 1 1 0 17 8.500 8.500 0 0 1 0-17zM51 50c2-5 9-5 11-1 2 5 5 9 11 9 5 0 9-2 13-6 0 10-7 17-16 17-12 0-20-9-19-19z')); g.restore();
+  }
+
   const TYPES = {
     panel(g, l) { g.fillStyle = l.fill; rr(g, l.x, l.y, l.w, l.h, l.h > 90 && l.w < 40 ? l.w / 2 : l.r || 0); g.fill(); },
     logo(g, l, { as, tpl }) {
@@ -297,11 +303,9 @@ const IDCard = (() => {
     text(g, l) { g.fillStyle = l.color; g.heavy = l.id === 'title'; fit(g, l.text, l.x, l.y, l.w, l.h, l.size, l.align); g.heavy = false; },
     skin(g, l, { data, as, tpl }) {
       const s = SKINS[tpl.f], th = tpl.lang === 'th'; g.drawImage(as.skin, 1, 0); // รูปกว้าง 1578 วางตรงกลางแบบไม่ย่อขยาย ภาพจึงคม
-      if (as.logo || as.mark) { // โลโก้ในภาพกรอบเป็นแบบเก่า → วางป้ายโลโก้ปัจจุบันทับเสมอ
-        const [x, y, w, h] = s.logo;
-        if (tpl.logo) { g.fillStyle = '#fff'; rr(g, x - 4, y - 4, w + 8, h + 8, 20); g.fill(); g.save(); TYPES.logo(g, { x: x + 10, y: y + 10, w: w - 20, h: h - 20 }, { as, tpl }); g.restore(); }
-        else if (as.mark) { const k = h - 62; g.fillStyle = '#0279b8'; rr(g, x - 2, y - 2, w + 4, h + 4, 24); g.fill(); g.drawImage(as.mark, x + (w - k) / 2, y + 10, k, k); g.fillStyle = '#fff'; g.heavy = true; fit(g, 'LEK Health', x + 8, y + h - 52, w - 16, 44, 36, 'center', true); g.heavy = false; }
-      }
+      const [x, y, w, h] = s.logo; // ในภาพกรอบเว้นที่โลโก้ไว้
+      if (!tpl.logo) { mark(g, x + w / 2, y + (h - 58) / 2, h - 58); g.fillStyle = s.ink; g.heavy = true; fit(g, 'LEK Health', x, y + h - 50, w, 48, 40, 'center', true); g.heavy = false; }
+      else if (as.logo) { g.fillStyle = '#fff'; rr(g, x - 4, y - 4, w + 8, h + 8, 20); g.fill(); g.save(); TYPES.logo(g, { x: x + 10, y: y + 10, w: w - 20, h: h - 20 }, { as, tpl }); g.restore(); }
       if (th) Object.entries(s.tags).forEach(([f, [x, y, w, h]]) => {
         const pill = f === 'name' || !s.bare; g.fillStyle = pill ? s.tag : s.bare; rr(g, x, y, w, h, pill ? h / 2 : 0); g.fill();
         g.fillStyle = s.ink; g.heavy = true; fit(g, LABELS[f][1], pill ? x + 8 : x + 6, y, w - 16, h, pill ? 34 : 42, pill ? 'center' : 'left', true); g.heavy = false;
