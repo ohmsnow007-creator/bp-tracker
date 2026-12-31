@@ -2,10 +2,10 @@
    - ไฟล์ทั้งชุดของแต่ละเวอร์ชันลงเครื่องพร้อมกันตอนติดตั้ง จึงไม่ปนคนละเวอร์ชัน
    - มีเวอร์ชันใหม่ไหม: หน้าแอปถาม version.json จากเน็ต แล้วผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.47.0';
+const VERSION = '1.48.0';
 const CACHE = `bplog-${VERSION}`;
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/sky.js', 'js/wow.js', 'js/intro.js', 'js/sign.js', 'js/pdf.js', 'js/app.js', 'js/install.js', 'js/update.js',
+  './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/sky.js', 'js/wow.js', 'js/film.js', 'js/intro.js', 'js/sign.js', 'js/pdf.js', 'js/app.js', 'js/install.js', 'js/update.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/logo-lek-health.png', 'img/card-penguin.webp', 'img/card-bear.webp',
   ...['rocket', 'hill', 'cloud1', 'cloud2', 'smoke', 'moon', 'planet', 'logo'].map(k => `img/up-${k}.webp`),

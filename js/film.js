@@ -1,0 +1,50 @@
+/* หนังสั้น 3 มิติ (ปั้นและเรนเดอร์ด้วย Blender) เล่นทับหน้าโลโก้: บอลลูนของหน้าต้อนรับผู้ใช้ใหม่ (js/intro.js)
+   หนังจบตรงภาพโลโก้พอดี แล้วโลโก้ตัวจริง (SVG) รับช่วงต่อจากตำแหน่งเดียวกัน จึงคมและไม่ผิดสัดส่วน
+   ระหว่างรอไฟล์เห็นโลโก้ตามปกติ · เล่นไม่ได้ (เน็ตช้า ประหยัดแบต จอกว้าง ลดการเคลื่อนไหว ปิดลูกเล่น) → คืน false */
+const Film = (() => {
+  const W = 720, H = 1560, WAIT = 7000; // รอภาพแรกนานสุด (ms)
+  const END = { balloon: { x: 355.5, y: 720.5, w: 1292.3 } }; // โลโก้บนภาพสุดท้ายของหนัง: กลาง x, กลาง y, กว้าง (หน่วยเดียวกับหนัง)
+
+  /** z = หน้าโลโก้ (#splash) · คืน 'end' เล่นจบ · 'skip' ผู้ใช้แตะข้าม · false เล่นไม่ได้ */
+  function play(z, name) {
+    if (!Wow.ok() || innerWidth > innerHeight * 0.72) return Promise.resolve(false);
+    return new Promise(res => {
+      const c = END[name], v = document.createElement('video'), group = z.querySelector('.lz-group'), logo = z.querySelector('.lz-logo'), title = z.querySelector('.lz-name'), stop = new AbortController();
+      let url = '', live = false, over = false, dog = 0;
+      v.className = 'lz-film'; v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+      const finish = how => {
+        if (over) return; over = true; clearTimeout(dog); z.removeEventListener('click', tap); document.removeEventListener('visibilitychange', hide);
+        if (!live) stop.abort();
+        v.pause();
+        const clean = () => { v.remove(); if (url) URL.revokeObjectURL(url); };
+        if (live) v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: how === 'end' ? 100 : 260, fill: 'forwards' }).onfinish = clean; else clean();
+        if (how === 'end') land();
+        res(how);
+      };
+      /** โลโก้ตัวจริงเริ่มทับโลโก้ในหนังพอดี แล้วเด้งไปที่ของมัน */
+      const land = () => {
+        const o = z.getBoundingClientRect(), g = group.getBoundingClientRect(), l = logo.getBoundingClientRect(), s = Math.max(o.width / W, o.height / H);
+        const cx = l.left + l.width / 2, cy = l.top + l.height / 2, x = o.left + o.width / 2 + (c.x - W / 2) * s, y = o.top + o.height / 2 + (c.y - H / 2) * s;
+        group.style.transformOrigin = `${cx - g.left}px ${cy - g.top}px`;
+        group.animate([{ transform: `translate(${x - cx}px, ${y - cy}px) scale(${c.w * s / l.width})` }, { transform: 'none' }], { duration: 720, delay: 100, fill: 'backwards', easing: 'cubic-bezier(.3, 1.16, .4, 1)' });
+        title.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 460, fill: 'backwards', easing: 'ease-out' });
+      };
+      const tap = () => { if (live) finish('skip'); }, hide = () => { if (document.hidden) finish(live ? 'skip' : false); };
+      z.addEventListener('click', tap); document.addEventListener('visibilitychange', hide);
+      dog = setTimeout(() => finish(false), WAIT);
+      v.addEventListener('ended', () => finish('end')); v.addEventListener('error', () => finish(false));
+      v.addEventListener('timeupdate', () => {
+        if (live || over || !v.currentTime) return;
+        live = true; clearTimeout(dog); dog = setTimeout(() => finish('end'), (v.duration - v.currentTime) * 1000 + 2500); // เผื่อเครื่องสะดุดกลางเรื่อง
+        v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out', fill: 'forwards' });
+      });
+      // โหลดทั้งไฟล์ก่อนเล่น จึงไม่สะดุดกลางเรื่อง
+      fetch(`img/film-${name}.mp4`, { signal: stop.signal }).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
+        if (over) return;
+        url = URL.createObjectURL(b); v.src = url; z.append(v);
+        return v.play();
+      }).catch(() => finish(false));
+    });
+  }
+  return { play };
+})();
