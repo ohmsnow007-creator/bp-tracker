@@ -4,6 +4,7 @@
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
 const VERSION = '1.54.0';
 const CACHE = `bplog-${VERSION}`;
+const FILM = 'img/film-tree.mp4', FILMS = 'lek-film-1'; // หนังหน้าอัปเดต เก็บข้ามเวอร์ชัน · เปลี่ยนหนัง → เปลี่ยนเลขที่นี่และใน js/update.js
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/sky.js', 'js/wow.js', 'js/film.js', 'js/intro.js', 'js/sign.js', 'js/pdf.js', 'js/app.js', 'js/install.js', 'js/update.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -14,9 +15,21 @@ const SHELL = [
   ...[500, 600].flatMap(w => [`fonts/mitr-thai-${w}.woff2`, `fonts/mitr-latin-${w}.woff2`]),
 ];
 
+/** กำลังอัปเดตและยังไม่มีหนังในเครื่อง → โหลดหนังให้จบก่อนไฟล์อื่น ไม่แย่งเน็ตกันจนหนังค้าง · ช้าเกิน 10 วินาทีหรือพลาด = ข้าม */
+async function filmFirst() {
+  if (!self.registration.active) return; // ติดตั้งครั้งแรก: ไฟล์แอปสำคัญกว่า
+  const stop = new AbortController(), dog = setTimeout(() => stop.abort(), 10000);
+  try {
+    const c = await caches.open(FILMS);
+    if (await c.match(FILM)) return;
+    const r = await fetch(FILM, { signal: stop.signal });
+    if (r.status === 200) await c.put(FILM, r);
+  } catch { /* ไม่มีหนังก็อัปเดตได้ */ } finally { clearTimeout(dog); }
+}
+
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE)
+    filmFirst().then(() => caches.open(CACHE))
       .then(c => c.addAll(SHELL.map(u => new Request(`${u}?i=${VERSION}`, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
@@ -39,7 +52,7 @@ self.addEventListener('notificationclick', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k.startsWith('bplog-') && k !== CACHE).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => (k.startsWith('bplog-') && k !== CACHE) || (k.startsWith('lek-film-') && k !== FILMS)).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -61,7 +74,8 @@ self.addEventListener('fetch', e => {
   const nav = req.mode === 'navigate';
   const key = nav ? 'index.html' : url.pathname.replace(/^.*\/bp-tracker\//, '').replace(/^\//, '') || 'index.html';
   e.respondWith((async () => {
-    const cached = async () => (await caches.open(CACHE)).match(key, { ignoreSearch: true });
+    const cached = async () => (await caches.open(key === FILM ? FILMS : CACHE)).match(key, { ignoreSearch: true });
+    if (key === FILM) return (await cached()) || fetch(req);
     const net = wantsNet(nav ? req.url : req.referrer);
     if (!net) return (await cached()) || fetch(req);
     try {

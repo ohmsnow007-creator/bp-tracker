@@ -45,6 +45,11 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   let film = null; // หนังโหลดรอไว้ตั้งแต่ป๊อปอัปเด้ง (Promise ของที่อยู่ไฟล์ · null = โหลดไม่ได้)
   const readyFilm = () => film || (film = Film.load('tree').catch(() => { film = null; return null; }));
+  /** เก็บหนังไว้ในเครื่องล่วงหน้าตอนแอปว่าง (ครั้งเดียว) → อัปเดตรอบหน้าหนังเล่นทันที ไม่ต้องแย่งเน็ตกับไฟล์แอป · ชื่อที่เก็บตรงกับ FILMS ใน sw.js */
+  const keepFilm = async () => {
+    if (open || !navigator.onLine || navigator.connection?.saveData) return;
+    try { const c = await caches.open('lek-film-1'), f = 'img/film-tree.mp4'; if (!await c.match(f)) await c.add(f); } catch { /* ไว้รอบหน้า */ }
+  };
   const clamp = x => Math.min(1, Math.max(0, x)), ramp = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
   function fly(box, from) {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -70,26 +75,34 @@
     // หลอดยาว: เต็ม = เสร็จ
     const bar = box.querySelector('.u3-bar i'), pct = box.querySelector('.u3-pct');
     let shown = 0, last = -1;
-    /** t = วินาทีตั้งแต่เริ่ม · d = วินาทีตั้งแต่ไฟล์พร้อม (ติดลบ = ยังโหลดอยู่) · เน็ตช้า = ค่อยๆ ขยับ ไม่หยุดนิ่ง */
-    const fill = (t, d) => {
-      const T = FLY_MS / 1000, base = t < T ? 0.92 * (1 - (1 - t / T) ** 1.7) : 0.92 + 0.07 * (1 - Math.exp((T - t) / 9));
+    /** t = วินาทีตั้งแต่เริ่ม · f = หนังเล่นถึงวินาทีไหน (ติดลบ = ยังรอหนัง · เล่นไม่ได้ = นับเวลาแทน) · d = วินาทีตั้งแต่ไฟล์พร้อม (ติดลบ = ยังโหลดอยู่) · หลอดวิ่งไปพร้อมหนัง เน็ตช้า = ค่อยๆ ขยับ ไม่หยุดนิ่ง */
+    let from0 = 0;
+    const fill = (t, f, d) => {
+      const T = FLY_MS / 1000;
+      if (f < 0) from0 = 0.3 * (1 - Math.exp(-t / 5));
+      const base = f < 0 ? from0 : f < T ? from0 + (0.92 - from0) * (1 - (1 - f / T) ** 1.7) : 0.92 + 0.07 * (1 - Math.exp((T - f) / 9));
       if (d < 0) shown = base;
       const p = d < 0 ? base : shown + (1 - shown) * ramp(0, 0.4, d), n = Math.floor(p * 100);
       bar.style.transform = `translateX(${(p - 1) * 100}%)`;
       if (n !== last) { last = n; pct.textContent = `${n}%`; }
     };
     const t0 = performance.now();
-    let go = false, okAt = 0;
+    let go = false, okAt = 0, filmAt = 0, got = false; // got = ไฟล์ใหม่ลงเครื่องครบแล้ว
+    started.then(() => { filmAt = performance.now(); });
     const tick = now => {
       if (!box.isConnected) { free(); return; }
-      if (live && !go && !v.paused && v.currentTime >= HOLD) v.pause();
+      if (live && !go && !v.paused) { // ไฟล์ยังไม่ครบ → หนังค่อยๆ ผ่อนความเร็วรอ ไม่หยุดนิ่ง · ครบแล้ว = ความเร็วปกติ
+        const left = HOLD - v.currentTime, r = got ? 1 : Math.min(1, Math.max(0.2, Math.ceil(left / 4 * 10) / 10));
+        if (left <= 0) v.pause(); else if (v.playbackRate !== r) v.playbackRate = r;
+      }
       if (wide) { const m = live ? v : pic, w = m.videoWidth || m.naturalWidth, h = m.videoHeight || m.naturalHeight; if (w) for (const i of [0, 1]) sg.drawImage(m, i * w * 0.84, h * 0.1, w * 0.16, h * 0.8, i * 24, 0, 24, 30); } // สองข้างใช้สีจากขอบซ้าย-ขวาของหนัง
-      fill(Math.max(0, now - t0) / 1000, okAt ? Math.max(0, now - okAt) / 1000 : -1);
+      fill(Math.max(0, now - t0) / 1000, live ? v.currentTime : filmAt ? Math.max(0, now - filmAt) / 1000 : -1, okAt ? Math.max(0, now - okAt) / 1000 : -1);
       requestAnimationFrame(tick);
     };
     tick(t0);
     /** ไฟล์พร้อมแล้ว → เล่นจนต้นไม้โตเต็มที่ → กลีบดอกรวมเป็นโลโก้ · เน็ตหลุด = false */
     return async () => {
+      got = true;
       const ok = await started;
       if (ok) for (let i = 0; i < 200 && v.currentTime < HOLD - 1; i++) await wait(50);
       else await wait(Math.max(0, FLY_MS - (performance.now() - t0)));
@@ -98,6 +111,7 @@
       await wait(750);
       go = true; box.classList.add('go');
       if (ok) {
+        v.playbackRate = 1;
         if (v.paused) v.play().catch(() => {});
         await Promise.race([new Promise(r => v.addEventListener('ended', r, { once: true })), wait((v.duration - v.currentTime) * 1000 + 1500)]);
         Film.land(box, 'tree', wide);
@@ -193,6 +207,7 @@
     if (isNew) { askStart(); return; }
     announce();
     check();
+    if (supported) setTimeout(keepFilm, 20000);
   });
   // กลับมาเปิดแอป / ทุก 15 นาที → ตรวจอีกครั้ง
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
