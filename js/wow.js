@@ -54,14 +54,13 @@ const Wow = (() => {
     small: [{ transform: 'none' }, { transform: 'scale(1.12, .86)', offset: 0.16 }, { transform: 'translate(5px, -21px) scale(.95, 1.08) rotate(14deg)', offset: 0.46 }, { transform: 'scale(1.13, .86)', offset: 0.72 }, { transform: 'scale(.97, 1.04)', offset: 0.86 }, { transform: 'none' }],
   };
   const pair = logo => [logo.querySelector('svg > g > g'), logo.querySelector('svg > g > path')];
-  /** sway = โยกต่อไปเรื่อยๆ จนกว่าจะปิด · คืนฟังก์ชันหยุด (ค่อยๆ กลับมาตั้งตรง) */
-  function hug(z, sway) {
+  /** sway = โยกต่อไปเรื่อยๆ จนกว่าจะปิด (hugged = เพิ่งกอดกันในหนังแล้ว โยกอย่างเดียว) · คืนฟังก์ชันหยุด (ค่อยๆ กลับมาตั้งตรง) */
+  function hug(z, sway, hugged) {
     if (!ok()) return null;
-    const logo = z.querySelector('.lz-logo'), els = pair(logo), [x, y, r] = mid(logo), run = [];
-    run.push(els[0].animate(HUG.big, { duration: 860, delay: 40, easing: 'ease-in-out' }), els[1].animate(HUG.small, { duration: 800, delay: 60, easing: 'ease-in-out' }));
-    const t = setTimeout(() => burst(x + r.width * 0.12, y, 'sun', { n: 12, v: 320, up: 110, life: 0.9, size: 0.9 }), 600);
-    if (sway) [5, -7].forEach((d, i) => run.push(els[i].animate([0, d, 0, -d, 0].map(a => ({ transform: `rotate(${a}deg)`, easing: 'ease-in-out' })), { duration: 4200, delay: 1000 + i * 160, iterations: Infinity })));
-    return () => { clearTimeout(t); const now = els.map(e => getComputedStyle(e).transform); run.forEach(a => a.cancel()); els.forEach((e, i) => e.animate([{ transform: now[i] }, { transform: 'none' }], { duration: 260, easing: 'ease-out' })); };
+    const logo = z.querySelector('.lz-logo'), els = pair(logo), run = [];
+    if (!hugged) run.push(els[0].animate(HUG.big, { duration: 860, delay: 40, easing: 'ease-in-out' }), els[1].animate(HUG.small, { duration: 800, delay: 60, easing: 'ease-in-out' }));
+    if (sway) [5, -7].forEach((d, i) => run.push(els[i].animate([0, d, 0, -d, 0].map(a => ({ transform: `rotate(${a}deg)`, easing: 'ease-in-out' })), { duration: 4200, delay: (hugged ? 0 : 1000) + i * 160, iterations: Infinity })));
+    return () => { const now = els.map(e => getComputedStyle(e).transform); run.forEach(a => a.cancel()); els.forEach((e, i) => e.animate([{ transform: now[i] }, { transform: 'none' }], { duration: 260, easing: 'ease-out' })); };
   }
 
   /* ---------- เข้าหน้าหลัก: บินทะลุก้อนเมฆ 3 มิติ ----------

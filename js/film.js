@@ -55,15 +55,17 @@ const Film = (() => {
       }).catch(() => finish(false));
     });
   }
-  /* ---------- เปิดแอป: หยดมุกขาวกับเขียววาดตัวเป็นโลโก้ (img/logo-open.webp ปั้นใน Blender · -s = เงาบนพื้น) ----------
+  /* ---------- เปิดแอป และแตะโลโก้: หยดมุกขาวกับเขียววาดตัวเป็นโลโก้ (img/logo-open.webp ปั้นใน Blender · -s = เงาบนพื้น) ----------
      เป็นภาพเคลื่อนไหวพื้นใส ไม่ใช่วิดีโอ → เล่นได้แม้ iPhone เปิดโหมดประหยัดแบต · ภาพสุดท้ายตรงกับโลโก้ตัวจริงพอดี
      โหลดไม่ทัน / ปิดลูกเล่น → โลโก้ขึ้นตามปกติ คืน null · เล่นได้ → คืน { end: เล่นจบ, stop: แตะข้าม } */
-  const DRAW = 2520, HUG_AT = 2020; // ความยาวภาพ · จังหวะที่สองคนเข้ามากอดกัน (ms)
+  const DRAW = 2520; // ความยาวภาพ (ms)
+  /** ไฟล์โลโก้ (เงา · โลโก้) · ตอนเปิดแอป index.html โหลดไว้ให้แล้ว โหลดไม่ได้ = ลองใหม่ครั้งหน้า */
+  const files = () => window.logoFilm || (window.logoFilm = Promise.all(['-s', window.slowPhone ? '-lite' : ''].map(k => fetch(`img/logo-open${k}.webp`).then(r => { if (!r.ok) throw 0; return r.blob(); }))).catch(() => null));
   async function draw(z) {
     const root = document.documentElement, logo = z.querySelector('.lz-logo'), name = z.querySelector('.lz-name'), show = () => root.classList.remove('draw');
     if (!root.classList.contains('draw') || !Wow.ok()) { show(); return null; }
-    const late = new Promise(r => setTimeout(r, window.slowPhone ? 2600 : 1500, null)), blobs = await Promise.race([window.logoFilm, late]);
-    if (!blobs) { show(); return null; }
+    const late = new Promise(r => setTimeout(r, window.slowPhone ? 2600 : 1500, null)), blobs = await Promise.race([files(), late]);
+    if (!blobs) { window.logoFilm = null; show(); return null; }
     const urls = blobs.map(b => URL.createObjectURL(b)), free = () => urls.forEach(u => URL.revokeObjectURL(u));
     const imgs = urls.map(() => { const i = new Image(); i.className = 'lz-draw'; i.alt = ''; return i; });
     const ready = await Promise.race([Promise.all(imgs.map((i, n) => new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = urls[n]; }))).catch(() => null), late]);
@@ -74,15 +76,14 @@ const Film = (() => {
       name.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 760, delay: 1500, easing: SOFT, fill: 'backwards' }),
       glow.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 1100, delay: 900, easing: 'ease-out', fill: 'backwards', pseudoElement: '::after' }),
     ];
-    const pop = setTimeout(() => { const [x, y, r] = Wow.mid(logo); Wow.burst(x + r.width * 0.1, y, 'sun', { n: 14, v: 340, up: 110, life: 1, size: 0.9 }); }, HUG_AT);
     const seen = watch(); let over = false, done; const end = new Promise(r => { done = r; });
     const stop = (ms = 200) => {
-      if (over) return; over = true; seen(); clearTimeout(pop); show(); runs.forEach(a => a.finish());
+      if (over) return; over = true; seen(); show(); runs.forEach(a => a.finish());
       imgs.forEach(i => { i.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' }).onfinish = () => { i.remove(); free(); }; });
       done();
     };
     setTimeout(stop, DRAW + 60, 120);
     return { end, stop };
   }
-  return { play, load, element, land, draw, watch };
+  return { play, load, element, land, draw, watch, files };
 })();

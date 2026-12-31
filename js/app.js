@@ -3250,20 +3250,29 @@
     }
     // โลโก้บังเต็มจอแล้วค่อยเปลี่ยนหน้าด้านหลังเป็นหน้าหลัก · แตะก่อนโลโก้มาครบ = รอให้ครบก่อนแล้วกลับให้เอง
     const away = home && place().view !== 'bp';
-    let beat = null, wait = false;
+    let beat = null, wait = false, film = null;
+    // ม่านฟ้าลงเกือบเต็มจอแล้ว หยดมุกเริ่มวาดโลโก้ (js/film.js) · เล่นไม่ได้ → โลโก้ธรรมดากอดกัน
+    const root = document.documentElement, drawing = !still && Wow.ok(); if (drawing) { root.classList.add('draw'); Film.files(); }
+    const show = async () => {
+      const f = drawing && !closing ? await Film.draw(z) : null;
+      if (f) { film = f; if (closing) f.stop(); await f.end; }
+      if (!closing) beat = Wow.hug(z, true, !!f);
+    };
     measure();
     play(true, still ? 220 : 720, async () => {
       if (away) { const drawn = new Promise(ok => window.addEventListener('hashchange', () => requestAnimationFrame(ok), { once: true })); location.hash = '#/bp'; await drawn; }
       opened = true;
       if (wait) { close(); return; }
-      if (!closing) beat = Wow.hug(z, true);
+      if (away || !drawing) show();
     });
+    if (!away && drawing) setTimeout(show, 380);
     z.focus({ preventScroll: true });
     let kb = false; // ปิดด้วยคีย์บอร์ด → คืนโฟกัสให้ปุ่ม (แตะจอไม่ต้อง จะได้ไม่มีกรอบขึ้น)
     const close = () => {
       if (closing) return;
       if (away && !opened) { wait = true; return; }
       closing = true;
+      if (film) film.stop(); root.classList.remove('draw');
       if (beat) beat();
       if (opened) measure();
       // หน้าหลักค่อยๆ ลอยขึ้นมารับ ตอนม่านสีฟ้าเลื่อนเก็บ
