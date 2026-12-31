@@ -1910,25 +1910,29 @@ html[data-fs="xl"] .mpill .scene { aspect-ratio: 8 / 5; }
 @keyframes upDone { from { opacity: 0; transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) { .up-done { animation: none; } }
 
-/* ฉากจรวด 3 มิติระหว่างอัปเดต (js/update.js) · จบที่หน้าตาเดียวกับหน้าโลโก้ */
+/* ฉากปลูกต้นไม้ 3 มิติระหว่างอัปเดต (js/update.js) · จบที่หน้าตาเดียวกับหน้าโลโก้ */
 .modal-back.up-fly { display: block; padding: 0; overflow: hidden; background: transparent; touch-action: none; }
 .up-fly > * { position: absolute; margin: 0; }
-.u3-sky { inset: 0; width: 100%; height: 100%; animation: u3Open .7s cubic-bezier(.5, 0, .2, 1) both; }
-.u3-txt { left: 0; right: 0; bottom: 0; padding: 70px 18px calc(3.5vh + env(safe-area-inset-bottom)); background: linear-gradient(rgba(5, 32, 84, 0), rgba(5, 32, 84, .62) 42%, rgba(5, 32, 84, .86)); color: #fff; text-align: center; animation: u3Up .5s .45s both; transition: opacity .3s, transform .3s; }
-.u3-orb { display: block; width: 156px; height: 156px; margin: 0 auto -4px; }
+.u3-sky { inset: 0; overflow: hidden; background: #0279b8; animation: u3Open .7s cubic-bezier(.5, 0, .2, 1) both; }
+.u3-sky > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.u3-sky .lz-film { transition: opacity .3s; }
+.u3-side { display: none; }
+.wide .u3-side { display: block; filter: blur(26px); transform: scale(1.12); }
+.wide .u3-pic, .wide .u3-sky .lz-film { --m: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); inset: 0 auto 0 50%; width: auto; aspect-ratio: 720 / 1560; transform: translateX(-50%); -webkit-mask-image: var(--m); mask-image: var(--m); }
+.u3-txt { left: 0; right: 0; bottom: 0; padding: 26px 18px calc(2.6vh + env(safe-area-inset-bottom)); background: linear-gradient(rgba(5, 32, 84, 0), rgba(5, 32, 84, .62) 42%, rgba(5, 32, 84, .86)); color: #fff; text-align: center; animation: u3Up .5s .45s both; transition: opacity .3s, transform .3s; }
+.u3-orb { display: block; width: min(13.5vh, 116px); height: min(13.5vh, 116px); margin: 0 auto -2px; } /* เล็กพอให้เห็นตัวการ์ตูนเต็มตัว */
 .u3-txt p { margin: 0; font: 500 1.5rem/1.35 var(--head); }
 .u3-txt b { font-weight: 500; }
 .u3-txt i { display: inline-block; min-width: 2.6em; font-style: normal; text-align: left; font-variant-numeric: tabular-nums; }
 .u3-txt small { display: block; font-size: 1rem; }
 .u3-txt em { display: inline-block; font-style: normal; }
 .u3-txt em + em::before { content: "· "; }
-.up-fly .u3-logo { position: absolute; z-index: auto; cursor: default; pointer-events: none; opacity: 0; transition: opacity .3s 1.34s; }
-.u3-logo .lz-name { opacity: 0; transform: translateY(10px); transition: opacity .35s 1.4s, transform .35s 1.4s cubic-bezier(.2, .8, .3, 1); }
+.up-fly .u3-logo { position: absolute; z-index: auto; cursor: default; pointer-events: none; opacity: 0; transition: opacity .1s; }
 .up-fly.go .u3-txt { opacity: 0; transform: translateY(20px); animation: none; }
-.up-fly.go .u3-logo, .up-fly.go .u3-logo .lz-name { opacity: 1; transform: none; }
+.up-fly.end .u3-logo { opacity: 1; }
 @keyframes u3Open { from { clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); } to { clip-path: circle(150vmax at var(--x, 50%) var(--y, 50%)); } }
 @keyframes u3Up { from { transform: translateY(24px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .u3-sky, .u3-txt { animation: none; } .up-fly .u3-logo, .u3-logo .lz-name { transition-delay: .1s; } }
+@media (prefers-reduced-motion: reduce) { .u3-sky, .u3-txt { animation: none; } .up-fly .u3-logo { transition-duration: .4s; } }
 
 /* ===================== v1.38: ธีมเดียวทั้งแอป — กรอบ มุม เส้น และสีชุดเดียวกัน =====================
    การ์ดใหญ่ = ขาว เส้นฟ้าอ่อน มุม 22 · ช่องข้างใน = ขาว เส้นเดียวกัน มุม 16 · เลือกอยู่ = เส้นน้ำเงิน พื้นฟ้าอ่อน · สีน้ำเงินทึบใช้กับปุ่มเท่านั้น */
@@ -1997,9 +2001,6 @@ body.has-buddy .container { padding-bottom: 96px; } body.kb-open .buddy, body.ga
 @media (prefers-reduced-motion: reduce) { .buddy .hero-say { transition: none !important; } .hw { animation: none; } }
 
 /* เปิดแอป: ขอบล่างของม่านฟ้าโค้งนุ่มแล้วค่อยราบเป็นแถบบน · หน้าบัตรยกขึ้นเป็นแผ่นมุมมน */
-/* มุมมนของหน้าโลโก้ (ตอนเปิดแอปใช้เฉพาะ iPhone ที่แถบสถานะเป็นสีขาว) */
-.lz-co { position: absolute; inset: 0; border-radius: 30px; box-shadow: 0 0 0 40px #fff; pointer-events: none; will-change: opacity; }
-#splash .lz-co { display: none; } @supports (-webkit-touch-callout: none) { #splash .lz-co { display: block; } }
 .lz-cv { position: absolute; left: -12%; right: -12%; bottom: -52px; height: 104px; border-radius: 50%; background: #0279b8; will-change: transform; }
 .lock.lift { border-radius: 0 0 34px 34px; box-shadow: 0 14px 40px rgba(8, 40, 66, .3); will-change: transform; }
 html.boot #brandBtn { opacity: 0; } /* ระหว่างโลโก้ใหญ่กำลังบินมา ไม่ให้เห็นโลโก้สองอัน */

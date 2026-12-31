@@ -3169,11 +3169,10 @@
     const z = boot ? $('#splash') : document.createElement('button');
     if (!boot) {
       z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
-      z.innerHTML = `<i class="lz-bg"><i class="lz-cv"></i></i><i class="lz-co"></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ${home ? 'หน้าหลัก' : ''}</small>`;
+      z.innerHTML = `<i class="lz-bg"><i class="lz-cv"></i></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ${home ? 'หน้าหลัก' : ''}</small>`;
       document.body.append(z);
     }
-    const bg = $('.lz-bg', z), curve = $('.lz-cv', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z), round = $('.lz-co', z);
-    const bar = $('meta[name=theme-color]'), barWas = bar.content, tint = !boot && !$('#lock'); // แถบสถานะขาวตามมุมมน
+    const bg = $('.lz-bg', z), curve = $('.lz-cv', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
     // สำเนาโลโก้+ชื่อเล็ก วางทับตัวจริงบนแถบบน
     const mini = document.createElement('span');
     mini.className = 'lz-mini'; mini.setAttribute('aria-hidden', 'true');
@@ -3204,7 +3203,6 @@
         [mLogo, 'opacity', '1', '0', [0.04, 0.14], [0.8, 0.92]],
         [mName, 'opacity', '1', '0', [0, 0.22], [0.6, 0.92]],
         [name, 'opacity', '0', '1', [0.3, 0.75], [0, 0.3]],
-        [round, 'opacity', '0', '1', [0.75, 1], [0, 0.15]],
         ...(hint ? [[hint, 'opacity', '0', '1', [0.8, 1], [0, 0.15]]] : []),
       ];
     };
@@ -3254,7 +3252,6 @@
     let beat = null, wait = false;
     measure();
     play(true, still ? 220 : 720, async () => {
-      if (tint && !closing) bar.content = '#ffffff';
       if (away) { const drawn = new Promise(ok => window.addEventListener('hashchange', () => requestAnimationFrame(ok), { once: true })); location.hash = '#/bp'; await drawn; }
       opened = true;
       if (wait) { close(); return; }
@@ -3266,7 +3263,6 @@
       if (closing) return;
       if (away && !opened) { wait = true; return; }
       closing = true;
-      if (tint) bar.content = barWas;
       if (beat) beat();
       if (opened) measure();
       // หน้าหลักค่อยๆ ลอยขึ้นมารับ ตอนม่านสีฟ้าเลื่อนเก็บ
