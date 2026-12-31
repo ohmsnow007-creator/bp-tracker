@@ -64,36 +64,58 @@ const Wow = (() => {
     return () => { clearTimeout(t); const now = els.map(e => getComputedStyle(e).transform); run.forEach(a => a.cancel()); els.forEach((e, i) => e.animate([{ transform: now[i] }, { transform: 'none' }], { duration: 260, easing: 'ease-out' })); };
   }
 
-  /* ---------- เข้าหน้าหลัก: เมฆปิดเข้าหากัน แล้วแหวกออก ---------- */
-  const TINT = { night: 'rgba(104, 108, 214, .42)', dusk: 'rgba(255, 150, 120, .3)', dawn: 'rgba(255, 186, 150, .28)', day: 'rgba(150, 214, 250, .1)' };
-  const PUFF = ['cloud1', 'cloud2'].map(n => { const i = new Image(); i.src = `img/up-${n}.webp`; return i; }); // เมฆ 3 มิติชุดเดียวกับฉากจรวด
-  let banks = null;
-  /** กำแพงเมฆหนึ่งข้าง: วางเมฆซ้อนกันจากบนลงล่าง เห็นแต่ด้านบนฟูๆ */
-  function bank(side, tint) {
-    const W = Math.ceil(innerWidth * 0.98), H = innerHeight + 160, k = weak ? 0.6 : 1, c = document.createElement('canvas'), d = c.getContext('2d'), cw = Math.max(230, Math.min(W * 0.78, 520));
-    c.width = W * k; c.height = H * k; c.style.cssText = `width:${W}px;height:${H}px;${side < 0 ? 'left' : 'right'}:0`; d.scale(k, k); if (side > 0) { d.translate(W, 0); d.scale(-1, 1); }
-    d.fillStyle = '#e9f1f9'; d.fillRect(0, 0, W * 0.5, H);
-    for (let y = -cw * 0.3, r = 0; y < H; y += cw * 0.17, r++) for (let q = 0; q < W * 0.72; q += cw * 0.46) {
-      const n = (r * 7 + Math.round(q) * 3) % 5, im = PUFF[(r + n) % 2], w = cw * (0.86 + n * 0.07), x = Math.min(q - cw * 0.42 + (r % 2 ? cw * 0.2 : 0) + n * 6, W - w - 4);
-      if (im.naturalWidth) d.drawImage(im, x, y + n * 4, w, w * im.naturalHeight / im.naturalWidth);
-    }
-    d.globalCompositeOperation = 'source-atop'; d.fillStyle = TINT[tint] || TINT.day; d.fillRect(0, 0, W, H);
-    return c;
+  /* ---------- เข้าหน้าหลัก: บินทะลุก้อนเมฆ 3 มิติ ----------
+     หนังสั้นเรนเดอร์ไว้แล้ว (img/film-gate*.mp4): ครึ่งซ้าย = แสงเงาเมฆ ครึ่งขวา = ความทึบ → WebGL ย้อมสีตามเวลาแล้ววางทับหน้าจอ
+     เล่นหนังไม่ได้ (ประหยัดแบต เครื่องเก่า) → ใช้ภาพเมฆนิ่ง img/gate.webp จางเข้า แล้วขยายจางออก */
+  const TINT = { day: ['84aad8', 'daeaf8', 'ffffff'], dawn: ['ac8cb4', 'ffd8c6', 'fff8ea'], dusk: ['785a9e', 'f0a69c', 'ffe8ca'], night: ['2f3d80', '7486cc', 'd6dffb'] }; // เงา · กลาง · แสง
+  const FRAG = 'precision mediump float;varying vec2 v;uniform sampler2D s;uniform vec3 a,b,c;void main(){float l=texture2D(s,vec2(v.x*.5-.002*v.x+.0005,v.y)).r,k=smoothstep(.02,.97,texture2D(s,vec2(v.x*.5+.5005-.001*v.x,v.y)).r);vec3 q=mix(mix(a,b,clamp((l-.38)/.34,0.,1.)),c,clamp((l-.72)/.24,0.,1.));gl_FragColor=vec4(q*k,k);}';
+  const SWAP = 0.6, CLOSE = 420; // วินาทีในหนังที่เมฆปิดจอมิดและเคลื่อนช้าที่สุด · เวลาจางเข้าของภาพนิ่ง (ms)
+  let gate = null;
+  function paint(tint, wide) {
+    const c = document.createElement('canvas'); c.width = wide ? 960 : 480; c.height = wide ? 600 : 1040; // ตั้งขนาดก่อนขอ WebGL ไม่งั้นวาดแค่มุมเดียว
+    const g = c.getContext('webgl', { alpha: true, antialias: false, depth: false }); if (!g) return null;
+    const p = g.createProgram(); [[g.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'], [g.FRAGMENT_SHADER, FRAG]].forEach(([t, src]) => { const h = g.createShader(t); g.shaderSource(h, src); g.compileShader(h); g.attachShader(p, h); });
+    g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) return null; g.useProgram(p);
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); const i = g.getAttribLocation(p, 'p'); g.enableVertexAttribArray(i); g.vertexAttribPointer(i, 2, g.FLOAT, false, 0, 0);
+    g.bindTexture(g.TEXTURE_2D, g.createTexture()); [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]].forEach(([k, x]) => g.texParameteri(g.TEXTURE_2D, k, x));
+    (TINT[tint] || TINT.day).forEach((h, n) => g.uniform3fv(g.getUniformLocation(p, 'abc'[n]), [0, 2, 4].map(o => parseInt(h.slice(o, o + 2), 16) / 255)));
+    return { c, draw: v => { g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, v); g.drawArrays(g.TRIANGLES, 0, 3); }, end: () => { const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } };
   }
-  /** วาดเมฆเตรียมไว้ตอนหน้าบัตรว่าง พอเลื่อนเข้าแอปจะได้ไม่สะดุด */
-  function prep(tint) { if (ok()) banks = { key: `${tint}|${innerWidth}|${innerHeight}`, L: bank(-1, tint), R: bank(1, tint) }; }
-  /** covered = เมฆปิดจอมิดแล้ว (สลับหน้าข้างหลังตอนนี้) · ไม่ขยายฉากหลังเมฆ เพราะวัดแล้วกระตุก 0.2 วินาที */
+  function drop(k) { if (!k) return; k.v.pause(); k.v.remove(); if (k.url) URL.revokeObjectURL(k.url); if (k.pen) k.pen.end(); k.dead = true; }
+  /** เตรียมหนังเมฆไว้ตอนหน้าบัตรว่าง พอเลื่อนเข้าแอปจะได้เล่นทันที */
+  function prep(tint) {
+    if (!ok()) return; const wide = innerWidth > innerHeight * 0.8, key = `${tint}|${wide}`; if (gate && gate.key === key) return; drop(gate);
+    const k = gate = { key, v: Film.element(), url: '', pen: null, ready: false, dead: false, still: new Image() }; k.still.src = 'img/gate.webp'; k.v.className = 'wow-gate-v';
+    Film.load(wide ? 'gate-wide' : 'gate').then(u => {
+      if (k.dead) { URL.revokeObjectURL(u); return; }
+      k.url = u; k.v.addEventListener('loadeddata', () => { if (k.dead) return; try { k.pen = paint(tint, wide); if (k.pen) { k.pen.draw(k.v); k.ready = true; } } catch { k.ready = false; } }, { once: true });
+      k.v.src = u; document.body.append(k.v); k.v.load();
+    }).catch(() => {});
+  }
+  /** covered = เมฆปิดจอมิดแล้ว (สลับหน้าข้างหลังตอนนี้) · เรียกครั้งเดียวแน่นอน ไม่ว่าหนังจะเล่นได้หรือไม่ */
   function clouds(tint, covered) {
-    const w = document.createElement('div'); w.className = 'wow-clouds no-print'; w.setAttribute('aria-hidden', 'true');
-    if (!banks || banks.key !== `${tint}|${innerWidth}|${innerHeight}`) prep(tint); const { L, R } = banks, D = 460; banks = null; w.append(L, R); document.body.append(w);
-    [[L, -104], [R, 104]].forEach(([el, x]) => el.animate([{ transform: `translate3d(${x}%, 0, 0) scale(1.05)` }, { transform: 'translate3d(0, 0, 0) scale(1.05)' }], { duration: D, easing: 'cubic-bezier(.45, .05, .3, 1)', fill: 'both' }));
-    setTimeout(() => {
-      covered();
-      requestAnimationFrame(() => requestAnimationFrame(() => { // หน้าหลักวาดเสร็จก่อน แล้วค่อยแหวกเมฆ
-        [[L, -1], [R, 1]].forEach(([el, s]) => el.animate([{ transform: 'translate3d(0, 0, 0) scale(1.05)' }, { transform: `translate3d(${s * 122}%, 3%, 0) scale(1.45) rotate(${s * 4}deg)` }], { duration: 860, easing: 'cubic-bezier(.5, 0, .2, 1)', fill: 'both' }));
-        fly(w); setTimeout(() => w.remove(), 1150);
-      }));
-    }, D + 30);
+    prep(tint); const k = gate, w = document.createElement('div'); gate = null; w.className = 'wow-clouds no-print'; w.setAttribute('aria-hidden', 'true'); document.body.append(w);
+    let swapped = false, over = false, dog = 0;
+    const twice = f => requestAnimationFrame(() => requestAnimationFrame(f)), close = () => { if (over) return; over = true; clearTimeout(dog); drop(k); w.remove(); };
+    const swap = next => { if (swapped) return; swapped = true; covered(); twice(next); };
+    const plain = () => { // ภาพเมฆนิ่ง
+      const i = k && k.still; w.style.setProperty('--gate', `#${(TINT[tint] || TINT.day)[1]}`); if (i) { i.className = 'wow-gate'; w.append(i); } w.classList.add('plain');
+      w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CLOSE, easing: 'ease-out', fill: 'both' });
+      setTimeout(() => swap(() => { w.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.9)' }], { duration: 760, easing: 'cubic-bezier(.5, 0, .4, 1)', fill: 'both' }); setTimeout(close, 800); }), CLOSE + 30);
+    };
+    if (!k || !k.ready) { plain(); return; }
+    const { v, pen } = k; pen.c.className = 'wow-gate'; w.append(pen.c);
+    let last = -1, moving = false, film = true;
+    const loop = () => {
+      if (over || !film) return;
+      if (v.currentTime !== last) { last = v.currentTime; if (last > 0) moving = true; pen.draw(v); }
+      if (!swapped && last >= SWAP) { v.pause(); swap(() => { v.play().catch(close); setTimeout(() => { if (!over) fly(w); }, 240); }); }
+      if (v.ended) { setTimeout(close, 420); return; } // รอการ์ตูนบินพ้นจอ
+      requestAnimationFrame(loop);
+    };
+    const bail = () => { if (over || moving || swapped) return; v.pause(); film = false; pen.c.remove(); plain(); };
+    dog = setTimeout(() => { bail(); dog = setTimeout(() => { if (!swapped) swap(close); else close(); }, 4200); }, 380); // หนังไม่ขยับ → ภาพนิ่ง · ค้างกลางทาง → เปิดหน้าหลักให้เลย
+    v.play().then(() => requestAnimationFrame(loop)).catch(bail);
   }
   /** การ์ตูนพุ่งออกมาจากกลางเมฆ ผ่านหน้าจอไป */
   function fly(w) {
