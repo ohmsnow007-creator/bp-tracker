@@ -30,6 +30,29 @@
   const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const today = () => dayKey(new Date());
   const nowLocal = () => { const d = new Date(); return `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  /* เวลาแบบไทย 24 ชั่วโมง (00:00 = เที่ยงคืน 12:00 = เที่ยงวัน): ช่องเวลาของเครื่องบางรุ่นบังคับ AM/PM จึงใช้ช่องเลือกชั่วโมงกับนาทีเอง
+     ค่าจริงอยู่ใน input ที่ซ่อนไว้ อ่านและตั้งด้วย .value ได้เหมือนช่องเวลาปกติ */
+  const optN = n => Array.from({ length: n }, (_, i) => `<option>${pad(i)}</option>`).join('');
+  const t24 = (attr, label, v = '') => `<span class="t24" role="group" aria-label="${label}"><input type="hidden" ${attr} value="${v}"><select aria-label="${label} ชั่วโมง">${optN(24)}</select><b aria-hidden="true">:</b><select aria-label="${label} นาที">${optN(60)}</select></span>`;
+  const tsField = `<div class="row2 ts24"><input type="hidden" name="ts"><label class="field"><span>วันที่</span><input type="date" data-day></label>
+            <div class="field"><span>เวลา</span>${t24('data-time', 'เวลา')}</div></div>`;
+  const rawVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  function bindT24(root) {
+    const hook = (i, show) => {
+      Object.defineProperty(i, 'value', { configurable: true, get: () => rawVal.get.call(i), set: v => { rawVal.set.call(i, v); show(i.value); } });
+      show(i.value);
+      return v => { rawVal.set.call(i, v); ['input', 'change'].forEach(t => i.dispatchEvent(new Event(t, { bubbles: true }))); };
+    };
+    $$('.t24', root).forEach(box => {
+      const [h, m] = $$('select', box), put = hook($('input', box), v => { h.value = v.slice(0, 2); m.value = v.slice(3, 5); });
+      [h, m].forEach(s => s.addEventListener('change', e => { e.stopPropagation(); if (!h.value) h.value = '00'; if (!m.value) m.value = '00'; put(`${h.value}:${m.value}`); }));
+    });
+    $$('.ts24', root).forEach(box => {
+      const d = $('[data-day]', box), t = $('[data-time]', box);
+      const put = hook($('[name=ts]', box), v => { d.value = v.slice(0, 10); t.value = v.slice(11, 16); });
+      [d, t].forEach(i => i.addEventListener('change', () => put(d.value && t.value ? `${d.value}T${t.value}` : '')));
+    });
+  }
   const toDate = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
   const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate() + n); return dayKey(d); };
   const daysBetween = (from, to) => { const out = []; for (let k = from; k <= to; k = addDays(k, 1)) out.push(k); return out; };
@@ -936,8 +959,8 @@
             </div>
           </fieldset>
 
-          <div class="row2">
-            <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local" required></label>
+          ${tsField}
+          <div>
             <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span>
               <input name="note" type="text" maxlength="200" placeholder="เช่น ลืมกินยา, นอนน้อย"></label>
           </div>
@@ -951,6 +974,7 @@
     document.body.appendChild(el);
 
     const f = $('#bpForm', el);
+    bindT24(f);
     let pdSet = !!rec; // เลือกช่วงเอง (หรือแก้รายการเดิม) → ไม่เปลี่ยนตามเวลา
     let tsSet = false; // ผู้ใช้แก้เวลาเอง
     let dayOk = ''; // วันที่เก่ามากที่ยืนยันแล้ว
@@ -1516,8 +1540,8 @@
           <fieldset class="tags"><legend>รสชาติ <small>(เลือกได้หลายอัน)</small></legend>
             ${Object.entries(TAGS).map(([k, v]) => `<label class="tag ${k}"><input type="checkbox" name="tags" value="${k}"><span>${v}</span></label>`).join('')}
           </fieldset>
-          <div class="row2">
-            <label class="field"><span>วันและเวลา</span><input name="ts" type="datetime-local"></label>
+          ${tsField}
+          <div>
             <label class="field"><span>โน้ต <small>(ไม่บังคับ)</small></span><input name="text" type="text" maxlength="200" placeholder="เช่น กินครึ่งจาน"></label>
           </div>
           <p class="hint">ตัวเลขเป็นค่าประมาณ แตะเพื่อแก้ได้ · โซเดียมไม่ควรเกิน ${kc(NA_LIMIT)} มก./วัน หรือตามที่หมอสั่ง</p>
@@ -1536,6 +1560,7 @@
       e.currentTarget.innerHTML = needCard(); $('.need-more', el).open = true; $('#enAct', el).focus({ preventScroll: true });
     });
     const f = $('#mealForm', el);
+    bindT24(f);
     f.ts.value = D.ts || nowLocal();
     f.text.value = D.text || '';
     (D.tags || []).forEach(t => { const i = $(`input[name=tags][value=${t}]`, f); if (i) i.checked = true; });
@@ -1837,8 +1862,8 @@
         <h1>บันทึกการนอน</h1>
         <form id="slForm" novalidate>
           <div class="sl-times">
-            <label class="sl-cell"><span>${Mascot.scene('evening')}เข้านอน</span><input name="bed" type="time" required></label>
-            <label class="sl-cell"><span>${Mascot.scene('morning')}ตื่นนอน</span><input name="wake" type="time" required></label>
+            <div class="sl-cell"><span>${Mascot.scene('evening')}เข้านอน</span>${t24('name="bed"', 'เข้านอน')}</div>
+            <div class="sl-cell"><span>${Mascot.scene('morning')}ตื่นนอน</span>${t24('name="wake"', 'ตื่นนอน')}</div>
           </div>
           <div id="slLive" class="sl-live" aria-live="polite"></div>
           <fieldset class="seg three sl-q"><legend>คุณภาพการนอน <small>(ไม่บังคับ)</small></legend>
@@ -1857,6 +1882,7 @@
       <section class="card"><h2>การนอนที่ผ่านมา</h2><div id="slList"></div></section>`;
 
     const f = $('#slForm', el);
+    bindT24(f);
     f.bed.value = last ? last.bed : '22:00';
     f.wake.value = last ? last.wake : '06:00';
     f.date.value = today();
@@ -3441,7 +3467,7 @@
         <label class="switch"><input type="checkbox" id="rmOn" ${rm.enabled ? 'checked' : ''}><span></span> เตือนตอนเปิดแอปอยู่</label>
         ${rm.enabled && 'Notification' in window && Notification.permission === 'denied' ? '<p class="hint">เครื่องนี้ปิดการแจ้งเตือนของแอปไว้ จะเห็นเฉพาะข้อความในแอป เปิดได้ในการตั้งค่าของเครื่อง</p>' : ''}
         <div class="times">
-          ${PERIOD_KEYS.map(p => `<label class="time-row" ${use().periods.includes(p) ? '' : 'hidden'}>${Mascot.scene(p)}<span>${periodChip(p)}</span><input type="time" data-rt="${p}" value="${rm[p]}"></label>`).join('')}
+          ${PERIOD_KEYS.map(p => `<div class="time-row" ${use().periods.includes(p) ? '' : 'hidden'}>${Mascot.scene(p)}<span>${periodChip(p)}</span>${t24(`data-rt="${p}"`, PERIODS[p].th, rm[p])}</div>`).join('')}
         </div>
         <p class="rm-off"><b>ปิดแอปแล้ว แอปเตือนไม่ได้</b><br>เพิ่มเข้าปฏิทินให้เครื่องเตือนแทน</p>
         <p class="hint">เปลี่ยนเวลาแล้วต้องเพิ่มใหม่</p>
@@ -3467,7 +3493,7 @@
       const u = readUse(useC); S.setSettings({ use: u });
       if (!u.meals) resetDraft();
       drawNav(); updateReminderBar(); drawHero('settings');
-      $$('[data-rt]', el).forEach(t => { t.parentElement.hidden = !u.periods.includes(t.dataset.rt); });
+      $$('[data-rt]', el).forEach(t => { t.closest('.time-row').hidden = !u.periods.includes(t.dataset.rt); });
       toast(msg, 'ok');
     };
     useC.addEventListener('change', e => {
@@ -3513,6 +3539,7 @@
       toast(on ? 'เปิดแล้ว จะเตือนเมื่อเปิดแอปอยู่' : 'ปิดการแจ้งเตือนแล้ว');
       render();
     });
+    bindT24(el);
     $$('[data-rt]', el).forEach(i => i.addEventListener('change', () => {
       if (!i.value) return;
       S.setSettings({ reminders: { ...S.settings().reminders, [i.dataset.rt]: i.value } });
@@ -3741,7 +3768,7 @@
   }
 
   /* ช่องเลือกวันที่ของเครื่องอาจขึ้นเป็นปี ค.ศ. (2026) → บอกวันที่แบบ พ.ศ. ไว้ใต้ช่อง */
-  const beDates = () => { beDates.on = 0; $$('label.field > input[type=date], label.field > input[type=datetime-local]').forEach(i => {
+  const beDates = () => { beDates.on = 0; $$('label.field > input[type=date]').forEach(i => {
     let t = i.nextElementSibling; if (!t || !t.matches('.be-day')) { t = document.createElement('small'); t.className = 'be-day'; i.after(t); }
     const v = i.value ? fmtFull(toDate(i.value.slice(0, 10))) : ''; if (t.textContent !== v) t.textContent = v;
   }); };
