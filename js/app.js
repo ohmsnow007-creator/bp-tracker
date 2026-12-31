@@ -727,7 +727,14 @@
   const pageBox = same => (same && ($('#hBody') || $('#sumBody'))) || main;
   /** ภาพถ่ายของหน้า วางตรงที่เดิมบนจอ เอาไว้พลิกหรือเลื่อนออก (ของจริงถูกวาดเป็นหน้าใหม่ไปแล้ว) */
   let ghost = null, pushes = [], turning = null;
-  function endPush() { pushes.forEach(a => a.cancel()); pushes = []; if (turning) { turning.stop(); turning = null; } if (ghost) { ghost.remove(); ghost = null; } }
+  function endPush() { hold(false); pushes.forEach(a => a.cancel()); pushes = []; if (turning) { turning.stop(); turning = null; } if (ghost) { ghost.remove(); ghost = null; } }
+  /** ระหว่างพลิก ห้ามเลื่อนจอ: ภาพถ่ายอยู่กับที่ ถ้าหน้าจริงขยับ ภาพจะเหลื่อมกัน · เลื่อนด้วยทางอื่นได้อยู่ = จบการพลิกทันที */
+  let holdY = 0;
+  const noScroll = e => { if (e.cancelable) e.preventDefault(); }, slipped = () => { if (Math.abs(window.scrollY - holdY) > 2) endPush(); };
+  function hold(on) {
+    const f = on ? 'addEventListener' : 'removeEventListener'; holdY = window.scrollY;
+    ['touchmove', 'wheel'].forEach(n => document[f](n, noScroll, { passive: false })); window[f]('scroll', slipped);
+  }
   function takeGhost(box) {
     const r = box.getBoundingClientRect(), H = window.innerHeight, copy = box.cloneNode(true);
     const pick = 'input, select, textarea', now = $$(pick, box), media = 'canvas, video', shown = $$(media, box), kids = [...copy.children];
@@ -761,6 +768,7 @@
         turning = Wow.turn(g, { old, oldY: y, next: back ? takeGhost(box) : null, area, done: () => { if (ghost === g) endPush(); } });
         main.after(g); whenCalm(() => { if (ghost === g) turning.play(); }); arrive(to, same);
       } else { g.append(old); main.after(g); slideIn(from, to, g); }
+      hold(true);
       Wow.reveal(main);
       return;
     }
