@@ -3,7 +3,7 @@
    ปิดเองเมื่อเครื่องตั้ง "ลดการเคลื่อนไหว" หรือผู้ใช้ปิด "ลูกเล่น" ในตั้งค่า (Wow.off กำหนดจาก app.js) */
 const Wow = (() => {
   const api = { off: () => false }, ok = () => !!document.body.animate && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches && !api.off();
-  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2; // เครื่องเล็ก: ของน้อยลงครึ่งหนึ่ง
+  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2 || !!window.slowPhone; // เครื่องเล็ก: ของน้อยลงครึ่งหนึ่ง
   const SOFT = 'cubic-bezier(.16, .84, .28, 1)', SPRING = 'cubic-bezier(.22, 1.36, .36, 1)', rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
 
   /* ---------- ของที่เด้งออกมา: หัวใจ ดาว ใบไม้ … วาดบนผืนเดียว ---------- */
@@ -71,8 +71,8 @@ const Wow = (() => {
   const FRAG = 'precision mediump float;varying vec2 v;uniform sampler2D s;uniform vec3 a,b,c;void main(){float l=texture2D(s,vec2(v.x*.5-.002*v.x+.0005,v.y)).r,k=smoothstep(.02,.97,texture2D(s,vec2(v.x*.5+.5005-.001*v.x,v.y)).r);vec3 q=mix(mix(a,b,clamp((l-.38)/.34,0.,1.)),c,clamp((l-.72)/.24,0.,1.));gl_FragColor=vec4(q*k,k);}';
   const SWAP = 0.6, CLOSE = 420; // วินาทีในหนังที่เมฆปิดจอมิดและเคลื่อนช้าที่สุด · เวลาจางเข้าของภาพนิ่ง (ms)
   let gate = null;
-  function paint(tint, wide) {
-    const c = document.createElement('canvas'); c.width = wide ? 960 : 480; c.height = wide ? 600 : 1040; // ตั้งขนาดก่อนขอ WebGL ไม่งั้นวาดแค่มุมเดียว
+  function paint(tint, wide, lite) {
+    const c = document.createElement('canvas'); c.width = lite ? 320 : wide ? 960 : 480; c.height = lite ? 694 : wide ? 600 : 1040; // ตั้งขนาดก่อนขอ WebGL ไม่งั้นวาดแค่มุมเดียว
     const g = c.getContext('webgl', { alpha: true, antialias: false, depth: false }); if (!g) return null;
     const p = g.createProgram(); [[g.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'], [g.FRAGMENT_SHADER, FRAG]].forEach(([t, src]) => { const h = g.createShader(t); g.shaderSource(h, src); g.compileShader(h); g.attachShader(p, h); });
     g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) return null; g.useProgram(p);
@@ -84,19 +84,19 @@ const Wow = (() => {
   function drop(k) { if (!k) return; k.v.pause(); k.v.remove(); if (k.url) URL.revokeObjectURL(k.url); if (k.pen) k.pen.end(); k.dead = true; }
   /** เตรียมหนังเมฆไว้ตอนหน้าบัตรว่าง พอเลื่อนเข้าแอปจะได้เล่นทันที */
   function prep(tint) {
-    if (!ok()) return; const wide = innerWidth > innerHeight * 0.8, key = `${tint}|${wide}`; if (gate && gate.key === key) return; drop(gate);
-    const k = gate = { key, v: Film.element(), url: '', pen: null, ready: false, dead: false, still: new Image() }; k.still.src = 'img/gate.webp'; k.v.className = 'wow-gate-v';
-    Film.load(wide ? 'gate-wide' : 'gate').then(u => {
+    if (!ok()) return; const wide = innerWidth > innerHeight * 0.8, lite = !wide && !!window.slowPhone, key = `${tint}|${wide}|${lite}`; if (gate && gate.key === key) return; drop(gate);
+    const k = gate = { key, fps: lite ? 30 : 60, v: Film.element(), url: '', pen: null, ready: false, dead: false, still: new Image() }; k.still.src = 'img/gate.webp'; k.v.className = 'wow-gate-v';
+    Film.load(wide ? 'gate-wide' : lite ? 'gate-lite' : 'gate').then(u => {
       if (k.dead) { URL.revokeObjectURL(u); return; }
-      k.url = u; k.v.addEventListener('loadeddata', () => { if (k.dead) return; try { k.pen = paint(tint, wide); if (k.pen) { k.pen.draw(k.v); k.ready = true; } } catch { k.ready = false; } }, { once: true });
+      k.url = u; k.v.addEventListener('loadeddata', () => { if (k.dead) return; try { k.pen = paint(tint, wide, lite); if (k.pen) { k.pen.draw(k.v); k.ready = true; } } catch { k.ready = false; } }, { once: true });
       k.v.src = u; document.body.append(k.v); k.v.load();
     }).catch(() => {});
   }
   /** covered = เมฆปิดจอมิดแล้ว (สลับหน้าข้างหลังตอนนี้) · เรียกครั้งเดียวแน่นอน ไม่ว่าหนังจะเล่นได้หรือไม่ */
   function clouds(tint, covered) {
     prep(tint); const k = gate, w = document.createElement('div'); gate = null; w.className = 'wow-clouds no-print'; w.setAttribute('aria-hidden', 'true'); document.body.append(w);
-    let swapped = false, over = false, dog = 0;
-    const twice = f => requestAnimationFrame(() => requestAnimationFrame(f)), close = () => { if (over) return; over = true; clearTimeout(dog); drop(k); w.remove(); };
+    const seen = Film.watch(); let swapped = false, over = false, dog = 0;
+    const twice = f => requestAnimationFrame(() => requestAnimationFrame(f)), close = () => { if (over) return; over = true; seen(); clearTimeout(dog); drop(k); w.remove(); };
     const swap = next => { if (swapped) return; swapped = true; covered(); twice(next); };
     const plain = () => { // ภาพเมฆนิ่ง
       const i = k && k.still; w.style.setProperty('--gate', `#${(TINT[tint] || TINT.day)[1]}`); if (i) { i.className = 'wow-gate'; w.append(i); } w.classList.add('plain');
@@ -105,16 +105,16 @@ const Wow = (() => {
     };
     if (!k || !k.ready) { plain(); return; }
     const { v, pen } = k; pen.c.className = 'wow-gate'; w.append(pen.c);
-    let last = -1, moving = false, film = true;
+    let last = -1, drawn = 0, moving = false, film = true; // วาดเฉพาะตอนหนังขึ้นภาพใหม่
     const loop = () => {
       if (over || !film) return;
-      if (v.currentTime !== last) { last = v.currentTime; if (last > 0) moving = true; pen.draw(v); }
+      if (v.currentTime !== last) { last = v.currentTime; if (last > 0) moving = true; const n = Math.floor(last * k.fps + 0.01); if (n !== drawn) { drawn = n; pen.draw(v); } }
       if (!swapped && last >= SWAP) { v.pause(); swap(() => { v.play().catch(close); setTimeout(() => { if (!over) fly(w); }, 240); }); }
       if (v.ended) { setTimeout(close, 420); return; } // รอการ์ตูนบินพ้นจอ
       requestAnimationFrame(loop);
     };
     const bail = () => { if (over || moving || swapped) return; v.pause(); film = false; pen.c.remove(); plain(); };
-    dog = setTimeout(() => { bail(); dog = setTimeout(() => { if (!swapped) swap(close); else close(); }, 4200); }, 380); // หนังไม่ขยับ → ภาพนิ่ง · ค้างกลางทาง → เปิดหน้าหลักให้เลย
+    dog = setTimeout(() => { bail(); dog = setTimeout(() => { if (!swapped) swap(close); else close(); }, 4200); }, window.slowPhone ? 700 : 380); // หนังไม่ขยับ → ภาพนิ่ง · ค้างกลางทาง → เปิดหน้าหลักให้เลย
     v.play().then(() => requestAnimationFrame(loop)).catch(bail);
   }
   /** การ์ตูนพุ่งออกมาจากกลางเมฆ ผ่านหน้าจอไป */

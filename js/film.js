@@ -5,6 +5,13 @@ const Film = (() => {
   const W = 720, H = 1560, WAIT = 7000; // รอภาพแรกนานสุด (ms)
   const END = { balloon: { x: 355.5, y: 720.5, w: 1292.3 }, tree: { x: 360, y: 720.7, w: 411.5 } }; // โลโก้บนภาพสุดท้ายของหนัง: กลาง x, กลาง y, กว้าง (หน่วยเดียวกับหนัง)
 
+  /** จับความลื่นระหว่างเล่นอนิเมชั่น · ค้างเกิน 70 ms ตั้งแต่ 4 ครั้ง = เครื่องช้า → ครั้งหน้าใช้ชุดเบา (window.slowPhone ใน index.html) · คืนฟังก์ชันหยุดจับ */
+  function watch() {
+    let last = 0, bad = 0, on = true;
+    const tick = t => { if (!on) return; if (last && t - last > 70) bad++; last = t; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    return () => { if (!on) return; on = false; if (bad < 4 || document.hidden) return; window.slowPhone = true; try { localStorage.setItem('bplog.slow', Date.now()); } catch { /* เก็บไม่ได้ ก็ใช้ชุดเต็มต่อ */ } };
+  }
   /** โหลดหนังทั้งไฟล์ก่อนเล่น จึงไม่สะดุดกลางเรื่อง · คืนที่อยู่ของไฟล์ในเครื่อง (ใช้เสร็จแล้ว revoke) */
   const load = (name, signal) => fetch(`img/film-${name}.mp4`, { signal }).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => URL.createObjectURL(b));
   const element = () => { const v = document.createElement('video'); v.className = 'lz-film'; v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); return v; };
@@ -55,7 +62,7 @@ const Film = (() => {
   async function draw(z) {
     const root = document.documentElement, logo = z.querySelector('.lz-logo'), name = z.querySelector('.lz-name'), show = () => root.classList.remove('draw');
     if (!root.classList.contains('draw') || !Wow.ok()) { show(); return null; }
-    const late = new Promise(r => setTimeout(r, 1500, null)), blobs = await Promise.race([window.logoFilm, late]);
+    const late = new Promise(r => setTimeout(r, window.slowPhone ? 2600 : 1500, null)), blobs = await Promise.race([window.logoFilm, late]);
     if (!blobs) { show(); return null; }
     const urls = blobs.map(b => URL.createObjectURL(b)), free = () => urls.forEach(u => URL.revokeObjectURL(u));
     const imgs = urls.map(() => { const i = new Image(); i.className = 'lz-draw'; i.alt = ''; return i; });
@@ -68,14 +75,14 @@ const Film = (() => {
       glow.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 1100, delay: 900, easing: 'ease-out', fill: 'backwards', pseudoElement: '::after' }),
     ];
     const pop = setTimeout(() => { const [x, y, r] = Wow.mid(logo); Wow.burst(x + r.width * 0.1, y, 'sun', { n: 14, v: 340, up: 110, life: 1, size: 0.9 }); }, HUG_AT);
-    let over = false, done; const end = new Promise(r => { done = r; });
+    const seen = watch(); let over = false, done; const end = new Promise(r => { done = r; });
     const stop = (ms = 200) => {
-      if (over) return; over = true; clearTimeout(pop); show(); runs.forEach(a => a.finish());
+      if (over) return; over = true; seen(); clearTimeout(pop); show(); runs.forEach(a => a.finish());
       imgs.forEach(i => { i.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' }).onfinish = () => { i.remove(); free(); }; });
       done();
     };
     setTimeout(stop, DRAW + 60, 120);
     return { end, stop };
   }
-  return { play, load, element, land, draw };
+  return { play, load, element, land, draw, watch };
 })();
