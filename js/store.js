@@ -31,7 +31,7 @@
        name: "",                   // ชื่อผู้ป่วย (ใช้ในรายงาน)
        age: 62,                    // อายุตามที่กรอก · น้ำหนักเก็บใน metrics
        photo: "data:image/jpeg…",   // รูปโปรไฟล์ 320px (ไม่บังคับ)
-       thresholds: { sysHigh:135, diaHigh:85, sysRaised:125, diaRaised:75, sysLow:90, diaLow:60 },
+       thresholds: { sysHigh:135, diaHigh:85, sysLow:90, diaLow:60 },
        reminders: { enabled:false, morning:"07:00", noon:"12:00", evening:"19:00" },
        use: { periods:["morning","evening"], meals:true, sleep:true, labs:false }  // สิ่งที่คนนี้เลือกใช้ · null = ยังไม่ได้เลือก
      }
@@ -46,8 +46,8 @@ const Store = (() => {
 
   const DEFAULT_SETTINGS = {
     name: '', age: null, height: null, sex: '', photo: '', // sex: m / f / '' = ไม่ระบุ
-    // เกณฑ์ความดันที่วัดที่บ้าน: สมาคมความดันโลหิตสูงแห่งประเทศไทย 2565 (PMC9532919) ปกติ < 125/75 · ค่อนข้างสูง 125–134/75–84 · สูง ≥ 135/85 · ต่ำ < 90/60 เป็นเกณฑ์สากลทั่วไป
-    thresholds: { sysHigh: 135, diaHigh: 85, sysRaised: 125, diaRaised: 75, sysLow: 90, diaLow: 60 },
+    // เกณฑ์ความดันที่วัดที่บ้าน: สมาคมความดันโลหิตสูงแห่งประเทศไทย 2565 (PMC9532919) สูง ≥ 135/85 · ต่ำ < 90/60 เป็นเกณฑ์สากลทั่วไป
+    thresholds: { sysHigh: 135, diaHigh: 85, sysLow: 90, diaLow: 60 },
     showAvg: false, // ค่าเฉลี่ยความดันในรายงานแพทย์ (ปิดไว้ก่อน)
     reminders: { enabled: false, morning: '07:00', noon: '12:00', evening: '19:00' },
     use: null, // ยังไม่ได้เลือก → แอปถามก่อนเริ่มใช้งาน

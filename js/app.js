@@ -15,11 +15,10 @@
   const STATUS = {
     high: { th: 'สูง', mark: '▲' },
     low: { th: 'ต่ำ', mark: '▼' },
-    raised: { th: 'สูงเล็กน้อย', mark: '' }, // ยังไม่ถึงเกณฑ์สูง ไม่นับเป็นผิดปกติ
     normal: { th: 'ปกติ', mark: '' },
   };
   /** คำที่ผู้ป่วยเห็นในแอป: นุ่มกว่า ไม่ให้ตกใจ แต่ยังตรงความหมาย · รายงานแพทย์ใช้คำใน STATUS */
-  const SAY = { high: 'สูงกว่าเกณฑ์', low: 'ต่ำกว่าเกณฑ์', raised: STATUS.raised.th, normal: STATUS.normal.th, crisis: 'สูงมาก' };
+  const SAY = { high: 'สูง', low: 'ต่ำกว่าเกณฑ์', normal: STATUS.normal.th, crisis: 'สูงมาก' };
   const C_HIGH = '#dc2626', C_LOW = '#d97706', C_SYS = '#0e7490', C_DIA = '#16a34a';
 
   /* ---------------- utils ---------------- */
@@ -113,12 +112,6 @@
     return 'normal';
   }
 
-  /** ระดับที่แสดงให้เห็น = ผลข้างบน + แยก "สูงเล็กน้อย" ออกจากปกติ */
-  function bpLevel(sys, dia) {
-    const s = bpStatus(sys, dia), t = S.settings().thresholds;
-    return s === 'normal' && (sys >= t.sysRaised || dia >= t.diaRaised) ? 'raised' : s;
-  }
-
   /* ---------- ตั้งแต่ 1.22 วัดรอบละครั้ง · รายการเก่าที่วัด 2 ครั้งยังเก็บทั้งสองครั้ง (r1/r2) ไม่ใช้ค่าเฉลี่ย · sys/dia/pulse ของรายการ = ครั้งล่าสุด ---------- */
   function mergeBP(a, b) {
     return b ? { ...b, pulse: b.pulse || a.pulse || null, r1: a, r2: b } : { ...a, r1: undefined, r2: undefined };
@@ -130,7 +123,6 @@
     const st = readings(r).map(x => bpStatus(x.sys, x.dia));
     return st.includes('high') ? 'high' : st.includes('low') ? 'low' : 'normal';
   }
-  const recLevel = r => { const l = readings(r).map(x => bpLevel(x.sys, x.dia)); return ['high', 'low', 'raised'].find(k => l.includes(k)) || 'normal'; };
   const isAbn = r => recStatus(r) !== 'normal';
   /** ค่าสูงสุดของหลายรอบ (ใช้วาดกราฟ) */
   const topOf = (rs, k) => (rs.length ? Math.max(...rs.flatMap(readings).map(x => x[k])) : null);
@@ -220,8 +212,6 @@
   /** ตัวเลข + ลูกศร + คำ เช่น 145/92 ▲ สูง */
   const bpWord = (x, doc) => { const s = bpStatus(x.sys, x.dia); return `<span class="bpv"><b class="num">${x.sys}/${x.dia}</b>${s === 'normal' ? '' : `<span class="mkw">${STATUS[s].mark} ${doc ? STATUS[s].th : isCrisis(x) ? SAY.crisis : SAY[s]}</span>`}</span>`; };
   /** วัด 2 ครั้ง → แสดงสองบรรทัด */
-  /** ในแอป: บอก "สูงเล็กน้อย" ต่อท้ายด้วย (รายงานแพทย์ใช้ bpWord เดิม) */
-  const bpWordLv = x => (bpLevel(x.sys, x.dia) === 'raised' ? bpWord(x).replace(/<\/span>$/, `<span class="mkw rs">${STATUS.raised.th}</span></span>`) : bpWord(x));
   const bpTwo = (r, doc) => `<div class="bp2">${readings(r).map((x, i) => `<div><span>ครั้งที่ ${i + 1}</span>${bpWord(x, doc)}</div>`).join('')}</div>`;
 
   function bpStats(list) {
@@ -555,8 +545,7 @@
     }
     if (lows.length) add('bp', lows.length >= 2 ? 78 : 58, 'bpLow', 'ลุกช้าๆ นะ', `7 วันนี้ความดันต่ำกว่าเกณฑ์ ${lows.length} ครั้ง ถ้าเวียนหัวให้นั่งพักก่อน${lows.length >= 2 ? ' และบอกหมอด้วย' : ''}`, 1);
     if (!highs.length && !lows.length && bp.length >= 3) {
-      if (bp.filter(r => recLevel(r) === 'raised').length > bp.length / 2) add('bp', 35, 'bpRaised', 'ดูแลอีกนิดเดียว', 'สูงเล็กน้อย ลดเค็มกับนอนให้พอช่วยได้');
-      else add('bp', 5, 'bpGood', 'ความดันดีเลย', `7 วันนี้วัด ${bp.length} ครั้ง ไม่มีครั้งไหนผิดปกติ`);
+      add('bp', 5, 'bpGood', 'ความดันดีเลย', `7 วันนี้วัด ${bp.length} ครั้ง ไม่มีครั้งไหนผิดปกติ`);
     }
     const prev = S.list('bp', addDays(T, -13), addDays(T, -7)), ph = prev.filter(r => recStatus(r) === 'high').length;
     if (bp.length >= 5 && prev.length >= 5 && ph / prev.length - highs.length / bp.length >= 0.2) add('bp', 30, 'yay', 'ดีขึ้นกว่าอาทิตย์ก่อน', `ครั้งที่สูงกว่าเกณฑ์ลดลง จาก ${ph} ใน ${prev.length} ครั้ง เหลือ ${highs.length} ใน ${bp.length} ครั้ง`);
@@ -871,9 +860,10 @@
   /** หนึ่งวันหนึ่งแถว: เช้า กลางวัน เย็น เรียงกัน · แตะแล้วเห็นเวลา ชีพจร โน้ต และปุ่มแก้ไข/ลบ */
   function dayRow(d, bp, mt) {
     const w = mt.filter(m => m.kind === 'weight').pop(), g = mt.filter(m => m.kind === 'glucose').pop();
-    const word = x => { const l = bpLevel(x.sys, x.dia); return `<b class="num">${x.sys}/${x.dia}</b><small class="${l}">${isCrisis(x) ? SAY.crisis : SAY[l]}</small>`; };
+    const word = x => { const l = bpStatus(x.sys, x.dia); return `<b class="num">${x.sys}/${x.dia}</b><small class="${l}">${isCrisis(x) ? SAY.crisis : SAY[l]}</small>`; };
+    const now = d === today() ? periodStatus(bp) : {}; // วันที่ผ่านไปแล้ว ไม่มีค่า = ไม่ได้วัด
     const cell = p => { const rs = bp.filter(r => r.period === p);
-      return `<span class="dr-c ${rs.some(isAbn) ? 'abn' : ''}"><i>${PERIODS[p].th}</i><span>${rs.flatMap(readings).map(word).join('') || '<em aria-label="ไม่มีค่า">–</em>'}</span></span>`; };
+      return `<span class="dr-c ${rs.some(isAbn) ? 'abn' : rs.length ? 'done' : now[p] || 'late'}"><i>${PERIODS[p].th}</i><span>${rs.flatMap(readings).map(word).join('') || '<em aria-label="ไม่มีค่า">–</em>'}</span></span>`; };
     const more = [w && `น้ำหนัก <b class="num">${r1(w.value)}</b> กก.`, g && `น้ำตาล <b class="num">${g.value}</b>`].filter(Boolean).join(' · ');
     return `<details class="day-row"><summary>
         <span class="dr-h"><b>${dayWord(d) || toDate(d).toLocaleDateString('th-TH', { weekday: 'long' })}</b> ${fmtDayList(d)}<span class="dr-e">แก้ไข</span></span>
@@ -1008,11 +998,11 @@
     const live = () => {
       const two = f.sys2 && f.sys2.value && f.dia2.value;
       const cur = mergeBP({ sys: num(f.sys.value), dia: num(f.dia.value) }, two ? { sys: num(f.sys2.value), dia: num(f.dia2.value) } : null);
-      const st = recLevel(cur);
+      const st = recStatus(cur);
       const box = $('#liveStatus', el);
       if (!f.sys.value || !f.dia.value) { box.innerHTML = ''; box.className = 'live-status'; return; }
       const t = S.settings().thresholds;
-      const msg = { high: anyCrisis(cur) ? `ตั้งแต่ ${CRISIS.sys}/${CRISIS.dia} ขึ้นไป` : `สูงกว่าเกณฑ์ (≥ ${t.sysHigh}/${t.diaHigh})`, low: `ต่ำกว่าเกณฑ์ (< ${t.sysLow}/${t.diaLow})`, raised: `ยังไม่ถึงเกณฑ์สูง (${t.sysHigh}/${t.diaHigh})`, normal: 'อยู่ในเกณฑ์ปกติ' }[st];
+      const msg = { high: anyCrisis(cur) ? `ตั้งแต่ ${CRISIS.sys}/${CRISIS.dia} ขึ้นไป` : `สูงกว่าเกณฑ์ (≥ ${t.sysHigh}/${t.diaHigh})`, low: `ต่ำกว่าเกณฑ์ (< ${t.sysLow}/${t.diaLow})`, normal: 'อยู่ในเกณฑ์ปกติ' }[st];
       box.className = `live-status ${st}`;
       box.innerHTML = `${statusBadge(st, false, anyCrisis(cur))} <span>${msg}</span>${st === 'high' || st === 'low' ? `<small>${anyCrisis(cur) ? 'ค่อยๆ หายใจ' : 'ใจเย็นๆ นะ'} กดบันทึกแล้วจะบอกวิธีดูแล</small>` : ''}`;
     };
@@ -1099,9 +1089,7 @@
       if (st !== 'normal' || anyCrisis(saved)) bpAlert(saved, st === 'normal' ? 'high' : st);
       else if (gBad) toast('บันทึกความดันแล้ว', 'ok'); // น้ำตาลเพิ่งอันตราย ไม่ขึ้นคำชม
       else if (!dayParty()) {
-        const lv = recLevel(saved), v = `<b class="num">${saved.sys}/${saved.dia}</b> ${statusBadge(lv)}`;
-        if (lv === 'raised') cheer('bpRaised', 'บันทึกแล้ว ดูแลอีกนิดนะ', `${v}<br>ยังไม่ถึงเกณฑ์สูง ลดเค็มกับนอนให้พอช่วยได้`, { ms: 4500 });
-        else cheer('bpGood', 'บันทึกแล้ว เก่งมาก', v);
+        cheer('bpGood', 'บันทึกแล้ว เก่งมาก', `<b class="num">${saved.sys}/${saved.dia}</b> ${statusBadge('normal')}`);
       }
     });
   }
@@ -1132,7 +1120,7 @@
     });
   }
   /* คุยกับคนไข้เหมือนหมอ: ใจเย็นก่อน → ทำอะไรต่อ → เรื่องของคนนี้ → เมื่อไรต้องโทร */
-  const LV_ART = { normal: 'bpGood', raised: 'bpRaised', high: 'bpHigh', crisis: 'bpCrisis', low: 'bpLow' };
+  const LV_ART = { normal: 'bpGood', high: 'bpHigh', crisis: 'bpCrisis', low: 'bpLow' };
   function bpAlert(rec, st) {
     const two = !!rec.r2, crisis = anyCrisis(rec), k = crisis ? 'crisis' : st;
     const highs = S.list('bp', addDays(today(), -6), today()).filter(r => recStatus(r) === 'high').length;
@@ -1178,7 +1166,7 @@
   }
 
   function bpItem(r) {
-    const st = recLevel(r);
+    const st = recStatus(r);
     return `<article class="item bp has-art ${r.r2 ? 'two ' : ''}${st}">
       <span class="item-art">${Mascot.scene(r.period)}</span>
       ${r.r2 ? bpTwo(r) : `<div class="item-val num">${r.sys}<span class="sl">/</span>${r.dia}</div>`}
@@ -1826,7 +1814,7 @@
   ];
   const labStatus = (L, v, doc) => { // doc = คำเดิมในรายงานแพทย์
     const st = L.rule(v);
-    const label = st === 'ok' ? 'ปกติ' : L.low ? (st === 'bad' ? (doc ? 'ต่ำ' : SAY.low) : 'ลดลงเล็กน้อย') : st === 'bad' ? (doc ? 'สูง' : SAY.high) : doc ? 'ค่อนข้างสูง' : SAY.raised;
+    const label = st === 'ok' ? 'ปกติ' : L.low ? (st === 'bad' ? (doc ? 'ต่ำ' : SAY.low) : 'ลดลงเล็กน้อย') : st === 'bad' ? (doc ? 'สูง' : 'สูงกว่าเกณฑ์') : doc ? 'ค่อนข้างสูง' : 'สูงเล็กน้อย';
     return [st, label];
   };
   const labVal = v => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
@@ -2133,16 +2121,15 @@
 
   /** ภาพรวมช่วงเวลา: ค่าที่วัดล่าสุด + คำสรุปจากจำนวนรอบ + สัดส่วนแต่ละระดับ */
   function overview(list, forDoctor) { // รายงานแพทย์คงแบบเดิม 3 ระดับ
-    const lv = forDoctor ? recStatus : recLevel, W = forDoctor ? { high: STATUS.high.th, low: STATUS.low.th, crisis: 'สูงอันตราย' } : SAY;
-    const last = list[list.length - 1], st = lv(last), n = list.length;
-    const cnt = k => list.filter(r => lv(r) === k).length;
-    const nN = cnt('normal'), nR = cnt('raised'), nH = cnt('high'), nL = cnt('low');
+    const W = forDoctor ? { high: STATUS.high.th, low: STATUS.low.th, crisis: 'สูงอันตราย' } : SAY;
+    const last = list[list.length - 1], st = recStatus(last), n = list.length;
+    const cnt = k => list.filter(r => recStatus(r) === k).length;
+    const nN = cnt('normal'), nH = cnt('high'), nL = cnt('low');
     const nC = list.filter(anyCrisis).length;
     const pct = v => Math.round((v / n) * 100);
-    const verdict = !nH && !nL && !nR ? 'อยู่ในเกณฑ์ปกติทุกรอบ'
+    const verdict = !nH && !nL ? 'อยู่ในเกณฑ์ปกติทุกรอบ'
       : nH >= nL && nH / n >= 0.25 ? `สูงกว่าเกณฑ์ ${nH} จาก ${n} รอบ ควรปรึกษาแพทย์`
       : nL / n >= 0.25 ? `ต่ำกว่าเกณฑ์ ${nL} จาก ${n} รอบ ควรปรึกษาแพทย์`
-      : nR && nR >= nN ? `สูงเล็กน้อย ${nR} จาก ${n} รอบ${nH || nL ? '' : ' ยังไม่มีค่าถึงเกณฑ์สูง'}`
       : nN / n > 0.5 ? 'ส่วนใหญ่อยู่ในเกณฑ์ปกติ' : `อยู่ในเกณฑ์ปกติ ${nN} จาก ${n} รอบ`;
     return `<div class="ov ${st}"><span class="ov-art no-print">${Mascot(forDoctor ? (anyCrisis(last) ? 'heartHigh' : { high: 'heartHigh', low: 'heartLow', normal: 'yay' }[st]) : LV_ART[anyCrisis(last) ? 'crisis' : st])}</span>
         <div class="ov-main">
@@ -2154,12 +2141,11 @@
       </div>
       <p class="ov-verdict">${verdict}</p>
       ${nC ? `<p class="ov-crisis">▲ มีค่า${W.crisis} ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
-      <div class="dist" role="img" aria-label="ปกติ ${nN} ครั้ง ${forDoctor ? '' : `สูงเล็กน้อย ${nR} ครั้ง `}${W.high} ${nH} ครั้ง ${W.low} ${nL} ครั้ง">
-        ${nN ? `<i class="normal" style="flex:${nN}"></i>` : ''}${nR ? `<i class="raised" style="flex:${nR}"></i>` : ''}${nH ? `<i class="high" style="flex:${nH}"></i>` : ''}${nL ? `<i class="low" style="flex:${nL}"></i>` : ''}
+      <div class="dist" role="img" aria-label="ปกติ ${nN} ครั้ง ${W.high} ${nH} ครั้ง ${W.low} ${nL} ครั้ง">
+        ${nN ? `<i class="normal" style="flex:${nN}"></i>` : ''}${nH ? `<i class="high" style="flex:${nH}"></i>` : ''}${nL ? `<i class="low" style="flex:${nL}"></i>` : ''}
       </div>
       <div class="dist-legend">
         <span class="normal"><i></i>ปกติ <b>${nN}</b> <small>(${pct(nN)}%)</small></span>
-        ${forDoctor ? '' : `<span class="raised"><i></i>สูงเล็กน้อย <b>${nR}</b> <small>(${pct(nR)}%)</small></span>`}
         <span class="high"><i></i>${W.high} <b>${nH}</b> <small>(${pct(nH)}%)</small></span>
         <span class="low"><i></i>${W.low} <b>${nL}</b> <small>(${pct(nL)}%)</small></span>
         <span class="tot">วัดทั้งหมด <b>${n}</b> รอบ</span>
@@ -2174,7 +2160,7 @@
         ${Mascot.scene(p)}<div class="prow-name">${PERIODS[p].th}<small>${s.n} รอบ</small></div>
         ${s.n ? `<div class="prow-top num">${forDoctor ? bpWord(s.top, true) : bpVal(s.top)}<small>สูงสุด ${onDay(s.top)}</small></div>
         <div class="prow-range num">${bpVal(s.low)}<small>ต่ำสุด ${onDay(s.low)}</small></div>
-        <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : `✓<small>${!forDoctor && rs.some(r => recLevel(r) === 'raised') ? 'ไม่ถึงเกณฑ์สูง' : 'ปกติ'}</small>`}</div>`
+        <div class="prow-abn ${s.abn ? 'bad' : 'ok'}">${s.abn ? `${s.abn}<small>ผิดปกติ</small>` : `✓<small>ปกติ</small>`}</div>`
         : '<div class="prow-none">ไม่มีการวัด</div>'}
       </div>`;
     }).join('')}</div>`;
@@ -2211,7 +2197,7 @@
   /** สรุปของวันนั้นบรรทัดเดียว ให้เห็นภาพรวมได้ทันทีโดยไม่ต้องไล่อ่านทีละบรรทัด */
   function dayHeadline(bp, mt, sl, meals, nC, nAbn) {
     const parts = [];
-    if (bp.length) parts.push(`วัดความดัน ${bp.length} ครั้ง${nC ? ` · <b class="c-high">${SAY.crisis} ${nC} ครั้ง โปรดติดต่อแพทย์</b>` : nAbn ? ` · <b class="c-high">ผิดปกติ ${nAbn} ครั้ง โปรดติดต่อแพทย์</b>` : bp.some(r => recLevel(r) === 'raised') ? ' · สูงเล็กน้อย' : ' · ปกติ'}`);
+    if (bp.length) parts.push(`วัดความดัน ${bp.length} ครั้ง${nC ? ` · <b class="c-high">${SAY.crisis} ${nC} ครั้ง โปรดติดต่อแพทย์</b>` : nAbn ? ` · <b class="c-high">ผิดปกติ ${nAbn} ครั้ง โปรดติดต่อแพทย์</b>` : ' · ปกติ'}`);
     const w = ofKind(mt, 'weight'), g = ofKind(mt, 'glucose');
     if (w.length) parts.push(`น้ำหนัก ${r1(w[w.length - 1].value)} กก.`);
     if (g.length) parts.push(`น้ำตาล ${g[g.length - 1].value} mg/dL`);
@@ -2250,13 +2236,13 @@
       naps.length && line('moonOk', 'งีบ', `<b>${fmtDur(naps.reduce((a, r) => a + r.mins, 0))}</b>`),
       meals.length && line('apple', 'อาหาร', `<b>${meals.length} มื้อ</b>${k != null ? `<small>${kc(k)} แคล</small>` : ''}${n ? `<small class="${n.mg > NA_LIMIT ? 'na-high' : ''}">โซเดียม ${naNum(n)} มก.${n.mg > NA_LIMIT ? ' เกินเกณฑ์' : ''}</small>` : ''}`),
     ].filter(Boolean).join('');
-    const tag = crisis ? ['bad', `ความดัน${SAY.crisis}`] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.some(r => recLevel(r) === 'raised') ? ['mid', 'ความดันสูงเล็กน้อย'] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
+    const tag = crisis ? ['bad', `ความดัน${SAY.crisis}`] : abn ? ['bad', `ผิดปกติ ${abn} รอบ`] : bp.length ? ['good', 'ความดันปกติ'] : ['none', 'ยังไม่ได้วัด'];
     return `<article class="dy-card ${abn ? 'abn' : ''}" aria-labelledby="dy-${d}">
         ${dayHead(d, tag)}
         <div class="dy-body">
           ${bp.length ? showPeriods(bp).filter(p => d === today() || bp.some(r => r.period === p)).map(p => {
             const rs = bp.filter(r => r.period === p);
-            return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(bpWordLv).join('') : '<em>ยังไม่ได้วัด</em>'}</div></div>`;
+            return `<div class="dy-bp ${rs.some(isAbn) ? 'abn' : ''}">${Mascot.scene(p)}<span>${PERIODS[p].th}</span><div>${rs.length ? rs.flatMap(readings).map(x => bpWord(x)).join('') : '<em>ยังไม่ได้วัด</em>'}</div></div>`;
           }).join('') : ''}
           ${lines}${bp.length || lines ? '' : `<p class="dy-empty">ยังไม่ได้บันทึกอะไรในวันนี้</p>`}
         </div>
@@ -2295,9 +2281,9 @@
         </div>
         <label class="sd-jump"><span>ไปวันที่</span>${dayPick(d)}</label>
         ${dayHeadline(bp, mt, sl, meals, nC, nAbn)}
-        <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge(bp.some(r => recLevel(r) === 'raised') ? 'raised' : 'normal')}</div>
+        <div class="card-head"><h2>ความดัน</h2>${!bp.length ? '' : nAbn ? `<span class="badge high">ผิดปกติ ${nAbn} รอบ</span>` : statusBadge('normal')}</div>
         ${showPeriods(bp).map(p => row(Mascot.scene(p), PERIODS[p].th, bp.filter(r => r.period === p).map(r =>
-          `<div class="sd-bp">${readings(r).map(bpWordLv).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
+          `<div class="sd-bp">${readings(r).map(x => bpWord(x)).join('')}<small>${timeOf(r.ts)} น.${r.pulse ? ` · ชีพจร ${r.pulse}` : ''}</small>${r.note ? `<small>${esc(r.note)}</small>` : ''}${act('bp', r)}</div>`))).join('')}
         ${nC ? `<p class="ov-crisis">▲ มีค่า${SAY.crisis} ${nC} รอบ ควรปรึกษาแพทย์</p>` : ''}
       </section>
       ${!body && !use().sleep && !sl.length ? '' : `<section class="card"><h2>${[body && 'น้ำหนัก น้ำตาล', (use().sleep || sl.length) && 'การนอน'].filter(Boolean).join(' ')}</h2>
@@ -3181,10 +3167,11 @@
     const z = boot ? $('#splash') : document.createElement('button');
     if (!boot) {
       z.type = 'button'; z.className = 'logo-zoom no-print'; z.setAttribute('aria-label', 'แตะเพื่อกลับไปหน้าใช้งาน');
-      z.innerHTML = `<i class="lz-bg"><i class="lz-cv"></i></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ${home ? 'หน้าหลัก' : ''}</small>`;
+      z.innerHTML = `<i class="lz-bg"><i class="lz-cv"></i></i><i class="lz-co"></i><span class="lz-group"><span class="lz-logo">${bLogo.outerHTML}</span><b class="lz-name">LEK Health</b></span><small class="lz-hint">แตะที่ไหนก็ได้เพื่อกลับ${home ? 'หน้าหลัก' : ''}</small>`;
       document.body.append(z);
     }
-    const bg = $('.lz-bg', z), curve = $('.lz-cv', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z);
+    const bg = $('.lz-bg', z), curve = $('.lz-cv', z), group = $('.lz-group', z), logo = $('.lz-logo', z), name = $('.lz-name', z), hint = $('.lz-hint', z), round = $('.lz-co', z);
+    const bar = $('meta[name=theme-color]'), barWas = bar.content, tint = !boot && !$('#lock'); // แถบสถานะขาวตามมุมมน
     // สำเนาโลโก้+ชื่อเล็ก วางทับตัวจริงบนแถบบน
     const mini = document.createElement('span');
     mini.className = 'lz-mini'; mini.setAttribute('aria-hidden', 'true');
@@ -3215,6 +3202,7 @@
         [mLogo, 'opacity', '1', '0', [0.04, 0.14], [0.8, 0.92]],
         [mName, 'opacity', '1', '0', [0, 0.22], [0.6, 0.92]],
         [name, 'opacity', '0', '1', [0.3, 0.75], [0, 0.3]],
+        [round, 'opacity', '0', '1', [0.75, 1], [0, 0.15]],
         ...(hint ? [[hint, 'opacity', '0', '1', [0.8, 1], [0, 0.15]]] : []),
       ];
     };
@@ -3245,7 +3233,7 @@
         closing = true;
         measure(); // วัดตอนจะเริ่มจริง (ฟอนต์และขนาดจอนิ่งแล้ว) ไม่งั้นลงจอดคลาดตำแหน่ง
         play(false, still ? 400 : 1050, finish);
-        if (!still) (Wow.ok() ? Wow.rise : rise)($('#lock') ? $$('.lk-date, .lk-time, .lk-hi, .lk-card, .lk-go') : [...main.children].slice(0, 5), 330);
+        if (!still) (Wow.ok() ? Wow.rise : rise)($('#lock') ? $$('.lk-date, .lk-time, .lk-hi, .lk-card, .lk-slide') : [...main.children].slice(0, 5), 330);
       };
       z.addEventListener('click', go);
       Wow.hug(z);
@@ -3264,6 +3252,7 @@
     let beat = null, wait = false;
     measure();
     play(true, still ? 220 : 720, async () => {
+      if (tint && !closing) bar.content = '#ffffff';
       if (away) { const drawn = new Promise(ok => window.addEventListener('hashchange', () => requestAnimationFrame(ok), { once: true })); location.hash = '#/bp'; await drawn; }
       opened = true;
       if (wait) { close(); return; }
@@ -3275,6 +3264,7 @@
       if (closing) return;
       if (away && !opened) { wait = true; return; }
       closing = true;
+      if (tint) bar.content = barWas;
       if (beat) beat();
       if (opened) measure();
       // หน้าหลักค่อยๆ ลอยขึ้นมารับ ตอนม่านสีฟ้าเลื่อนเก็บ
@@ -3288,7 +3278,7 @@
   // แตะชื่อแอปบนแถบหัว (จากหน้าไหนก็ได้): โชว์โลโก้เต็มจอ แตะอีกที = กลับหน้าหลัก
   $('#brandBtn').addEventListener('click', () => openLogo(false, !$('#lock') && !onboarding()));
 
-  /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → แตะปุ่ม ปากกาเซ็นชื่อ → เข้าใช้งาน ---------- */
+  /* ---------- หน้าบัตรของฉัน: เปิดแอป → เห็นบัตร → เลื่อนเพื่อเข้าใช้งาน ---------- */
   /** กรอกข้อมูลครั้งแรกเสร็จ → บัตรใบแรกพลิกขึ้นมาให้ดู */
   function firstCard() {
     const k = $('#lock'); if (!k) return;
@@ -3296,7 +3286,7 @@
     if (!Wow.ok()) return;
     const card = $('.lk-card', k);
     card.animate([{ opacity: 0, transform: 'perspective(1000px) translate3d(0, 46vh, 0) rotateY(-86deg) rotateZ(-8deg) scale(.5)' }, { opacity: 1, offset: 0.25 }, { transform: 'perspective(1000px) translate3d(0, -26px, 0) rotateY(16deg) rotateZ(1deg) scale(1.04)', offset: 0.72 }, { opacity: 1, transform: 'perspective(1000px) translate3d(0, 0, 0) rotateY(0deg) rotateZ(0deg) scale(1)' }], { duration: 1250, delay: 250, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'backwards' });
-    $$('.lk-hi, .lk-go', k).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 1150 + i * 220, easing: Wow.SPRING, fill: 'backwards' }));
+    $$('.lk-hi, .lk-slide', k).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translate3d(0, 26px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 1150 + i * 220, easing: Wow.SPRING, fill: 'backwards' }));
     setTimeout(() => { if (card.isConnected) Wow.party(); }, 1150);
   }
   let lockCard = null; // วาดบัตรบนหน้านี้ใหม่ เมื่อข้อมูลเปลี่ยน
@@ -3309,7 +3299,9 @@
     k.innerHTML = `<div class="lk-sky">${Sky.html()}</div><div class="lk-mid"><div class="lk-top"><span class="lk-date"></span><b class="lk-time num"></b></div>
         <p class="lk-hi">${(h => (h < 5 ? 'สวัสดี' : h < 12 ? 'สวัสดีตอนเช้า' : h < 16 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนเย็น'))(new Date().getHours())} ${esc(Sign.first(S.settings().name))}</p><div class="lk-card"><canvas class="idc-cv"></canvas><i></i></div></div>
       <div class="lk-bot">
-        <button type="button" class="lk-go"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16 4.500a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.500 19z"/><path d="M14 6.500l3.500 3.500"/></svg></i><span>แตะเพื่อเซ็นชื่อเข้าใช้</span></button>
+        <div class="lk-slide"><span class="lk-txt">เลื่อนเพื่อเข้าใช้งาน</span><i class="lk-fill"></i>
+          <button type="button" class="lk-knob" aria-label="เข้าใช้งาน"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ar" d="M5 12h13M12.5 6l6 6-6 6"/><path class="ok" d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>
+        <button type="button" class="lk-tap" hidden>แตะตรงนี้เพื่อเข้าใช้งาน</button>
       </div>`;
     k.style.paddingTop = `${$('.app-header').offsetHeight + 8}px`;
     document.body.append(k);
@@ -3320,24 +3312,22 @@
     clock(); const tick = setInterval(clock, 5000);
     document.addEventListener('visibilitychange', clock); // กลับเข้าแอป → เวลาและท้องฟ้าตรงทันที
     lockCard = IDCard.mount($('canvas', k));
-    const calmDown = () => { if ($('#splash')) { setTimeout(calmDown, 400); return; } if (k.isConnected && Wow.ok()) { Wow.prep(k.dataset.sky); document.fonts.ready.then(ink); } }; setTimeout(calmDown, 700);
+    const calmDown = () => { if ($('#splash')) { setTimeout(calmDown, 400); return; } if (k.isConnected) Wow.prep(k.dataset.sky); }; setTimeout(calmDown, 700);
 
-    const go = $('.lk-go', k); let done = false, lines = null, pen = null;
-    const ink = () => { try { lines = lines || Sign.strokes(Sign.first(S.settings().name)); } catch { lines = []; } return lines; };
-    /** ปุ่มกลายเป็นกระดาษ → ปากกาเขียนชื่อ → เข้าแอป · แตะจอระหว่างเขียน = ข้าม */
-    const sign = async () => {
+    const bar = $('.lk-slide', k), knob = $('.lk-knob', k), fill = $('.lk-fill', k), txt = $('.lk-txt', k);
+    let x = 0, from = null, moved = false, done = false, miss = 0;
+    const max = () => bar.clientWidth - knob.offsetWidth - 2 * knob.offsetLeft;
+    const set = v => {
+      x = Math.min(max(), Math.max(0, v)); const p = x / (max() || 1);
+      knob.style.transform = `translate3d(${x}px, 0, 0)`; fill.style.transform = `scaleX(${(x + knob.offsetWidth + knob.offsetLeft) / bar.clientWidth})`;
+      fill.style.opacity = Math.min(1, p * 3); txt.style.opacity = Math.max(0, 1 - p * 1.8);
+    };
+    const back = () => { bar.classList.add('ease'); set(0); if (++miss >= 2) $('.lk-tap', k).hidden = false; }; // เลื่อนไม่ถนัด → มีปุ่มให้แตะแทน
+    const unlock = () => {
       if (done) return; done = true;
+      bar.classList.add('ease', 'done'); set(max());
       try { if (navigator.vibrate) navigator.vibrate(18); } catch { /* ignore */ }
-      if (!Wow.ok() || !ink().length) { leave(); return; }
-      const p = document.createElement('div'); p.className = 'lk-paper'; p.setAttribute('aria-hidden', 'true'); p.innerHTML = '<small>ลงชื่อเข้าใช้งาน</small><i class="sg-line"></i><div class="sg-ink"></div><b class="sg-ok"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></b>';
-      go.parentElement.append(p);
-      p.animate([{ opacity: 0, transform: 'scale(.94, .46)' }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: 'none' }], { duration: 420, easing: Wow.SPRING });
-      go.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
-      pen = Sign.write($('.sg-ink', p), lines, 1450);
-      setTimeout(() => k.addEventListener('pointerdown', pen.skip), 350);
-      await pen.done;
-      $('.sg-ok', p).classList.add('on'); const [x, y] = Wow.mid($('.sg-ok', p)); Wow.burst(x, y, 'sun', { n: 14, v: 300, up: 120, life: 0.9 });
-      setTimeout(leave, 420);
+      setTimeout(() => { if (Wow.ok()) { const [kx, ky] = Wow.mid(knob); Wow.burst(kx, ky, 'love', { n: 18, v: 420, up: 260 }); } leave(); }, still ? 0 : 230);
     };
     const leave = () => {
       clearInterval(tick); document.removeEventListener('visibilitychange', clock); $('meta[name=theme-color]').content = barColor;
@@ -3366,7 +3356,19 @@
       [...main.children].slice(0, 5).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translate3d(0, 70px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], { duration: 640, delay: 190 + i * 60, easing: soft, fill: 'backwards' }));
       $('.app-nav').animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 520, delay: 200, easing: soft, fill: 'backwards' });
     };
-    go.addEventListener('click', sign);
+    knob.addEventListener('pointerdown', e => {
+      if (done) return;
+      bar.classList.remove('ease'); bar.classList.add('grab'); from = e.clientX - x; moved = false;
+      try { knob.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    knob.addEventListener('pointermove', e => { if (from == null || done) return; if (Math.abs(e.clientX - from - x) > 3) moved = true; set(e.clientX - from); });
+    const drop = () => { if (from == null) return; from = null; bar.classList.remove('grab'); if (x >= max() * 0.82) unlock(); else if (moved) back(); };
+    knob.addEventListener('pointerup', drop); knob.addEventListener('pointercancel', drop);
+    knob.addEventListener('click', e => {
+      if (e.detail === 0) { unlock(); return; } // คีย์บอร์ด / โปรแกรมอ่านหน้าจอ
+      if (!moved && !done) { bar.classList.add('ease'); set(max() * 0.22); setTimeout(() => { if (from == null && !done) back(); }, 260); } // แตะเฉยๆ → ขยับให้ดูว่าต้องเลื่อน
+    });
+    $('.lk-tap', k).addEventListener('click', unlock);
     // บัตรเอียงตามนิ้ว · แตะท้องฟ้ามีดาว
     const cd = $('.lk-card', k); let tilt = false;
     const lean = e => { const r = cd.parentElement.getBoundingClientRect(), a = Math.max(-1, Math.min(1, (e.clientX - r.left) / r.width * 2 - 1)), b = Math.max(-1, Math.min(1, (e.clientY - r.top) / r.height * 2 - 1)); cd.style.transform = `perspective(800px) rotateY(${(a * 15).toFixed(1)}deg) rotateX(${(b * -11).toFixed(1)}deg) scale(1.03)`; };
@@ -3383,8 +3385,7 @@
     const ui = uiPrefs();
     let lastBk = null; try { lastBk = localStorage.getItem(BACKUP_KEY); } catch { /* ignore */ }
     if (!/^\d{4}-\d\d-\d\d$/.test(lastBk || '')) lastBk = null;
-    const REF = [['normal', 'ทำแบบนี้ต่อไป ดีมากเลย', 'ปกติ', `${t.sysLow}–${t.sysRaised - 1}`, `${t.diaLow}–${t.diaRaised - 1}`],
-      ['raised', 'ลดเค็มลงนิด นอนให้พอ', SAY.raised, `${t.sysRaised}–${t.sysHigh - 1}`, `${t.diaRaised}–${t.diaHigh - 1}`],
+    const REF = [['normal', 'ทำแบบนี้ต่อไป ดีมากเลย', 'ปกติ', `${t.sysLow}–${t.sysHigh - 1}`, `${t.diaLow}–${t.diaHigh - 1}`],
       ['high', 'พักให้สบาย วัดต่อเนื่อง แล้วเล่าให้หมอฟัง', SAY.high, `${t.sysHigh} ขึ้นไป`, `${t.diaHigh} ขึ้นไป`],
       ['crisis', 'นั่งพัก 5 นาที วัดซ้ำ ถ้ายังสูงมาก ติดต่อแพทย์วันนี้', SAY.crisis, `${CRISIS.sys} ขึ้นไป`, `${CRISIS.dia} ขึ้นไป`],
       ['low', 'ลุกช้าๆ ถ้าเวียนหัวให้นั่งพัก', SAY.low, `ต่ำกว่า ${t.sysLow}`, `ต่ำกว่า ${t.diaLow}`]];
@@ -3515,7 +3516,7 @@
 
 
     // ตารางเกณฑ์: แตะระดับไหน ตัวการ์ตูนของระดับนั้นเล่าให้ฟัง · เปิดมาชี้ระดับของค่าล่าสุดให้เลย
-    const lastBP = S.list('bp').pop(), mineLv = lastBP ? (anyCrisis(lastBP) ? 'crisis' : recLevel(lastBP)) : '';
+    const lastBP = S.list('bp').pop(), mineLv = lastBP ? (anyCrisis(lastBP) ? 'crisis' : recStatus(lastBP)) : '';
     const showRef = k => {
       const [, m, n] = REF.find(x => x[0] === k), box = $('#refTip', el);
       $$('[data-ref]', el).forEach(b => { b.classList.toggle('on', b.dataset.ref === k); b.setAttribute('aria-pressed', b.dataset.ref === k); });
