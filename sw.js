@@ -2,13 +2,13 @@
    - ไฟล์ทั้งชุดของแต่ละเวอร์ชันลงเครื่องพร้อมกันตอนติดตั้ง จึงไม่ปนคนละเวอร์ชัน
    - มีเวอร์ชันใหม่ไหม: หน้าแอปถาม version.json จากเน็ต แล้วผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.50.0';
+const VERSION = '1.51.0';
 const CACHE = `bplog-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/store.js', 'js/charts.js', 'js/foods.js', 'js/photos.js', 'js/demo.js', 'js/mascots.js', 'js/card.js', 'js/sky.js', 'js/wow.js', 'js/film.js', 'js/intro.js', 'js/sign.js', 'js/pdf.js', 'js/app.js', 'js/install.js', 'js/update.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/logo-lek-health.png', 'img/card-penguin.webp', 'img/card-bear.webp',
-  ...['day', 'dawn', 'dusk', 'night'].flatMap(k => [`img/sky-${k}.webp`, `img/sky-${k}-w.webp`, `img/sky-${k}-c.webp`]), 'img/sky-moon.webp', 'img/gate.webp', 'img/film-gate.mp4', 'img/film-gate-wide.mp4', 'img/up-logo.webp', 'img/tree-start.webp', 'img/tree-full.webp',
+  ...['day', 'dawn', 'dusk', 'night'].flatMap(k => [`img/sky-${k}.webp`, `img/sky-${k}-w.webp`, `img/sky-${k}-c.webp`]), 'img/sky-moon.webp', 'img/gate.webp', 'img/film-gate.mp4', 'img/film-gate-wide.mp4', 'img/logo-open.webp', 'img/logo-open-s.webp', 'img/tree-start.webp', 'img/tree-full.webp',
   ...'apple apple-w board board-w bpCrisis bpCrisis-w bpGood bpHigh bpLow bpRaised bpRaised-w boy boy-w clock clock-w danger drop drop-w dropHigh dropLow gift girl girl-w heart heart-w heartHigh heartLow heartMid milk milk-w moon moonGood moonOk moonPoor pill pill-w plaster plaster-w s-evening s-morning s-noon s-snack salt salt-w scale scale-w yay'.split(' ').map(k => `img/m/${k}.webp`),
   ...[400, 500, 600, 700].flatMap(w => [`fonts/plex-thai-thai-${w}.woff2`, `fonts/plex-thai-latin-${w}.woff2`]),
   ...[500, 600].flatMap(w => [`fonts/mitr-thai-${w}.woff2`, `fonts/mitr-latin-${w}.woff2`]),

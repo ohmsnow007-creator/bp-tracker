@@ -3,7 +3,7 @@
       → ฉากปลูกต้นไม้ 3 มิติเล่นระหว่างโหลดไฟล์จริง (ราว 9 วินาที เน็ตช้าก็รอจนเสร็จ)
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → แถบแจ้งด้านบน "อัปเดตเสร็จแล้ว" หายเอง ใช้แอปต่อได้เลยไม่ต้องกด */
 (() => {
-  const APP_VERSION = '1.50.0';
+  const APP_VERSION = '1.51.0';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -41,19 +41,17 @@
 
   /* ---------- ฉากปลูกต้นไม้ 3 มิติระหว่างอัปเดต (img/film-tree.mp4): รดน้ำ → โต → ออกดอก → กลีบรวมเป็นโลโก้
      โหลดยังไม่เสร็จ หนังหยุดรอที่ต้นไม้ออกดอกเต็มต้น (HOLD) · เล่นหนังไม่ได้ = ภาพนิ่งต้นไม้ที่โตแล้ว */
-  const FLY_MS = 5600, HOLD = 5.6, ART = {}, NAMES = ['logo'];
+  const FLY_MS = 5600, HOLD = 5.6;
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const preload = () => NAMES.forEach(n => { if (!ART[n]) { ART[n] = new Image(); ART[n].src = `img/up-${n}.webp`; } });
   let film = null; // หนังโหลดรอไว้ตั้งแต่ป๊อปอัปเด้ง (Promise ของที่อยู่ไฟล์ · null = โหลดไม่ได้)
   const readyFilm = () => film || (film = Film.load('tree').catch(() => { film = null; return null; }));
   const clamp = x => Math.min(1, Math.max(0, x)), ramp = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-  const rnd = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
-  function fly(box, version, from) {
+  function fly(box, from) {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     box.className = 'modal-back up-fly no-print';
     if (from) { box.style.setProperty('--x', `${from.left + from.width / 2}px`); box.style.setProperty('--y', `${from.top + from.height / 2}px`); }
     box.innerHTML = `<div class="u3-sky" aria-hidden="true"><canvas class="u3-side" width="48" height="30"></canvas><img class="u3-pic" src="img/tree-${still ? 'full' : 'start'}.webp" alt=""></div>
-      <div class="u3-txt" role="status"><canvas class="u3-orb" aria-hidden="true"></canvas><p><b>กำลังอัปเดต</b> <i aria-hidden="true"></i></p><small><em>เวอร์ชัน ${esc(version)}</em> <em>ข้อมูลของคุณไม่หาย</em></small></div>
+      <div class="u3-txt"><b role="status">กำลังอัปเดต</b><span class="u3-bar" aria-hidden="true"><i></i></span><span class="u3-pct" aria-hidden="true"></span></div>
       <div class="logo-zoom u3-logo" aria-hidden="true"><i class="lz-bg"></i><span class="lz-group"><span class="lz-logo">${document.querySelector('#brandBtn svg').outerHTML}</span><b class="lz-name">LEK Health</b></span></div>`;
     const sky = box.querySelector('.u3-sky'), pic = box.querySelector('.u3-pic'), side = box.querySelector('.u3-side'), sg = side.getContext('2d');
     // จอกว้าง (แท็บเล็ต คอม): หนังเต็มความสูงอยู่กลางจอ สองข้างเป็นสีเดียวกับหนังแบบเบลอ
@@ -69,38 +67,16 @@
     started.then(ok => { if (!ok) { v?.remove(); pic.src = 'img/tree-full.webp'; } });
     const free = () => { if (!freed) { freed = true; if (url) URL.revokeObjectURL(url); } };
 
-    // วงโคจร: ดาวหางวิ่งรอบโลโก้ ทิ้งเส้นแสงฟ้า→เขียว ครบวง = เสร็จ · ขนาดวาด 160 หน่วย
-    const orb = box.querySelector('.u3-orb'), o = orb.getContext('2d'), pct = box.querySelector('.u3-txt i'), TAU = Math.PI * 2;
-    orb.width = orb.height = 160 * Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+    // หลอดยาว: เต็ม = เสร็จ
+    const bar = box.querySelector('.u3-bar i'), pct = box.querySelector('.u3-pct');
     let shown = 0, last = -1;
-    const mix = q => (q < 0.6 ? [63 + 103 * q / 0.6, 189 + 38 * q / 0.6, 248 - 138 * q / 0.6] : [166 + 89 * (q - 0.6) / 0.4, 227 + 28 * (q - 0.6) / 0.4, 110 + 120 * (q - 0.6) / 0.4]).map(Math.round).join();
-    const spark = (x, y, r, a, turn = 0) => { o.save(); o.translate(x, y); o.rotate(turn); o.fillStyle = `rgba(255,255,255,${a})`; o.beginPath(); for (let n = 0; n < 8; n++) { const d = n % 2 ? r * 0.28 : r, w = n * Math.PI / 4; o.lineTo(Math.cos(w) * d, Math.sin(w) * d); } o.closePath(); o.fill(); o.restore(); };
-    const halo = (x, y, r, rgb, a) => { const q = o.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(1, `rgba(${rgb},0)`); o.fillStyle = q; o.fillRect(x - r, y - r, r * 2, r * 2); };
     /** t = วินาทีตั้งแต่เริ่ม · d = วินาทีตั้งแต่ไฟล์พร้อม (ติดลบ = ยังโหลดอยู่) · เน็ตช้า = ค่อยๆ ขยับ ไม่หยุดนิ่ง */
-    const ring = (t, d) => {
+    const fill = (t, d) => {
       const T = FLY_MS / 1000, base = t < T ? 0.92 * (1 - (1 - t / T) ** 1.7) : 0.92 + 0.07 * (1 - Math.exp((T - t) / 9));
       if (d < 0) shown = base;
-      const p = d < 0 ? base : shown + (1 - shown) * ramp(0, 0.4, d), R = 60, tip = p * TAU, c = 80, at = w => [c + Math.sin(w) * R, c - Math.cos(w) * R];
-      if (Math.floor(p * 100) !== last) { last = Math.floor(p * 100); pct.textContent = `${last}%`; }
-      o.setTransform(orb.width / 160, 0, 0, orb.width / 160, 0, 0); o.clearRect(0, 0, 160, 160);
-      const disc = o.createRadialGradient(c, c - 18, 6, c, c, 54); disc.addColorStop(0, 'rgba(40,140,222,.95)'); disc.addColorStop(1, 'rgba(5,70,146,.92)');
-      o.fillStyle = disc; o.beginPath(); o.arc(c, c, 48, 0, TAU); o.fill();
-      for (let n = Math.ceil(p * 36); n < 36; n++) { const [x, y] = at(n / 36 * TAU); o.fillStyle = 'rgba(255,255,255,.5)'; o.beginPath(); o.arc(x, y, 1.5, 0, TAU); o.fill(); } // ทางโคจรเป็นจุดดาว
-      const seg = 200, n1 = Math.ceil(p * seg), run = (t * 0.55) % 1.35;
-      o.lineCap = 'round'; o.lineWidth = 13; o.strokeStyle = 'rgba(190,240,255,.14)'; o.beginPath(); o.arc(c, c, R, -TAU / 4, tip - TAU / 4); o.stroke();
-      o.lineWidth = 6.5;
-      for (let n = 0; n < n1; n++) {
-        const q = n / n1, shine = still ? 0 : Math.exp(-(((q - run) * 9) ** 2)); // แสงวิ่งไปตามเส้นตลอดเวลา
-        o.lineCap = n ? 'butt' : 'round'; o.strokeStyle = `rgb(${mix(Math.min(1, q + shine * 0.45))})`; o.beginPath(); o.arc(c, c, R, n / seg * TAU - TAU / 4, Math.min(tip, (n + 1.6) / seg * TAU) - TAU / 4); o.stroke();
-      }
-      const [hx, hy] = at(tip), done = d < 0 ? 0 : ramp(0.3, 0.75, d), head = 1 - done;
-      if (!still) for (let n = 1; n < 9; n++) { const k = (t * 1.3 + n / 8) % 1, [x, y] = at(tip - k * 0.75), j = (rnd(n) - 0.5) * 20 * k; spark(x + Math.sin(tip) * j, y - Math.cos(tip) * j, 2.8 * (1 - k), 0.85 * (1 - k) * head, n); } // ละอองดาวตามหลัง
-      halo(hx, hy, 19, '255,255,255', 0.85 * head); spark(hx, hy, 11 + (still ? 0 : Math.sin(t * 5)), head, t * 0.9);
-      if (d > 0.3) { // ครบวง → แสงแผ่ออกหนึ่งครั้งพร้อมดาวกระจาย
-        o.strokeStyle = `rgba(255,255,255,${0.9 * (1 - done)})`; o.lineWidth = 3; o.beginPath(); o.arc(c, c, R + 16 * done, 0, TAU); o.stroke();
-        for (let n = 0; n < 10; n++) { const w = n / 10 * TAU + 0.3, r = R - 4 + 20 * done; spark(c + Math.sin(w) * r, c - Math.cos(w) * r, 6 * Math.sin(Math.PI * done), 1, w); }
-      }
-      if (ART.logo.naturalWidth) o.drawImage(ART.logo, c - 31, c - 31, 62, 62);
+      const p = d < 0 ? base : shown + (1 - shown) * ramp(0, 0.4, d), n = Math.floor(p * 100);
+      bar.style.transform = `translateX(${(p - 1) * 100}%)`;
+      if (n !== last) { last = n; pct.textContent = `${n}%`; }
     };
     const t0 = performance.now();
     let go = false, okAt = 0;
@@ -108,7 +84,7 @@
       if (!box.isConnected) { free(); return; }
       if (live && !go && !v.paused && v.currentTime >= HOLD) v.pause();
       if (wide) { const m = live ? v : pic, w = m.videoWidth || m.naturalWidth, h = m.videoHeight || m.naturalHeight; if (w) for (const i of [0, 1]) sg.drawImage(m, i * w * 0.84, h * 0.1, w * 0.16, h * 0.8, i * 24, 0, 24, 30); } // สองข้างใช้สีจากขอบซ้าย-ขวาของหนัง
-      ring(Math.max(0, now - t0) / 1000, okAt ? Math.max(0, now - okAt) / 1000 : -1);
+      fill(Math.max(0, now - t0) / 1000, okAt ? Math.max(0, now - okAt) / 1000 : -1);
       requestAnimationFrame(tick);
     };
     tick(t0);
@@ -135,7 +111,7 @@
   /** ป๊อปอัปมีปุ่มเริ่มอัปเดต · ready = เปิดแอปมาได้ไฟล์ใหม่แล้ว ยังต้องกดเริ่มเองเหมือนกัน */
   function showUpdate(info, ready) {
     open = true;
-    preload(); readyFilm(); // โหลดภาพกับหนังรอไว้ตั้งแต่ตอนเด้งบอก
+    readyFilm(); // โหลดหนังรอไว้ตั้งแต่ตอนเด้งบอก
     const tries = Number(sessionStorage.getItem('bplog.upTry.' + info.version) || 0);
     const box = modal(`<div class="sr-pal up-pal">${Mascot('gift')}</div>
       <h2>มีเวอร์ชันใหม่</h2>
@@ -155,7 +131,7 @@
       };
       if (!await fetchInfo()) { noNet(); return; }
       sessionStorage.setItem('bplog.upTry.' + info.version, tries + 1);
-      const land = fly(box, info.version, from);
+      const land = fly(box, from);
       try {
         if (reg && !ready) {
           await Promise.race([reg.update(), new Promise(r => setTimeout(r, 4000))]);

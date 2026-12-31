@@ -20,6 +20,7 @@ const Intro = (() => {
         <p class="in-sub">ดูแลสุขภาพง่ายๆ ทุกวัน</p>
       </div>
       <div class="in-act"><button type="button" class="btn primary big">เริ่มกันเลย</button></div>`;
+    root.classList.remove('draw'); // ผู้ใช้ใหม่มีหนังบอลลูนของตัวเอง
     document.body.append(el); root.classList.add('intro-on'); behind.forEach(b => { if (b) b.inert = true; });
     const q = s => el.querySelector(s), btn = q('button');
 

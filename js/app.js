@@ -3235,16 +3235,17 @@
         play(false, still ? 400 : 1050, finish);
         if (!still) (Wow.ok() ? Wow.rise : rise)($('#lock') ? $$('.lk-date, .lk-time, .lk-hi, .lk-card, .lk-slide') : [...main.children].slice(0, 5), 330);
       };
-      z.addEventListener('click', go);
-      Wow.hug(z);
+      let film = null;
+      z.addEventListener('click', () => { film?.stop(); go(); });
       // รอฟอนต์และหน้าใช้งานด้านหลังวาดเสร็จก่อน แล้วค่อยซูม
-      setTimeout(async () => {
+      const ready = Film.draw(z).then(f => { if (!f) { Wow.hug(z); return new Promise(r => setTimeout(r, 1150)); } film = f; if (closing) f.stop(); return f.end.then(() => new Promise(r => setTimeout(r, 380))); });
+      ready.then(async () => {
         setTimeout(go, 1200);
         try { await document.fonts.ready; } catch { /* ignore */ }
         let last = 0, calm = 0;
         const wait = t => { calm = last && t - last < 24 ? calm + 1 : 0; last = t; if (calm >= 4) go(); else if (!closing) requestAnimationFrame(wait); };
         requestAnimationFrame(wait);
-      }, 1150);
+      });
       return;
     }
     // โลโก้บังเต็มจอแล้วค่อยเปลี่ยนหน้าด้านหลังเป็นหน้าหลัก · แตะก่อนโลโก้มาครบ = รอให้ครบก่อนแล้วกลับให้เอง
