@@ -1060,7 +1060,7 @@ body.onboard { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .pf-two input { width: 100%; min-width: 0; }
 .pf-err { margin: 16px 0 0; padding: 12px 14px; border-radius: 12px; background: #fde8e8; color: var(--high); font-weight: 600; }
-#pfForm .btn.big { width: 100%; margin-top: 22px; }
+:is(#pfForm, [data-was="pfForm"]) .btn.big { width: 100%; margin-top: 22px; }
 .logo-zoom {
   position: fixed; inset: 0; z-index: 200; width: 100%; height: 100%; border: 0; margin: 0; padding: 24px; font-family: inherit; overflow: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
@@ -1448,7 +1448,7 @@ html[data-fs="xl"] .mpill .scene, html[data-fs="l"] .mpill .scene { height: auto
 .sd-act .btn.danger { border-color: transparent; background: #fdf0f0; }
 .sd-jump { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 12px; margin: -6px 0 18px; font-weight: 600; }
 .sd-jump input { width: auto; min-height: 44px; padding: 6px 12px; }
-#bpList [data-more] { width: 100%; margin-top: 12px; }
+:is(#bpList, [data-was="bpList"]) [data-more] { width: 100%; margin-top: 12px; }
 
 /* v1.24: ส่วนสูง BMI · หน้าอาหารแบบสั้น */
 .pf-three { grid-template-columns: repeat(auto-fit, minmax(5.6em, 1fr)); }
@@ -1489,7 +1489,7 @@ html[data-fs="xl"] .meal-pills { grid-template-columns: repeat(2, minmax(0, 1fr)
 .food-res.few .food-opt { justify-content: flex-start; }
 .fp-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 8px; }
 .fp-more .btn { padding-left: 8px; padding-right: 8px; }
-#catBtn[aria-expanded="true"] { background: var(--primary-soft); border-color: var(--primary); }
+:is(#catBtn, [data-was="catBtn"])[aria-expanded="true"] { background: var(--primary-soft); border-color: var(--primary); }
 .cat-row[hidden] { display: none; }
 .meal-more { margin: 14px 0; border: 1.5px solid var(--line); border-radius: 16px; padding: 0 14px; }
 .meal-more summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: var(--tap); padding: 8px 0; cursor: pointer; list-style: none; }
@@ -1497,7 +1497,7 @@ html[data-fs="xl"] .meal-pills { grid-template-columns: repeat(2, minmax(0, 1fr)
 .meal-more summary::after { content: ""; width: 10px; height: 10px; margin: 0 4px 4px auto; border: solid var(--ink-2); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .meal-more[open] summary::after { transform: rotate(-135deg); margin-bottom: -4px; }
 .meal-more summary small { color: var(--ink-2); font-weight: 500; }
-#mealList [data-all] { width: 100%; margin-top: 12px; }
+:is(#mealList, [data-was="mealList"]) [data-all] { width: 100%; margin-top: 12px; }
 
 /* v1.25: หัวข้อสรุปบรรทัดเดียว (วันนี้/สัปดาห์นี้) ให้เห็นภาพรวมทันที */
 .sd-headline { margin: 2px 0 16px; padding: 10px 16px; border-radius: 14px; background: var(--primary-soft); color: var(--primary); font-weight: 700; text-align: center; }
@@ -1591,7 +1591,7 @@ html.locked .app-nav { visibility: hidden; }
 .dy-empty { margin: 16px 0; text-align: center; color: var(--ink-2); }
 .dy-more { display: flex; margin: 6px 14px 14px; justify-content: center; } .dy-old { width: 100%; margin-top: 22px; }
 .dy-back { display: inline-flex; margin-bottom: 14px; } .dy-title { margin: 24px 4px 12px; font-size: 1.35rem; } .dy-gap { margin: 14px 4px 24px; color: var(--ink-2); } .dy-list + .card, .dy-list + .kpis { margin-top: 24px; }
-#sumBody > .sd-jump { margin: 0 0 16px; }
+:is(#sumBody, [data-was="sumBody"]) > .sd-jump { margin: 0 0 16px; }
 .range-title.big { font-size: 1.35rem; } .range-title.big small { font-size: .95rem; }
 @media (max-width: 374px) { .dy-bp, .dy-line { grid-template-columns: minmax(64px, .7fr) minmax(0, 1.6fr); } .dy-bp .scene, .dy-line .mascot { display: none; } }
 
@@ -1787,8 +1787,8 @@ html:not([data-red]) .item.high { border-left-color: var(--hi-mark); }
 .bp-t b { font-size: 1.45rem; font-weight: 600; }
 .bp-t small { text-wrap: balance; margin-top: 2px; font: 500 1rem/1.35 var(--font); color: #fff; }
 .bp-arrow { flex: none; width: 28px; height: 28px; }
-#exGo { display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 20px; }
-#exGo .mascot { flex: none; width: 40px; height: 39px; }
+:is(#exGo, [data-was="exGo"]) { display: flex; align-items: center; justify-content: center; gap: 10px; border-radius: 20px; }
+:is(#exGo, [data-was="exGo"]) .mascot { flex: none; width: 40px; height: 39px; }
 @media (max-width: 350px) { .dcard b { font-size: 1rem; white-space: nowrap; } .bp-t b { font-size: 1.25rem; white-space: nowrap; } .bp-arrow { display: none; } .bp-face { width: 58px; height: 58px; } .bp-go .mascot { width: 46px; height: 45px; } .bp-go { gap: 10px; padding: 12px; } }
 @media (min-width: 441px) { .dcard .scene, .mpill .scene, html[data-fs] .mpill .scene { aspect-ratio: 7 / 4; } }
 html[data-fs="xl"] .mpill .scene { aspect-ratio: 8 / 5; }
@@ -2030,7 +2030,7 @@ html.boot #brandBtn { opacity: 0; } /* ระหว่างโลโก้ใ�
 .dr-in { display: grid; gap: 8px; padding: 0 10px 10px; } .dr-in .item { margin: 0; }
 .sl-row { border-bottom: 1px solid var(--line-soft); } .sl-row:last-of-type { border-bottom: 0; }
 .sl-row summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 56px; padding: 6px 0; } .sr-d { flex: 0 0 5.2em; line-height: 1.3; } .sr-d small { display: block; color: var(--ink-2); font-size: .88rem; } .sr-t { flex: 1 1 auto; font-size: 1.1rem; white-space: nowrap; }
-.sr-in { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 0 10px; color: var(--ink-2); } #slList [data-more] { width: 100%; margin-top: 12px; }
+.sr-in { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 0 10px; color: var(--ink-2); } :is(#slList, [data-was="slList"]) [data-more] { width: 100%; margin-top: 12px; }
 @media (max-width: 374px) { .dr-p { grid-auto-flow: row; } .dr-c { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; text-align: right; } .dr-c i { font-size: 1rem; } }
 html:is([data-fs="l"], [data-fs="xl"]) .dr-p { grid-auto-flow: row; } html:is([data-fs="l"], [data-fs="xl"]) .dr-c { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; text-align: right; } html:is([data-fs="l"], [data-fs="xl"]) .dr-c i { font-size: 1rem; }
 .sl-row summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 2px; border: solid var(--primary); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .sl-row[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
@@ -2046,6 +2046,12 @@ html:is([data-fs="l"], [data-fs="xl"]) .dr-p { grid-auto-flow: row; } html:is([d
   .btn, .app-nav a svg, .nav-bp i { transition: transform .28s cubic-bezier(.2, 1.7, .4, 1); } .btn:active { transform: scale(.955); } .nav-bp:active i { transform: scale(.88) rotate(90deg); } .app-nav a:active svg { transform: scale(.82); }
   .modal-back > .modal { animation: wow-pop .42s cubic-bezier(.2, 1.3, .36, 1); }
 }
+/* ภาพหน้าเก่าตอนสลับหน้า (js/app.js takeGhost) */
+.pg-old { position: fixed; z-index: 15; inset: 0; overflow: hidden; pointer-events: none; } .pg-old * { animation: none !important; transition: none !important; }
+.pg-cut, .pg-sheet, .pg-curl, .pg-cast { position: absolute; left: 0; top: 0; transform-origin: 0 0; } .pg-cut, .pg-sheet { overflow: hidden; } .pg-cut, .pg-cut > .pg-sheet { will-change: transform; }
+.pg-sheet.rear { background: #f7fbfd; box-shadow: 0 0 22px 2px rgba(14, 52, 84, .42); }
+.pg-curl { width: 150px; background: linear-gradient(90deg, rgba(20, 58, 88, .34), rgba(20, 58, 88, .1) 7%, rgba(255, 255, 255, .95) 20%, rgba(255, 255, 255, .5) 32%, rgba(20, 58, 88, .15) 62%, rgba(20, 58, 88, .04)); }
+.pg-cast { width: 74px; background: linear-gradient(90deg, rgba(10, 44, 74, .5), rgba(10, 44, 74, .2) 30%, rgba(10, 44, 74, .06) 65%, rgba(10, 44, 74, 0)); will-change: transform, opacity; }
 @keyframes wow-pop { from { transform: translateY(46px) scale(.9); opacity: 0; } }
 
 /* คลิปวัดความดัน */

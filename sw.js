@@ -2,7 +2,7 @@
    - ไฟล์ทั้งชุดของแต่ละเวอร์ชันลงเครื่องพร้อมกันตอนติดตั้ง จึงไม่ปนคนละเวอร์ชัน
    - มีเวอร์ชันใหม่ไหม: หน้าแอปถาม version.json จากเน็ต แล้วผู้ใช้กดปุ่มในป๊อปอัป (js/update.js)
    ออกเวอร์ชันใหม่ → ดูขั้นตอนใน release.md */
-const VERSION = '1.54.0';
+const VERSION = '1.55.0';
 const CACHE = `bplog-${VERSION}`;
 const FILM = 'img/film-tree.mp4', FILMS = 'lek-film-1'; // หนังหน้าอัปเดต เก็บข้ามเวอร์ชัน · เปลี่ยนหนัง → เปลี่ยนเลขที่นี่และใน js/update.js
 const SHELL = [

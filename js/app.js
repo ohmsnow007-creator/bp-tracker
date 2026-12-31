@@ -719,45 +719,97 @@
     return { view: ORDER.includes(n) ? n : 'bp', pos: Math.max(0, ORDER.indexOf(n)) * 10 + Math.max(0, SUBS.indexOf(sub)) + (one ? 0.5 : 0) };
   };
   let at = place();
-  /* เปลี่ยนหน้า: หน้าเก่าจางออกก่อน แล้วหน้าใหม่ค่อยเลื่อนเข้ามา แถบบนกับเมนูอยู่นิ่ง
+  /* เปลี่ยนหน้า: พลิกเหมือนหน้าสมุด (Wow.turn) แถบบนกับเมนูอยู่นิ่ง · เครื่องช้า = หน้าเก่ากับหน้าใหม่เลื่อนต่อกันแทน
+     ปิดลูกเล่น หรือเครื่องตั้งลดการเคลื่อนไหว = หน้าเก่าจางออกก่อน แล้วหน้าใหม่ค่อยเข้ามาแบบเรียบ
      (ไม่ใช้ View Transitions: ทดสอบแล้ว WebKit ของ iPhone หลุดระหว่างสลับหน้า) */
   let uaBack = false, swapT = 0, swapFrom = null, outs = []; // uaBack = ปัดขอบจอย้อนกลับ เครื่องเลื่อนหน้าให้แล้ว ไม่ต้องเลื่อนซ้ำ
   window.addEventListener('popstate', e => { uaBack = !!e.hasUAVisualTransition; });
+  const pageBox = same => (same && ($('#hBody') || $('#sumBody'))) || main;
+  /** ภาพถ่ายของหน้า วางตรงที่เดิมบนจอ เอาไว้พลิกหรือเลื่อนออก (ของจริงถูกวาดเป็นหน้าใหม่ไปแล้ว) */
+  let ghost = null, pushes = [], turning = null;
+  function endPush() { pushes.forEach(a => a.cancel()); pushes = []; if (turning) { turning.stop(); turning = null; } if (ghost) { ghost.remove(); ghost = null; } }
+  function takeGhost(box) {
+    const r = box.getBoundingClientRect(), H = window.innerHeight, copy = box.cloneNode(true);
+    const pick = 'input, select, textarea', now = $$(pick, box), media = 'canvas, video', shown = $$(media, box), kids = [...copy.children];
+    $$(pick, copy).forEach((x, i) => { if (x.type !== 'file') x.value = now[i].value; x.checked = now[i].checked; });
+    [...box.children].forEach((x, i) => { if (x.getBoundingClientRect().top > H) kids[i].hidden = true; }); // ใต้ขอบจอไม่ต้องวาด
+    $$(media, copy).forEach((x, i) => { // ผืนวาดกับคลิป: ก๊อปแล้วว่างเปล่า ต้องวาดภาพที่เห็นอยู่ลงไปเอง
+      const o = shown[i], b = o.getBoundingClientRect(), c = document.createElement('canvas');
+      c.className = o.className; c.width = o.videoWidth || o.width || 1; c.height = o.videoHeight || o.height || 1;
+      c.style.cssText = `${o.style.cssText};width:${b.width}px;height:${b.height}px`;
+      try { c.getContext('2d').drawImage(o, 0, 0, c.width, c.height); } catch { /* ยังไม่มีภาพ */ }
+      x.replaceWith(c);
+    });
+    [copy, ...$$('[id], [name]', copy)].forEach(x => { if (x.id && !x.closest('svg')) { x.dataset.was = x.id; x.removeAttribute('id'); } x.removeAttribute('name'); }); // data-was = ให้สไตล์ที่ผูกกับ id ยังใช้กับภาพถ่ายได้
+    copy.style.cssText = `position:absolute;box-sizing:border-box;margin:0;left:${r.left}px;top:${r.top}px;width:${r.width}px;max-width:none`;
+    return copy;
+  }
+  /** กรอบของหน้ากระดาษ: ใต้แถบบน (หรือใต้แท็บย่อย) ถึงขอบบนของเมนูล่าง */
+  function pageArea(box) {
+    const nav = $('.app-nav').getBoundingClientRect(), top = Math.max(0, box.getBoundingClientRect().top), H = window.innerHeight;
+    return { top, height: (nav.height && nav.top > H / 2 ? nav.top : H) - top, width: document.documentElement.clientWidth };
+  }
   function swapPage(from, to, draw) {
-    const plain = uaBack || $('.logo-zoom') || !main.animate || document.hidden, first = swapFrom || from; uaBack = false;
+    const busy = uaBack || $('.logo-zoom') || !main.animate || document.hidden;
+    if (!busy && Wow.ok() && from.pos !== to.pos) {
+      clearTimeout(swapT); outs.forEach(x => x.cancel()); outs = []; swapFrom = null; endPush(); // แตะซ้ำกลางทาง = จบอันเก่าทันที
+      const same = from.view === to.view, y = window.scrollY, old = takeGhost(pageBox(same)); draw();
+      const box = pageBox(same), area = pageArea(box), book = !window.slowPhone && area.height > 200, g = ghost = document.createElement('div');
+      g.className = 'pg-old no-print'; g.inert = true; g.setAttribute('aria-hidden', 'true');
+      if (book) {
+        const back = to.pos < from.pos; // ย้อนกลับ = หน้าก่อนหน้าพลิกกลับมาทับ
+        turning = Wow.turn(g, { old, oldY: y, next: back ? takeGhost(box) : null, area, done: () => { if (ghost === g) endPush(); } });
+        main.after(g); whenCalm(() => { if (ghost === g) turning.play(); }); arrive(to, same);
+      } else { g.append(old); main.after(g); slideIn(from, to, g); }
+      Wow.reveal(main);
+      return;
+    }
+    endPush();
+    const plain = busy, first = swapFrom || from; uaBack = false;
     clearTimeout(swapT);
-    const show = slide => { draw(); outs.forEach(x => x.cancel()); outs = []; swapFrom = null; main.style.transformOrigin = ''; if (slide && first.pos !== to.pos) slideIn(first, to); Wow.reveal(main); };
+    const show = slide => { draw(); outs.forEach(x => x.cancel()); outs = []; swapFrom = null; if (slide && first.pos !== to.pos) slideIn(first, to); Wow.reveal(main); };
     if (plain || from.pos === to.pos) { show(false); return; }
     if (from.view === to.view && !swapFrom) { show(true); return; }
     if (!swapFrom) {
-      const s = to.pos > from.pos ? -1 : 1, x = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : s * 14, wow = Wow.ok();
-      main.style.transformOrigin = wow ? `50% ${window.scrollY + window.innerHeight * 0.45}px` : ''; // หมุนรอบกลางจอ ไม่ใช่กลางหน้ายาวๆ
-      outs = [main].map(el => el.animate([{ opacity: 1, transform: wow ? 'perspective(1000px)' : 'none' }, { opacity: 0, transform: wow ? `perspective(1000px) translate3d(${s * 34}px, 0, -120px) rotateY(${s * -9}deg)` : `translate3d(${x}px, 0, 0)` }], { duration: 110, easing: 'ease-in', fill: 'forwards' }));
+      const s = to.pos > from.pos ? -1 : 1, x = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : s * 14;
+      outs = [main].map(el => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(${x}px, 0, 0)` }], { duration: 110, easing: 'ease-in', fill: 'forwards' }));
     }
     swapFrom = first; swapT = setTimeout(show, 112, true); // แตะเมนูรัวๆ = วาดเฉพาะหน้าสุดท้าย
   }
-  function slideIn(from, to) {
+  /** old = ภาพหน้าเก่าที่ต้องเลื่อนออกไปพร้อมกัน (ไม่มี = เข้ามาแบบเรียบ) */
+  function slideIn(from, to, old) {
     if (!main.animate) return;
     const same = from.view === to.view, dir = to.pos > from.pos ? 1 : -1;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, wow = Wow.ok();
-    // การ์ดเลื่อนตามกันเข้ามาทีละใบ · ใบที่อยู่เลยขอบจอไม่ต้องขยับ
-    const box = same ? $('#hBody') || $('#sumBody') || main : main, H = window.innerHeight;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, W = window.innerWidth;
+    // เลื่อนทีละการ์ด ไม่เลื่อนทั้งหน้ายาวๆ · ใบที่อยู่เลยขอบจอไม่ต้องขยับ
+    const box = pageBox(same), H = window.innerHeight;
     const kids = still ? [] : [...box.children].flatMap(x => (x.id && /Body$/.test(x.id) ? [...x.children] : [x])).flatMap(x => (x.matches('.dy-list') ? [...x.children] : [x])).filter(x => { const r = x.getBoundingClientRect(); return r.height && r.top < H; });
-    const els = kids.length ? kids : [box], tops = wow ? els.map(Wow.pivot) : [];
+    const els = kids.length ? kids : [box], PUSH = { duration: 380, easing: 'cubic-bezier(.24, .82, .3, 1)' };
     const anims = els.map((el, i) => el.animate(
-      wow ? Wow.flipIn(dir, tops[i]) : [{ opacity: 0, transform: still ? 'none' : `translate3d(${dir * 44}px, 0, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
-      { duration: still ? 160 : wow ? 680 : 460, delay: Math.min(i, 5) * (wow ? 70 : 48), easing: wow ? 'cubic-bezier(.2, 1.12, .36, 1)' : 'cubic-bezier(.16, .84, .28, 1)', fill: 'backwards' }));
-    // ให้เบราว์เซอร์วาดหน้าใหม่ให้เสร็จก่อน แล้วค่อยเริ่มเลื่อน จะได้ไม่สะดุดกลางทาง
+      [{ opacity: 0, transform: still ? 'none' : `translate3d(${dir * (old ? W : 44)}px, 0, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      old ? { ...PUSH, fill: 'backwards' } : { duration: still ? 160 : 460, delay: Math.min(i, 5) * 48, easing: 'cubic-bezier(.16, .84, .28, 1)', fill: 'backwards' }));
+    if (old) {
+      const out = old.animate([{ opacity: 1, transform: 'translate3d(0, 0, 0)' }, { opacity: 0, transform: `translate3d(${-dir * W}px, 0, 0)` }], { ...PUSH, fill: 'both' });
+      anims.push(out); pushes = anims; out.onfinish = () => { if (ghost === old) endPush(); };
+    }
     anims.forEach(a => a.pause());
-    let gone = false;
-    const go = () => { if (!gone) { gone = true; anims.forEach(a => a.play()); } };
-    let last = 0, calm = 0;
+    whenCalm(() => { if (old && ghost !== old) return; anims.forEach(a => a.play()); if (old) setTimeout(() => { if (ghost === old) endPush(); }, PUSH.duration + 400); }); // เครื่องสะดุด: หน้าเก่าต้องไม่ค้าง
+    arrive(to, same);
+  }
+  /** ให้เบราว์เซอร์วาดหน้าใหม่ให้เสร็จก่อน แล้วค่อยเริ่มขยับ จะได้ไม่สะดุดกลางทาง */
+  function whenCalm(start) {
+    let gone = false, last = 0, calm = 0;
+    const go = () => { if (!gone) { gone = true; start(); } };
     const wait = t => {
       calm = last && t - last < 40 ? calm + 1 : 0; last = t;
       if (calm >= 1) go(); else if (!gone) requestAnimationFrame(wait);
     };
     requestAnimationFrame(wait);
     setTimeout(go, 120); // เครื่องช้าหรือโหมดประหยัดไฟ: ไม่รอนาน จอจะได้ไม่ว่าง
+  }
+  /** ไอคอนเมนูเด้ง + การ์ตูนประจำหน้ากระโดดไปที่ของมัน */
+  function arrive(to, same) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const icon = !same && !still && $('.app-nav a.active svg');
     if (!same) { const nav = $(to.view === 'bp' ? '#navBP i' : '.app-nav a.active'), key = to.view === 'health' ? healthTab : to.view; if (nav) Wow.leap($('svg', nav) || nav, use().buddy ? $('.hero-pal') : null, (HEROES[key] || HEROES.bp).who, key); }
     if (icon) icon.animate([{ transform: 'scale(.88)' }, { transform: 'scale(1.08)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });

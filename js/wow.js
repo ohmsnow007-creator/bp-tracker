@@ -1,4 +1,4 @@
-/* ลูกเล่นและอนิเมชันของแอป: โลโก้กอดกันตอนเปิด · บินทะลุเมฆตอนเข้าหน้าหลัก · การ์ดพลิกตอนเปลี่ยนหน้า · แตะแล้วมีของเด้ง
+/* ลูกเล่นและอนิเมชันของแอป: โลโก้กอดกันตอนเปิด · บินทะลุเมฆตอนเข้าหน้าหลัก · พลิกหน้าสมุดตอนเปลี่ยนหน้า · แตะแล้วมีของเด้ง
    ใช้เฉพาะ transform/opacity กับผืนวาดเดียว จบแล้วลบทิ้ง ไม่กินแบต
    ปิดเองเมื่อเครื่องตั้ง "ลดการเคลื่อนไหว" หรือผู้ใช้ปิด "ลูกเล่น" ในตั้งค่า (Wow.off กำหนดจาก app.js) */
 const Wow = (() => {
@@ -129,9 +129,36 @@ const Wow = (() => {
   /** ชิ้นส่วนของหน้าเด้งขึ้นมาทีละใบ */
   const rise = (els, wait = 0) => els.map(el => [el, pivot(el)]).forEach(([el, o], i) => el.animate([{ opacity: 0, transformOrigin: o, transform: 'perspective(1000px) translate3d(0, 110px, 0) rotateX(-24deg) scale(.9)' }, { opacity: 1, offset: 0.4 }, { opacity: 1, transformOrigin: o, transform: 'perspective(1000px) translate3d(0, 0, 0) rotateX(0deg) scale(1)' }], { duration: 820, delay: wait + i * 85, easing: 'cubic-bezier(.2, 1.18, .36, 1)', fill: 'backwards' }));
 
-  /* ---------- เปลี่ยนหน้า: การ์ดพลิกเข้ามา + การ์ตูนประจำหน้ากระโดดจากเมนูไปที่ของมัน ---------- */
+  /* ---------- เปลี่ยนหน้า: การ์ตูนประจำหน้ากระโดดจากเมนูไปที่ของมัน ---------- */
   const HUE = { meals: '#4cc38a', sleep: '#7d6ff0', labs: '#ff6177', summary: '#19b5c4', report: '#2f8fe0', settings: '#f5a94b', card: '#f5a94b', bp: '#2f9be8' };
-  const flipIn = (dir, o) => [{ opacity: 0, transformOrigin: o, transform: `perspective(900px) translate3d(${dir * 96}px, 18px, 0) rotateY(${dir * -34}deg) scale(.9)` }, { opacity: 1, offset: 0.45 }, { opacity: 1, transformOrigin: o, transform: 'perspective(900px) translate3d(0, 0, 0) rotateY(0deg) scale(1)' }];
+  /* ---------- พลิกหน้าสมุด ----------
+     รอยพับเป็นเส้นเอียงที่วิ่งข้ามหน้า: ด้านซ้ายของเส้น = หน้ากระดาษที่ยังราบ · อีกด้านถูกพับกลับมาเห็นด้านหลัง (ภาพกลับด้านจางๆ)
+     ตัดด้วยกล่อง overflow ที่หมุนตามรอยพับ ขยับแต่ transform จึงลื่นบนมือถือ
+     old = หน้าเก่า · next = หน้าใหม่ (ใส่เฉพาะตอนย้อนกลับ: หน้าใหม่พลิกกลับมาทับหน้าเก่า) */
+  const TURN = 760, ease = x => (x < 0.5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2) * 0.7 + x * 0.3;
+  function turn(stage, { old, oldY, next, area, done }) {
+    const w = area.width, h = area.height, bw = w * 1.7 + h * 0.3, bh = h * 1.5 + w * 0.6, body = getComputedStyle(document.body), box = (c, ...kids) => { const d = document.createElement('div'); d.className = c; d.append(...kids); return d; };
+    const sheet = (page, y, c = '') => { // กระดาษเต็มหน้า สีเดียวกับพื้นแอป
+      const s = box(`pg-sheet ${c}`, page); s.style.cssText = `width:${w}px;height:${h}px`; if (!c) s.style.background = `${body.backgroundColor} ${body.backgroundImage} 0 ${-area.top - y}px / 100% 4000px no-repeat`;
+      page.style.top = `${parseFloat(page.style.top) - area.top}px`; return s;
+    };
+    stage.style.cssText = `top:${area.top}px;height:${h}px;width:${w}px`;
+    const page = next || old, mirror = page.cloneNode(true); mirror.style.opacity = 0.13; mirror.style.top = page.style.top;
+    if (next) stage.append(sheet(old, oldY));
+    const front = sheet(page, next ? 0 : oldY), rear = sheet(mirror, 0, 'rear'), curl = box('pg-curl'), cast = box('pg-cast'), cut = box('pg-cut', front), flap = box('pg-cut', rear);
+    rear.append(curl); [cut, flap].forEach(e => { e.style.width = `${bw}px`; e.style.height = `${bh}px`; }); [curl, cast].forEach(e => { e.style.height = `${bh}px`; }); stage.append(cast, cut, flap);
+    const at = f => { // f: 1 = ยังไม่พลิก → 0 = พลิกพ้นหน้าแล้ว
+      const a = 0.02 + 0.5 * f ** 1.5, c = Math.cos(a), s = Math.sin(a), d = f * (w * c + h * s), x = (d - h / 2 * s) / c, deg = a * 180 / Math.PI, to = `translate(${x.toFixed(2)}px, ${h / 2}px) rotate(${deg.toFixed(3)}deg)`, back = `rotate(${(-deg).toFixed(3)}deg) translate(${(-x).toFixed(2)}px, ${-h / 2}px)`, lift = Math.sin(Math.PI * Math.min(1, Math.max(0, f))) ** 0.6;
+      cut.style.transform = flap.style.transform = `${to} translate(${-bw}px, ${-bh / 2}px)`;
+      front.style.transform = `translate(${bw}px, ${bh / 2}px) ${back}`; rear.style.transform = `translate(${bw}px, ${bh / 2}px) scaleX(-1) ${back}`;
+      curl.style.transform = `${to} translate(0, ${-bh / 2}px)`; cast.style.transform = `${to} translate(0, ${-bh / 2}px) scaleX(${(0.25 + lift * 0.75).toFixed(3)})`; cast.style.opacity = lift.toFixed(3);
+    };
+    let on = true, prev = 0, ran = 0, dog = 0;
+    const end = () => { if (on) { on = false; clearTimeout(dog); done(); } };
+    const step = t => { if (!on) return; ran += prev ? Math.min(t - prev, 34) : 0; prev = t; const p = Math.min(1, ran / TURN); /* เครื่องสะดุด = พลิกต่อจากเดิม ไม่กระโดดข้าม */ at(next ? ease(p) : 1 - ease(p)); if (p < 1) requestAnimationFrame(step); else end(); };
+    at(next ? 0 : 1);
+    return { play() { requestAnimationFrame(step); dog = setTimeout(end, TURN + 1400); }, stop() { on = false; clearTimeout(dog); }, at };
+  }
   function leap(icon, pal, who, key) {
     if (!ok() || !icon) return;
     const [x, y] = mid(icon), c = document.createElement('i'), D = 640; c.className = 'wow-wave no-print'; c.style.cssText = `left:${x}px;top:${y}px;background:${HUE[key] || HUE.bp}`; document.body.append(c);
@@ -163,5 +190,5 @@ const Wow = (() => {
     burst(x, y - r.height * 0.2, hit[1], { n: 12, v: 260, size: 0.85 });
   });
 
-  return Object.assign(api, { ok, burst, party, hug, HUG, clouds, prep, pivot, rise, flipIn, leap, reveal, mid, SPRING });
+  return Object.assign(api, { ok, burst, party, hug, HUG, clouds, prep, pivot, rise, turn, leap, reveal, mid, SPRING });
 })();
