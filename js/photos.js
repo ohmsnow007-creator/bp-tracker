@@ -59,7 +59,7 @@ const Photos = (() => {
 
 /* คลิปวัดความดัน: ไฟล์ที่คนไข้แนบเอง เก็บใน IndexedDB ของเครื่องนี้เท่านั้น ใช้ id เดียวกับผลวัด ไม่ส่งออกไปไหน */
 const Clips = (() => {
-  const DB = 'bplog-clips', STORE = 'clips', MAX_SEC = 15, MAX_MB = 150;
+  const DB = 'bplog-clips', STORE = 'clips', MAX_SEC = 120, MAX_MB = 400, RAW_MB = 150;
   const ids = new Set();
   let dbp = null;
   const fail = msg => Object.assign(new Error(msg), { say: msg });
@@ -105,7 +105,7 @@ const Clips = (() => {
       if (file.type && !file.type.startsWith('video/')) throw fail('ไฟล์นี้ไม่ใช่คลิปวิดีโอ');
       if (file.size > MAX_MB * 1e6) throw fail('คลิปใหญ่เกินไป ลองถ่ายใหม่ให้สั้นลง');
       const sec = await probe(file);
-      if (Number.isFinite(sec) && sec >= MAX_SEC + 1) throw fail(`คลิปยาวเกิน ${MAX_SEC} วินาที ถ่ายเฉพาะหน้าจอเครื่องวัดก็พอ`);
+      if (Number.isFinite(sec) && sec >= MAX_SEC + 1) throw fail(`คลิปยาวเกิน ${MAX_SEC / 60} นาที เลือกคลิปที่สั้นกว่านี้`);
       // เหลือที่ว่างไว้ให้ข้อมูลสุขภาพเสมอ
       const e = await (navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(() => null) : null);
       const full = fail('พื้นที่ในเครื่องไม่พอ ลบคลิปเก่าก่อน');
@@ -113,7 +113,8 @@ const Clips = (() => {
       try { await tx('readwrite', s => s.put(file, id)); }
       catch (err) {
         if (err && err.name === 'QuotaExceededError') throw full;
-        // บางเครื่องเก็บไฟล์ตรงๆ ไม่ได้ → เก็บเป็นข้อมูลดิบแทน
+        // บางเครื่องเก็บไฟล์ตรงๆ ไม่ได้ → เก็บเป็นข้อมูลดิบแทน (ต้องโหลดทั้งไฟล์เข้าแรม คลิปใหญ่มากแอปจะเด้ง)
+        if (file.size > RAW_MB * 1e6) throw fail('เครื่องนี้เก็บคลิปใหญ่ขนาดนี้ไม่ได้ ลองถ่ายให้สั้นลง');
         try { const buf = await file.arrayBuffer(); await tx('readwrite', s => s.put({ buf, type: file.type }, id)); }
         catch { throw fail('เก็บคลิปไม่ได้ ลองอีกครั้ง'); }
       }
