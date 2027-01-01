@@ -2046,6 +2046,17 @@ html:is([data-fs="l"], [data-fs="xl"]) .dr-p { grid-auto-flow: row; } html:is([d
   .btn, .app-nav a svg, .nav-bp i { transition: transform .28s cubic-bezier(.2, 1.7, .4, 1); } .btn:active { transform: scale(.955); } .nav-bp:active i { transform: scale(.88) rotate(90deg); } .app-nav a:active svg { transform: scale(.82); }
   .modal-back > .modal { animation: wow-pop .42s cubic-bezier(.2, 1.3, .36, 1); }
 }
+/* ปุ่มวัดความดัน: สีฟ้าแผ่จากปุ่ม วงแหวนหมุนรอบหัวใจ แล้วเปิดหน้าต่าง (js/wow.js ring) */
+.rg { position: fixed; inset: 0; z-index: 101; overflow: hidden; touch-action: none; } .rg.out { pointer-events: none; }
+.rg > * { position: absolute; } .rg-dim { inset: 0; background: rgba(11, 31, 38, .6); }
+.rg-wave { width: 200px; height: 200px; margin: -100px; border-radius: 50%; background: #0b7fd0; } .rg-wave.lt { background: #7cc8f5; }
+.rg-disc { left: calc(50% - 114px); top: calc(50% - 114px); width: 228px; height: 228px; border-radius: 50%; box-shadow: 0 18px 44px rgba(4, 30, 54, .34); }
+.rg-disc .tr, .rg-disc .arc { fill: none; stroke: #cfe6f6; stroke-width: 13; } .rg-disc .arc { stroke: #0b7fd0; stroke-linecap: round; stroke-dasharray: 628.4; stroke-dashoffset: 628.4; }
+.rg-pal { left: calc(50% - 62px); top: calc(50% - 60px); width: 124px; height: 120px; } .rg-pal .mascot { display: block; width: 100%; height: 100%; }
+.modal-back.rg-in > .modal { animation: rg-in .4s ease-out; } .rg-in h2, .rg-in .rt-tips li, .rg-in .modal-actions { animation: rg-up .3s .1s ease-out backwards; }
+.rg-in li:nth-child(2) { animation-delay: .15s; } .rg-in li:nth-child(3) { animation-delay: .2s; } .rg-in .modal-actions { animation-delay: .24s; }
+@keyframes rg-in { from { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.02); opacity: 1; } }
+@keyframes rg-up { from { transform: translateY(16px); opacity: 0; } }
 /* ภาพหน้าเก่าตอนสลับหน้า (js/app.js takeGhost) */
 .pg-old { position: fixed; z-index: 15; inset: 0; overflow: hidden; pointer-events: none; } .pg-old * { animation: none !important; transition: none !important; }
 .pg-cut, .pg-sheet, .pg-curl, .pg-cast { position: absolute; left: 0; top: 0; transform-origin: 0 0; } .pg-cut, .pg-sheet { overflow: hidden; } .pg-cut, .pg-cut > .pg-sheet { will-change: transform; }

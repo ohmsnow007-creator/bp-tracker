@@ -172,6 +172,36 @@ const Wow = (() => {
     setTimeout(() => { if (!el.isConnected) return; el.remove(); pal.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16, .82)', offset: 0.25 }, { transform: 'scale(.94, 1.1)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); burst(r.left + r.width / 2, r.top + 14, 'love', { n: 8, v: 200, up: 130, size: 0.7, life: 0.8 }); }, D);
   }
 
+  /* ---------- ปุ่มวัดความดัน: หัวใจกระโดดมากลางจอ วงแหวนหมุนครบรอบ แล้วเปิดเป็นหน้าต่าง ---------- */
+  let ringOff = null;
+  /** from = ของที่หัวใจออกมา · swap = กดจากหน้าอื่น: สีฟ้าแผ่จากปุ่มจนเต็มจอ แล้วค่อยเปลี่ยนหน้าข้างใต้ (คืน Promise) · open = เปิดหน้าต่าง */
+  async function ring({ from, face, swap, open }) {
+    if (ringOff) return;
+    const [x, y] = mid(from), W = innerWidth, H = innerHeight, X = W / 2, Y = H / 2, far = Math.hypot(Math.max(x, W - x), Math.max(y, H - y)) / 100 + 0.2;
+    const el = document.createElement('div'); el.className = 'rg no-print'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = `<i class="rg-dim"></i>${swap ? '<i class="rg-wave lt"></i><i class="rg-wave"></i>' : ''}<svg class="rg-disc" viewBox="0 0 228 228"><circle cx="114" cy="114" r="114" fill="#f4faff"/><circle class="tr" cx="114" cy="114" r="100"/><circle class="arc" cx="114" cy="114" r="100" transform="rotate(-90 114 114)"/></svg><span class="rg-pal">${Mascot('heart')}</span>`;
+    const $ = s => el.querySelector(s), run = [], stop = () => { ringOff = null; run.forEach(a => a.cancel()); el.remove(); };
+    const move = (e, k, o) => { const a = e.animate(k, { fill: 'both', ...o }); run.push(a); return a; };
+    const end = a => new Promise(r => { const t = a.effect.getTiming(); a.onfinish = r; setTimeout(r, t.delay + t.duration + 500); }); // จอไม่ขยับ: ไม่ค้างรอ
+    ringOff = stop; document.body.append(el);
+    const late = swap ? 130 : 0, dx = x - X, dy = y - Y, s = face ? face.getBoundingClientRect().width / 124 : 0.25;
+    if (face) run.push(face.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1500 }));
+    move($('.rg-pal'), [{ transform: `translate3d(${dx}px, ${dy}px, 0) scale(${s})` }, { transform: `translate3d(${dx * 0.45}px, ${dy * 0.4 - 60}px, 0) scale(${(s + 1.15) / 2}) rotate(-7deg)`, offset: 0.55 }, { transform: 'none' }], { delay: late, duration: 420, easing: 'cubic-bezier(.3, .1, .25, 1)' });
+    move($('.rg-disc'), [{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1.05)', offset: 0.7 }, { opacity: 1, transform: 'none' }], { delay: late + 60, duration: 340, easing: 'ease-out' });
+    const dim = move($('.rg-dim'), [{ opacity: 0 }, { opacity: 1 }], swap ? { delay: 420, duration: 1 } : { duration: 300 });
+    if (swap) {
+      const wave = [...el.querySelectorAll('.rg-wave')].map((w, i) => { w.style.left = `${x}px`; w.style.top = `${y}px`; return move(w, [{ transform: 'scale(.05)' }, { transform: `scale(${far})` }], { delay: i * 70, duration: 400, easing: 'cubic-bezier(.45, .05, .5, 1)' }); });
+      await end(wave[1]); if (ringOff !== stop) return;
+      await swap(); if (ringOff !== stop) return;
+      await new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 200); }); if (ringOff !== stop) return; // หน้าใหม่วาดเสร็จใต้สีฟ้าก่อน
+      dim.finish(); el.querySelectorAll('.rg-wave').forEach(w => move(w, [{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-in-out' }));
+    }
+    await end(move($('.arc'), [{ strokeDashoffset: 628.4 }, { strokeDashoffset: 0 }], { delay: swap ? 0 : 300, duration: swap ? 660 : 720, easing: 'cubic-bezier(.45, .05, .3, 1)' })); if (ringOff !== stop) return;
+    el.classList.add('out'); if (!open()) { stop(); return; } // ฉากมืดของหน้าต่างมาแทนพอดี
+    $('.rg-dim').remove(); move($('.rg-pal'), [{ opacity: 1 }, { opacity: 0 }], { duration: 160 });
+    await end(move($('.rg-disc'), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.5)' }], { duration: 260 })); if (ringOff === stop) stop();
+  }
+
   /* ---------- เลื่อนลงไปเจอการ์ดใหม่ → การ์ดเด้งขึ้นมารับ (ไม่ซ่อนข้อความ) ---------- */
   let io = null;
   function reveal(box) {
@@ -190,5 +220,5 @@ const Wow = (() => {
     burst(x, y - r.height * 0.2, hit[1], { n: 12, v: 260, size: 0.85 });
   });
 
-  return Object.assign(api, { ok, burst, party, hug, HUG, clouds, prep, pivot, rise, turn, leap, reveal, mid, SPRING });
+  return Object.assign(api, { ok, burst, party, hug, HUG, clouds, prep, pivot, rise, turn, leap, ring, unring: () => ringOff && ringOff(), reveal, mid, SPRING });
 })();

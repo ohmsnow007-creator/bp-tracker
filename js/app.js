@@ -722,6 +722,7 @@
   /* เปลี่ยนหน้า: พลิกเหมือนหน้าสมุด (Wow.turn) แถบบนกับเมนูอยู่นิ่ง · เครื่องช้า = หน้าเก่ากับหน้าใหม่เลื่อนต่อกันแทน
      ปิดลูกเล่น หรือเครื่องตั้งลดการเคลื่อนไหว = หน้าเก่าจางออกก่อน แล้วหน้าใหม่ค่อยเข้ามาแบบเรียบ
      (ไม่ใช้ View Transitions: ทดสอบแล้ว WebKit ของ iPhone หลุดระหว่างสลับหน้า) */
+  let noTurn = false; // กดวัดความดันจากหน้าอื่น: เปลี่ยนหน้าใต้สีฟ้า ไม่พลิกสมุด (Wow.ring)
   let uaBack = false, swapT = 0, swapFrom = null, outs = []; // uaBack = ปัดขอบจอย้อนกลับ เครื่องเลื่อนหน้าให้แล้ว ไม่ต้องเลื่อนซ้ำ
   window.addEventListener('popstate', e => { uaBack = !!e.hasUAVisualTransition; });
   const pageBox = same => (same && ($('#hBody') || $('#sumBody'))) || main;
@@ -757,7 +758,7 @@
     return { top, height: (nav.height && nav.top > H / 2 ? nav.top : H) - top, width: document.documentElement.clientWidth };
   }
   function swapPage(from, to, draw) {
-    const busy = uaBack || $('.logo-zoom') || !main.animate || document.hidden;
+    const busy = noTurn || uaBack || $('.logo-zoom') || !main.animate || document.hidden;
     if (!busy && Wow.ok() && from.pos !== to.pos) {
       clearTimeout(swapT); outs.forEach(x => x.cancel()); outs = []; swapFrom = null; endPush(); // แตะซ้ำกลางทาง = จบอันเก่าทันที
       const same = from.view === to.view, y = window.scrollY, old = takeGhost(pageBox(same)); draw();
@@ -837,6 +838,7 @@
   });
   document.addEventListener('pointerdown', () => { if ($('.modal-back')) guard(); }, true);
   window.addEventListener('hashchange', () => {
+    if (!noTurn) Wow.unring(); // กดย้อนกลับระหว่างวงแหวนหมุน = ไม่เปิดหน้าต่าง
     // ปุ่มย้อนกลับของเครื่องตอนมีป๊อปอัปเปิดอยู่ → ปิดป๊อปอัป อยู่หน้าเดิม ค่าที่กรอกไม่หาย
     const pop = $$('.modal-back').pop(); // ตัวบนสุด
     if (pop) {
@@ -896,7 +898,7 @@
     if (use().bmi) {
       $('.bp-start', el).closest('.card').insertAdjacentHTML('afterend', bmiCard());
     }
-    $('#bpGo', el).addEventListener('click', askRest);
+    $('#bpGo', el).addEventListener('click', () => startBP($('#bpGo .bp-face')));
     $('#exGo', el)?.addEventListener('click', () => bpForm(null, true));
 
     const [bpD, mtD] = [byDay(S.list('bp')), byDay(S.list('metrics'))];
@@ -937,15 +939,23 @@
   /** ก่อนวัด: เตือนให้นั่งพัก 5 นาที → ตกลง → กรอกค่า */
   const GONE = 'รายการนี้ถูกลบไปแล้วในอีกหน้าต่าง จึงไม่ได้แก้';
   /** ปุ่มฟ้ากลางเมนู: ไปหน้าหลักแล้วเริ่มวัดความดัน */
-  $('#navBP').addEventListener('click', () => {
-    if (/^#\/bp|^$/.test(location.hash)) { askRest(); return; }
-    window.addEventListener('hashchange', () => setTimeout(askRest, 420), { once: true });
-    location.hash = '#/bp';
-  });
-  function askRest() {
+  $('#navBP').addEventListener('click', () => startBP());
+  const onHome = () => /^#\/bp|^$/.test(location.hash);
+  /** กดวัดความดัน: วงแหวนหมุนครบรอบแล้วเปิดหน้าต่าง · face = รูปหัวใจบนปุ่มใหญ่ (ไม่มี = ปุ่มบวกที่เมนู) · ปิดลูกเล่น = เปิดเลย */
+  function startBP(face) {
+    const home = onHome(), toHome = then => { window.addEventListener('hashchange', then, { once: true }); location.hash = '#/bp'; };
+    if ((home || Wow.ok()) && $('.modal-back')) { askRest(); return; }
+    if (!Wow.ok()) { if (home) askRest(); else toHome(() => setTimeout(askRest, 420)); return; }
+    Wow.ring({
+      from: face || $('#navBP i'), face,
+      swap: home ? null : () => new Promise(ok => { noTurn = true; toHome(() => { noTurn = false; ok(); }); }),
+      open: () => { if (!onHome() || $('.modal-back, #lock')) return false; askRest('rg-in'); return true; },
+    });
+  }
+  function askRest(how = '') {
     if ($('.modal-back')) { toast('ปิดหน้าต่างที่เปิดอยู่ก่อน', 'warn'); return; }
     const box = document.createElement('div');
-    box.className = 'modal-back';
+    box.className = `modal-back ${how}`;
     const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
     box.innerHTML = `<div class="modal ask rest" role="dialog" aria-modal="true" aria-labelledby="rtTitle">
         <div class="rt-top"><span class="rt-pal">${Mascot('heart')}</span></div>
@@ -3715,7 +3725,7 @@
 
   /* ---------------- กรอกค้างอยู่ไหม / กลับมาเปิดแอปหลังพักไว้นาน ---------------- */
   main.addEventListener('input', () => { dirty = true; });
-  window.BPBusy = () => dirty || !!mealDraft.editing || mealDraft.items.length > 0 || !!clipBusy || !!$('.modal-back, .logo-zoom, #intro');
+  window.BPBusy = () => dirty || !!mealDraft.editing || mealDraft.items.length > 0 || !!clipBusy || !!$('.modal-back, .logo-zoom, .rg, #intro');
   window.addEventListener('bplog-full', () => setTimeout(() => toast('พื้นที่ในเครื่องเต็ม บันทึกไม่ได้ ลองลบรูปหรือแอปที่ไม่ใช้', 'warn')));
   // อีกหน้าต่างบันทึกข้อมูล → ใช้ข้อมูลล่าสุด
   window.addEventListener('storage', e => { if (e.key === 'bplog.v1' && S.sync() && !window.BPBusy()) render(); });
