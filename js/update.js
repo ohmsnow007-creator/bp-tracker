@@ -1,9 +1,10 @@
 /* ระบบอัปเดต (ไม่ต้องปิดแอป)
    1) มีเวอร์ชันใหม่ → ป๊อปอัปบอกเลขเวอร์ชัน + รายละเอียด → กด "เริ่มอัปเดต"
       → ฉากปลูกต้นไม้ 3 มิติเล่นระหว่างโหลดไฟล์จริง (ราว 9 วินาที เน็ตช้าก็รอจนเสร็จ)
+      หนังเล่นจบ = อัปเดตเสร็จ · ปิดแอปก่อนหนังจบ = ยังเป็นเวอร์ชันเดิม เปิดใหม่ต้องกดอัปเดตอีกครั้ง (sw.js LIVE)
    2) โหลดเวอร์ชันใหม่ในหน้าเดิม → แถบแจ้งด้านบน "อัปเดตเสร็จแล้ว" หายเอง ใช้แอปต่อได้เลยไม่ต้องกด */
 (() => {
-  const APP_VERSION = '1.56.0';
+  const APP_VERSION = '1.57.0';
   window.APP_VERSION = APP_VERSION;
   const SEEN = 'bplog.seenVersion';
 
@@ -42,6 +43,9 @@
   /* ---------- ฉากปลูกต้นไม้ 3 มิติระหว่างอัปเดต (img/film-tree.mp4): รดน้ำ → โต → ออกดอก → กลีบรวมเป็นโลโก้
      โหลดยังไม่เสร็จ หนังหยุดรอที่ต้นไม้ออกดอกเต็มต้น (HOLD) · เล่นหนังไม่ได้ = ภาพนิ่งต้นไม้ที่โตแล้ว */
   const FLY_MS = 5600, HOLD = 5.6;
+  /** หนังจบแล้ว = เครื่องนี้ใช้เวอร์ชันนี้ตั้งแต่นี้ไป (LIVE ใน sw.js) */
+  const useVersion = async v => { try { await (await caches.open('lek-live')).put('version', new Response(v)); } catch { /* sw.js จดให้ตอนเปิดหน้าใหม่ */ } };
+  const have = async v => (await caches.has('bplog-' + v)) && !!await (await caches.open('bplog-' + v)).match('index.html', { ignoreSearch: true }); // ไฟล์ลงครบทั้งชุดแล้ว
   const wait = ms => new Promise(r => setTimeout(r, ms));
   let film = null; // หนังโหลดรอไว้ตั้งแต่ป๊อปอัปเด้ง (Promise ของที่อยู่ไฟล์ · null = โหลดไม่ได้)
   const readyFilm = () => film || (film = Film.load('tree').catch(() => { film = null; return null; }));
@@ -56,67 +60,54 @@
     box.className = 'modal-back up-fly no-print';
     if (from) { box.style.setProperty('--x', `${from.left + from.width / 2}px`); box.style.setProperty('--y', `${from.top + from.height / 2}px`); }
     box.innerHTML = `<div class="u3-sky" aria-hidden="true"><canvas class="u3-side" width="48" height="30"></canvas><img class="u3-pic" src="img/tree-${still ? 'full' : 'start'}.webp" alt=""></div>
-      <div class="u3-txt"><b role="status">กำลังอัปเดต</b><span class="u3-bar" aria-hidden="true"><i></i></span><span class="u3-pct" aria-hidden="true"></span></div>
+      <b class="u3-txt" role="status">กำลังอัปเดต</b>
       <div class="logo-zoom u3-logo" aria-hidden="true"><i class="lz-bg"></i><span class="lz-group"><span class="lz-logo">${document.querySelector('#brandBtn svg').outerHTML}</span><b class="lz-name">LEK Health</b></span></div>`;
     const sky = box.querySelector('.u3-sky'), pic = box.querySelector('.u3-pic'), side = box.querySelector('.u3-side'), sg = side.getContext('2d');
     // จอกว้าง (แท็บเล็ต คอม): หนังเต็มความสูงอยู่กลางจอ สองข้างเป็นสีเดียวกับหนังแบบเบลอ
     const wide = box.clientWidth > box.clientHeight * 0.62; box.classList.toggle('wide', wide);
     const v = still ? null : Film.element();
     let url = '', live = false, freed = false;
+    /** รอจนเป็นจริง นับเฉพาะเวลาที่แอปอยู่บนจอ · เกิน ms = เครื่องเล่นหนังไม่ไหว ไปต่อได้ ไม่ค้าง */
+    const until = async (done, ms) => { for (let n = 0; n < ms && !done(); await wait(50)) if (!document.hidden) n += 50; };
     const started = new Promise(res => {
       if (!v) { res(false); return; }
-      setTimeout(() => res(live), 9000); v.addEventListener('error', () => res(false));
+      until(() => live, 9000).then(() => res(live)); v.addEventListener('error', () => res(false));
       v.addEventListener('timeupdate', () => { if (!live && v.currentTime) { live = true; v.style.opacity = 1; setTimeout(() => { pic.style.opacity = 0; }, 350); res(true); } });
       readyFilm().then(u => { film = null; if (!u) { res(false); return; } url = u; if (freed || !box.isConnected) { URL.revokeObjectURL(u); return; } v.src = u; sky.append(v); return v.play(); }).catch(() => res(false));
     });
     started.then(ok => { if (!ok) { v?.remove(); pic.src = 'img/tree-full.webp'; } });
     const free = () => { if (!freed) { freed = true; if (url) URL.revokeObjectURL(url); } };
 
-    // หลอดยาว: เต็ม = เสร็จ
-    const bar = box.querySelector('.u3-bar i'), pct = box.querySelector('.u3-pct');
-    let shown = 0, last = -1;
-    /** t = วินาทีตั้งแต่เริ่ม · f = หนังเล่นถึงวินาทีไหน (ติดลบ = ยังรอหนัง · เล่นไม่ได้ = นับเวลาแทน) · d = วินาทีตั้งแต่ไฟล์พร้อม (ติดลบ = ยังโหลดอยู่) · หลอดวิ่งไปพร้อมหนัง เน็ตช้า = ค่อยๆ ขยับ ไม่หยุดนิ่ง */
-    let from0 = 0;
-    const fill = (t, f, d) => {
-      const T = FLY_MS / 1000;
-      if (f < 0) from0 = 0.3 * (1 - Math.exp(-t / 5));
-      const base = f < 0 ? from0 : f < T ? from0 + (0.92 - from0) * (1 - (1 - f / T) ** 1.7) : 0.92 + 0.07 * (1 - Math.exp((T - f) / 9));
-      if (d < 0) shown = base;
-      const p = d < 0 ? base : shown + (1 - shown) * ramp(0, 0.4, d), n = Math.floor(p * 100);
-      bar.style.transform = `translateX(${(p - 1) * 100}%)`;
-      if (n !== last) { last = n; pct.textContent = `${n}%`; }
-    };
-    const t0 = performance.now();
-    let go = false, okAt = 0, filmAt = 0, got = false; // got = ไฟล์ใหม่ลงเครื่องครบแล้ว
-    started.then(() => { filmAt = performance.now(); });
-    const tick = now => {
+    let go = false, got = false, drift = null; // drift = ภาพค่อยๆ ซูมช้าๆ ระหว่างรอไฟล์ · got = ไฟล์ใหม่ลงเครื่องครบแล้ว
+    const tick = () => {
       if (!box.isConnected) { free(); return; }
       if (live && !go && !v.paused) { // ไฟล์ยังไม่ครบ → หนังค่อยๆ ผ่อนความเร็วรอ ไม่หยุดนิ่ง · ครบแล้ว = ความเร็วปกติ
         const left = HOLD - v.currentTime, r = got ? 1 : Math.min(1, Math.max(0.2, Math.ceil(left / 4 * 10) / 10));
-        if (left <= 0) v.pause(); else if (v.playbackRate !== r) v.playbackRate = r;
+        if (left <= 0) { v.pause(); if (!got) drift = sky.animate([{ transform: 'none' }, { transform: 'scale(1.06)' }], { duration: 7000, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }); } else if (v.playbackRate !== r) v.playbackRate = r;
       }
       if (wide) { const m = live ? v : pic, w = m.videoWidth || m.naturalWidth, h = m.videoHeight || m.naturalHeight; if (w) for (const i of [0, 1]) sg.drawImage(m, i * w * 0.84, h * 0.1, w * 0.16, h * 0.8, i * 24, 0, 24, 30); } // สองข้างใช้สีจากขอบซ้าย-ขวาของหนัง
-      fill(Math.max(0, now - t0) / 1000, live ? v.currentTime : filmAt ? Math.max(0, now - filmAt) / 1000 : -1, okAt ? Math.max(0, now - okAt) / 1000 : -1);
       requestAnimationFrame(tick);
     };
-    tick(t0);
-    /** ไฟล์พร้อมแล้ว → เล่นจนต้นไม้โตเต็มที่ → กลีบดอกรวมเป็นโลโก้ · เน็ตหลุด = false */
+    tick();
+    // สลับไปแอปอื่นแล้วกลับมา: เครื่องหยุดหนังไว้ → เล่นต่อจากเดิม
+    const resume = () => { if (!box.isConnected) document.removeEventListener('visibilitychange', resume); else if (!document.hidden && live && v.paused && !v.ended && (go || v.currentTime < HOLD)) v.play().catch(() => {}); };
+    document.addEventListener('visibilitychange', resume);
+    /** ไฟล์พร้อมแล้ว → เล่นจนต้นไม้โตเต็มที่ → กลีบดอกรวมเป็นโลโก้ → หนังจบ = อัปเดตเสร็จ · เน็ตหลุด = false */
     return async () => {
       got = true;
       const ok = await started;
-      if (ok) for (let i = 0; i < 200 && v.currentTime < HOLD - 1; i++) await wait(50);
-      else await wait(Math.max(0, FLY_MS - (performance.now() - t0)));
+      if (ok) await until(() => v.currentTime >= HOLD - 1, 15000);
+      else await until(() => false, FLY_MS);
       if (!await Promise.race([fetchInfo(), wait(8000)])) return false;
-      okAt = performance.now(); box.querySelector('.u3-txt b').textContent = 'เสร็จแล้ว';
-      await wait(750);
-      go = true; box.classList.add('go');
+      go = true;
+      if (drift) { const m = getComputedStyle(sky).transform; drift.cancel(); sky.animate([{ transform: m }, { transform: 'none' }], { duration: 600, easing: 'ease-out' }); }
       if (ok) {
         v.playbackRate = 1;
         if (v.paused) v.play().catch(() => {});
-        await Promise.race([new Promise(r => v.addEventListener('ended', r, { once: true })), wait((v.duration - v.currentTime) * 1000 + 1500)]);
+        await until(() => v.ended, (v.duration - v.currentTime) * 1000 + 6000);
         Film.land(box, 'tree', wide);
       }
-      box.classList.add('end');
+      box.classList.add('end'); box.querySelector('[role=status]').textContent = 'อัปเดตเสร็จแล้ว';
       await wait(ok ? 1250 : 1500);
       return true;
     };
@@ -138,13 +129,13 @@
     box.querySelector('[data-go]').addEventListener('click', async e => {
       const b = e.currentTarget, from = b.getBoundingClientRect();
       b.disabled = true; b.textContent = 'กำลังอัปเดต…';
+      const tried = () => sessionStorage.setItem('bplog.upTry.' + info.version, tries + 1); // นับเฉพาะครั้งที่เล่นจบแล้วหรือเน็ตหลุด · ปิดแอปกลางทางไม่นับ
       const noNet = () => { // เน็ตหลุดระหว่างรอ → ใช้ของเดิมต่อได้ ไม่โหลดหน้าใหม่
-        box.remove(); open = false;
+        tried(); box.remove(); open = false;
         const t = document.getElementById('toast');
         if (t) { t.textContent = 'ไม่มีอินเทอร์เน็ต ใช้งานต่อได้ตามปกติ จะเตือนให้อัปเดตใหม่ภายหลัง'; t.className = 'toast show warn'; setTimeout(() => { t.className = 'toast'; }, 5000); }
       };
       if (!await fetchInfo()) { noNet(); return; }
-      sessionStorage.setItem('bplog.upTry.' + info.version, tries + 1);
       const land = fly(box, from);
       try {
         if (reg && !ready) {
@@ -152,10 +143,13 @@
           if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
         }
         // รอให้ไฟล์ชุดใหม่ลงเครื่องครบ (ไม่ลบชุดเดิมเอง ถ้าเน็ตหลุดกลางทางแอปต้องยังเปิดได้)
-        for (let i = 0; reg && !ready && i < 30 && !(await caches.has('bplog-' + info.version) && !reg.installing && !reg.waiting); i++) await new Promise(r => setTimeout(r, 400));
+        // ยังโหลดอยู่ = รอได้ถึง 2 นาที หนังยังไม่จบ · ไม่มีอะไรโหลดอยู่ = รอ 12 วินาทีแล้วใช้ไฟล์จากเว็บ
+        for (let i = 0; reg && !ready && i < (reg.installing ? 300 : 30) && !(await have(info.version) && !reg.installing && !reg.waiting); i++) await wait(400);
+        if (reg && !ready && reg.installing && !await have(info.version)) { noNet(); return; }
       } catch { /* ignore */ }
       if (!await land()) { noNet(); return; } // เน็ตหลุดกลางทาง → กลับเข้าแอป ไม่ค้างอยู่ที่ฉากนี้
-      setTimeout(noNet, 15000); // เปิดหน้าใหม่ไม่สำเร็จ → ใช้ของเดิมต่อ
+      await useVersion(info.version);
+      tried(); setTimeout(noNet, 15000); // เปิดหน้าใหม่ไม่สำเร็จ → ใช้ของเดิมต่อ
       // เปิดหน้าใหม่ด้วยที่อยู่ใหม่ → ได้ไฟล์ล่าสุดจากเว็บแน่นอน (ไม่ติดของเก่าที่เก็บไว้)
       location.replace(`./?u=${encodeURIComponent(info.version)}-${Date.now()}${location.hash}`);
     });
@@ -196,6 +190,7 @@
     showUpdate(info.version === APP_VERSION ? info : { version: APP_VERSION }, true);
   }
 
+  if (pressed && supported) useVersion(APP_VERSION);
   window.BPUpdate = { version: APP_VERSION, check };
 
   window.addEventListener('load', async () => {
